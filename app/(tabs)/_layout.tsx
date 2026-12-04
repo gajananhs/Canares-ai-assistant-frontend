@@ -41,6 +41,10 @@ export default function TabsLayout() {
         options={{ title: 'Reminders', tabBarIcon: ({ color }) => <TabIcon glyph="◷" color={color} /> }}
       />
       <Tabs.Screen
+        name="events"
+        options={{ title: 'Events', tabBarIcon: ({ color }) => <TabIcon glyph="▦" color={color} /> }}
+      />
+      <Tabs.Screen
         name="documents"
         options={{ title: 'Documents', tabBarIcon: ({ color }) => <TabIcon glyph="▤" color={color} /> }}
       />
