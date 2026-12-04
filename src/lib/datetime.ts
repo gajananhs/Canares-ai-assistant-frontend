@@ -1,0 +1,68 @@
+/**
+ * All-day Google events arrive from the backend as midnight-UTC to
+ * midnight-UTC, because `item.start.date` (a bare YYYY-MM-DD, no time) is run
+ * through `new Date(...).toISOString()` during sync. Rendering those in the
+ * viewer's local zone invents a start time and can shift the date: a 9 Dec
+ * all-day event reads "05:30 AM" in IST and lands on 8 Dec in Los Angeles.
+ *
+ * These helpers detect that shape and format it as a date, not an instant.
+ */
+
+const DAY_MS = 86_400_000;
+
+function isUtcMidnight(date: Date): boolean {
+  return (
+    date.getUTCHours() === 0 &&
+    date.getUTCMinutes() === 0 &&
+    date.getUTCSeconds() === 0 &&
+    date.getUTCMilliseconds() === 0
+  );
+}
+
+/**
+ * True when start and end are both exactly midnight UTC and span whole days —
+ * the signature of a date-only Google event.
+ */
+export function isAllDay(start: Date, end: Date | null): boolean {
+  if (!isUtcMidnight(start)) return false;
+  if (!end) return true;
+  if (!isUtcMidnight(end)) return false;
+  const span = end.getTime() - start.getTime();
+  return span >= 0 && span % DAY_MS === 0;
+}
+
+/** Whole days an all-day event covers; Google's end date is exclusive. */
+export function allDaySpan(start: Date, end: Date | null): number {
+  if (!end) return 1;
+  return Math.max(1, Math.round((end.getTime() - start.getTime()) / DAY_MS));
+}
+
+/**
+ * Day bucket for grouping. All-day entries are read in UTC so they stay on the
+ * date the organiser picked; timed entries are read in the viewer's zone.
+ */
+export function dayKey(date: Date, allDay: boolean): string {
+  return date.toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    ...(allDay ? { timeZone: 'UTC' } : {}),
+  });
+}
+
+/** Clock time for a timed entry. */
+export function timeLabel(date: Date): string {
+  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+/** The time column for one timeline row. */
+export function describeWhen(start: Date, end: Date | null, allDay: boolean): string {
+  if (allDay) {
+    const days = allDaySpan(start, end);
+    return days > 1 ? `All day · ${days} days` : 'All day';
+  }
+  const from = timeLabel(start);
+  if (!end || end.getTime() === start.getTime()) return from;
+  return `${from} – ${timeLabel(end)}`;
+}

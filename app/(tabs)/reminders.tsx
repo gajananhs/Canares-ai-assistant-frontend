@@ -9,6 +9,7 @@ import {
   type Reminder,
 } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
+import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type } from '../../src/theme';
@@ -18,8 +19,16 @@ import { colors, radius, spacing, type } from '../../src/theme';
  * the backend) and events pulled from Google Calendar by the backend's sync job.
  */
 type TimelineItem =
-  | { kind: 'reminder'; id: string; at: Date; reminder: Reminder; repeat: boolean }
-  | { kind: 'event'; id: string; at: Date; end: Date | null; event: CalendarEvent; repeat: boolean };
+  | { kind: 'reminder'; id: string; at: Date; reminder: Reminder; repeat: boolean; allDay: false }
+  | {
+      kind: 'event';
+      id: string;
+      at: Date;
+      end: Date | null;
+      event: CalendarEvent;
+      repeat: boolean;
+      allDay: boolean;
+    };
 
 /** How far the projected timeline reaches. */
 const WINDOW_BACK_DAYS = 1;
@@ -36,19 +45,6 @@ function deviceTimezone(): string {
   } catch {
     return 'UTC';
   }
-}
-
-function dayKey(date: Date): string {
-  return date.toLocaleDateString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-function timeLabel(date: Date): string {
-  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
 
 export default function Reminders() {
@@ -114,6 +110,7 @@ export default function Reminders() {
           at: date,
           reminder,
           repeat: index > 0,
+          allDay: false,
         });
       });
     }
@@ -124,8 +121,9 @@ export default function Reminders() {
       if (Number.isNaN(at.getTime())) continue;
 
       const endDate = new Date(event.endAt);
-      const durationMs =
-        Number.isNaN(endDate.getTime()) || endDate <= at ? null : endDate.getTime() - at.getTime();
+      const validEnd = Number.isNaN(endDate.getTime()) ? null : endDate;
+      const durationMs = validEnd && validEnd > at ? validEnd.getTime() - at.getTime() : null;
+      const allDay = isAllDay(at, validEnd);
 
       const exceptions = (event.exceptions ?? [])
         .map((iso) => new Date(iso))
@@ -141,6 +139,7 @@ export default function Reminders() {
           end: durationMs === null ? null : new Date(date.getTime() + durationMs),
           event,
           repeat: index > 0,
+          allDay,
         });
       });
     }
@@ -300,7 +299,7 @@ export default function Reminders() {
         <Empty title="Nothing scheduled" hint="Add a reminder above, or connect Google Calendar." />
       }
       renderItem={({ item }) => {
-        const day = dayKey(item.at);
+        const day = dayKey(item.at, item.allDay);
         const showDay = day !== lastDay;
         lastDay = day;
 
@@ -316,7 +315,13 @@ export default function Reminders() {
                 onDelete={remove}
               />
             ) : (
-              <EventRow event={item.event} at={item.at} end={item.end} repeat={item.repeat} />
+              <EventRow
+                event={item.event}
+                at={item.at}
+                end={item.end}
+                repeat={item.repeat}
+                allDay={item.allDay}
+              />
             )}
           </>
         );
@@ -377,11 +382,13 @@ function EventRow({
   at,
   end,
   repeat,
+  allDay,
 }: {
   event: CalendarEvent;
   at: Date;
   end: Date | null;
   repeat: boolean;
+  allDay: boolean;
 }) {
   const conflicts = event.conflicts ?? [];
   return (
@@ -395,10 +402,7 @@ function EventRow({
           ) : null}
         </View>
         <Text style={styles.itemTitle}>{event.title}</Text>
-        <Text style={styles.itemMeta}>
-          {timeLabel(at)}
-          {end ? ` – ${timeLabel(end)}` : ''}
-        </Text>
+        <Text style={styles.itemMeta}>{describeWhen(at, end, allDay)}</Text>
         {event.description ? (
           <Text style={styles.itemBody} numberOfLines={2}>
             {event.description}
