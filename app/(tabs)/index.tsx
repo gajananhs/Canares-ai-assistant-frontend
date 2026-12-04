@@ -12,11 +12,31 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 import { ApiError } from '../../src/api/client';
-import { callSettings, health } from '../../src/api/endpoints';
-import type { AssistReply } from '../../src/api/types';
+import { calendar, callSettings, calls, health, reminders } from '../../src/api/endpoints';
+import type { AssistReply, ParsedReminder } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
+import {
+  addMinutes,
+  DEFAULT_EVENT_MINUTES,
+  detectAction,
+  formatWhen,
+  type ActionKind,
+} from '../../src/lib/assistantActions';
+import { friendlyError, isTransient } from '../../src/lib/errors';
 import { storage } from '../../src/lib/storage';
 import { colors, radius, spacing, type } from '../../src/theme';
+
+/** A side-effecting step the assistant is offering to take. */
+interface Proposal {
+  kind: ActionKind;
+  title: string;
+  /** ISO start, when the backend's parser found one. */
+  startAtUtc?: string;
+  recurrenceRule?: ParsedReminder['recurrenceRule'];
+  /** Set once carried out or dismissed, so the card stops offering it. */
+  resolved?: 'done' | 'dismissed' | 'failed';
+  resultText?: string;
+}
 
 interface ChatMessage {
   id: string;
@@ -24,6 +44,7 @@ interface ChatMessage {
   text: string;
   at: number;
   reply?: AssistReply;
+  proposal?: Proposal;
 }
 
 const HISTORY_KEY = 'canaresai.chatHistory';
@@ -31,8 +52,8 @@ const HISTORY_LIMIT = 60;
 
 const SUGGESTIONS = [
   'Am I free on Friday afternoon?',
-  'Remind me to call the vendor at 4pm',
-  'Take a message about the QUICKAIR quote',
+  'Remind me to call the vendor tomorrow at 4pm',
+  'Schedule a meeting with Ramji on Monday at 11am',
 ];
 
 function deviceTimezone(): string {
@@ -45,6 +66,45 @@ function deviceTimezone(): string {
 
 function newId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Turns the user's words into something actionable. The date and title come
+ * from the backend's own Gemini parser (/reminders/parse) so the chat and the
+ * Reminders tab read times identically.
+ */
+async function buildProposal(utterance: string, reply: AssistReply): Promise<Proposal | undefined> {
+  const action = detectAction(utterance, reply);
+  if (!action) return undefined;
+
+  if (action.kind === 'email') {
+    return {
+      kind: 'email',
+      title: utterance,
+      resolved: 'failed',
+      resultText:
+        'Sending email is not available — the backend has no endpoint for it. It only sends verification and password-reset mail.',
+    };
+  }
+
+  if (action.kind === 'call') {
+    return { kind: 'call', title: utterance };
+  }
+
+  // Reminder or event: both need a time, and the parser is what finds one.
+  try {
+    const parsed = await reminders.parse(utterance, deviceTimezone());
+    if (!parsed?.scheduledAtUtc) return undefined;
+    return {
+      kind: action.kind,
+      title: parsed.title?.trim() || utterance,
+      startAtUtc: parsed.scheduledAtUtc,
+      recurrenceRule: parsed.recurrenceRule ?? 'none',
+    };
+  } catch {
+    // No usable time means nothing to offer; the reply still stands.
+    return undefined;
+  }
 }
 
 export default function Assistant() {
@@ -107,6 +167,18 @@ export default function Assistant() {
     [persist]
   );
 
+  /** Updates one message in place — used when a proposal is acted on. */
+  const updateMessage = useCallback(
+    (id: string, patch: Partial<ChatMessage>) => {
+      setMessages((prev) => {
+        const next = prev.map((m) => (m.id === id ? { ...m, ...patch } : m));
+        persist(next);
+        return next;
+      });
+    },
+    [persist]
+  );
+
   const send = useCallback(
     async (text: string) => {
       const utterance = text.trim();
@@ -122,14 +194,17 @@ export default function Assistant() {
         try {
           reply = await callSettings.assist(utterance, deviceTimezone());
         } catch (err) {
-          // A sleeping Render instance times out the request that wakes it;
-          // the next one usually lands. Retry once, silently.
-          if (err instanceof ApiError && (err.code === 'TIMEOUT' || err.code === 'NETWORK_ERROR')) {
+          // A sleeping Render instance times out the request that wakes it,
+          // and Gemini returns 503 under load. Either is worth one retry.
+          if (isTransient(err)) {
+            await new Promise((r) => setTimeout(r, 1500));
             reply = await callSettings.assist(utterance, deviceTimezone());
           } else {
             throw err;
           }
         }
+
+        const proposal = await buildProposal(utterance, reply);
 
         append({
           id: newId(),
@@ -137,15 +212,13 @@ export default function Assistant() {
           text: reply.responseText || 'No reply came back.',
           at: Date.now(),
           reply,
+          proposal,
         });
       } catch (err) {
         append({
           id: newId(),
           role: 'system',
-          text:
-            err instanceof ApiError
-              ? err.message
-              : 'Could not reach the assistant. Check your connection and try again.',
+          text: friendlyError(err, 'Could not reach the assistant. Try again.'),
           at: Date.now(),
         });
       } finally {
@@ -155,6 +228,73 @@ export default function Assistant() {
       }
     },
     [append, sending]
+  );
+
+  /** Runs a confirmed proposal against the backend. */
+  const runProposal = useCallback(
+    async (messageId: string, proposal: Proposal, as: 'reminder' | 'event') => {
+      updateMessage(messageId, { proposal: { ...proposal, resultText: 'Working…' } });
+      try {
+        if (as === 'reminder') {
+          if (!proposal.startAtUtc) throw new ApiError(0, 'NO_TIME', 'No time was understood.');
+          await reminders.create({
+            title: proposal.title,
+            scheduledAtUtc: proposal.startAtUtc,
+            timezone: deviceTimezone(),
+            recurrenceRule: proposal.recurrenceRule ?? 'none',
+            rawNaturalText: proposal.title,
+          });
+          updateMessage(messageId, {
+            proposal: { ...proposal, resolved: 'done', resultText: 'Reminder created. See the Reminders tab.' },
+          });
+          return;
+        }
+
+        if (!proposal.startAtUtc) throw new ApiError(0, 'NO_TIME', 'No time was understood.');
+        const start = new Date(proposal.startAtUtc);
+        await calendar.createEvent({
+          title: proposal.title,
+          startAt: start.toISOString(),
+          endAt: addMinutes(start, DEFAULT_EVENT_MINUTES).toISOString(),
+          timezone: deviceTimezone(),
+        });
+        updateMessage(messageId, {
+          proposal: { ...proposal, resolved: 'done', resultText: 'Event added. See the Events tab.' },
+        });
+      } catch (err) {
+        updateMessage(messageId, {
+          proposal: { ...proposal, resolved: 'failed', resultText: friendlyError(err, 'Could not save it.') },
+        });
+      }
+    },
+    [updateMessage]
+  );
+
+  /** Runs the AI call assistant against the text. Not a real outbound call. */
+  const runCallSimulation = useCallback(
+    async (messageId: string, proposal: Proposal) => {
+      updateMessage(messageId, { proposal: { ...proposal, resultText: 'Running…' } });
+      try {
+        const call = await calls.simulate({
+          callerNumber: '+10000000000',
+          utterance: proposal.title,
+        });
+        updateMessage(messageId, {
+          proposal: {
+            ...proposal,
+            resolved: 'done',
+            resultText: call.summary
+              ? `Simulated. ${call.summary}`
+              : 'Simulated. See the Calls tab for the entry.',
+          },
+        });
+      } catch (err) {
+        updateMessage(messageId, {
+          proposal: { ...proposal, resolved: 'failed', resultText: friendlyError(err, 'Simulation failed.') },
+        });
+      }
+    },
+    [updateMessage]
   );
 
   function clearThread() {
@@ -206,7 +346,22 @@ export default function Assistant() {
             </View>
           </View>
         ) : (
-          messages.map((message) => <Bubble key={message.id} message={message} />)
+          messages.map((message) => (
+            <Bubble
+              key={message.id}
+              message={message}
+              onConfirm={(as) => message.proposal && runProposal(message.id, message.proposal, as)}
+              onSimulateCall={() =>
+                message.proposal && runCallSimulation(message.id, message.proposal)
+              }
+              onDismiss={() =>
+                message.proposal &&
+                updateMessage(message.id, {
+                  proposal: { ...message.proposal, resolved: 'dismissed' },
+                })
+              }
+            />
+          ))
         )}
 
         {sending ? (
@@ -257,7 +412,17 @@ export default function Assistant() {
   );
 }
 
-function Bubble({ message }: { message: ChatMessage }) {
+function Bubble({
+  message,
+  onConfirm,
+  onSimulateCall,
+  onDismiss,
+}: {
+  message: ChatMessage;
+  onConfirm: (as: 'reminder' | 'event') => void;
+  onSimulateCall: () => void;
+  onDismiss: () => void;
+}) {
   if (message.role === 'system') {
     return (
       <View style={[styles.bubble, styles.systemBubble]}>
@@ -308,8 +473,118 @@ function Bubble({ message }: { message: ChatMessage }) {
         {!mine && reply?.policy && reply.policy.status !== 'none' && reply.policy.status !== 'executed' ? (
           <Text style={styles.policyNote}>{reply.policy.reason}</Text>
         ) : null}
+
+        {!mine && message.proposal ? (
+          <ProposalCard
+            proposal={message.proposal}
+            onConfirm={onConfirm}
+            onSimulateCall={onSimulateCall}
+            onDismiss={onDismiss}
+          />
+        ) : null}
       </View>
     </View>
+  );
+}
+
+/**
+ * Nothing is written to the backend until the user presses a button here:
+ * a model's reading of "tomorrow at 4" is a suggestion, not an instruction.
+ */
+function ProposalCard({
+  proposal,
+  onConfirm,
+  onSimulateCall,
+  onDismiss,
+}: {
+  proposal: Proposal;
+  onConfirm: (as: 'reminder' | 'event') => void;
+  onSimulateCall: () => void;
+  onDismiss: () => void;
+}) {
+  const when = proposal.startAtUtc ? new Date(proposal.startAtUtc) : null;
+  const settled = proposal.resolved === 'done' || proposal.resolved === 'dismissed';
+
+  if (proposal.kind === 'email') {
+    return (
+      <View style={[styles.proposal, styles.proposalMuted]}>
+        <Text style={styles.proposalLabel}>Email</Text>
+        <Text style={styles.proposalNote}>{proposal.resultText}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.proposal}>
+      <Text style={styles.proposalLabel}>
+        {proposal.kind === 'call' ? 'Call assistant' : 'Suggested'}
+      </Text>
+      <Text style={styles.proposalTitle}>{proposal.title}</Text>
+      {when && !Number.isNaN(when.getTime()) ? (
+        <Text style={styles.proposalWhen}>
+          {formatWhen(when)}
+          {proposal.recurrenceRule && proposal.recurrenceRule !== 'none'
+            ? ` · ${proposal.recurrenceRule}`
+            : ''}
+        </Text>
+      ) : null}
+
+      {proposal.resultText ? <Text style={styles.proposalNote}>{proposal.resultText}</Text> : null}
+
+      {settled ? null : (
+        <View style={styles.proposalActions}>
+          {proposal.kind === 'call' ? (
+            <ProposalButton label="Run simulation" onPress={onSimulateCall} primary />
+          ) : (
+            <>
+              <ProposalButton
+                label="Add reminder"
+                onPress={() => onConfirm('reminder')}
+                primary={proposal.kind === 'reminder'}
+              />
+              <ProposalButton
+                label="Add to calendar"
+                onPress={() => onConfirm('event')}
+                primary={proposal.kind === 'event'}
+              />
+            </>
+          )}
+          <ProposalButton label="Dismiss" onPress={onDismiss} />
+        </View>
+      )}
+
+      {proposal.kind === 'call' && !settled ? (
+        <Text style={styles.proposalNote}>
+          This runs the AI call assistant against your text. The backend cannot place real calls.
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function ProposalButton({
+  label,
+  onPress,
+  primary,
+}: {
+  label: string;
+  onPress: () => void;
+  primary?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.proposalButton,
+        primary && styles.proposalButtonPrimary,
+        pressed && styles.sendPressed,
+      ]}
+    >
+      <Text style={[styles.proposalButtonText, primary && styles.proposalButtonTextPrimary]}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -424,6 +699,31 @@ const styles = StyleSheet.create({
   sendDisabled: { opacity: 0.4 },
   sendPressed: { opacity: 0.85 },
   sendText: { color: colors.textOnDark, fontSize: 20, fontWeight: '700', lineHeight: 24 },
+
+  proposal: {
+    marginTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSoft,
+    paddingTop: spacing.md,
+    gap: spacing.xs,
+  },
+  proposalMuted: { opacity: 0.9 },
+  proposalLabel: { ...type.label, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6 },
+  proposalTitle: { ...type.body, color: colors.text, fontWeight: '600' },
+  proposalWhen: { ...type.small, color: colors.textMuted },
+  proposalNote: { ...type.small, color: colors.textMuted },
+  proposalActions: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', marginTop: spacing.sm },
+  proposalButton: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.surface,
+  },
+  proposalButtonPrimary: { backgroundColor: colors.blue500, borderColor: colors.blue500 },
+  proposalButtonText: { ...type.small, color: colors.blue500, fontWeight: '600' },
+  proposalButtonTextPrimary: { color: colors.textOnDark },
 
   clear: { alignItems: 'center', paddingBottom: spacing.sm, backgroundColor: colors.surface },
   clearText: { ...type.small, color: colors.textMuted },
