@@ -1,5 +1,6 @@
 import { api, unwrapList, unwrapObject } from './client';
 import type {
+  AssistReply,
   AuthSession,
   CalendarConnectionsResponse,
   CalendarEvent,
@@ -92,6 +93,16 @@ export const callSettings = {
   addFaq: (input: { question: string; answer: string }) =>
     api.post<Record<string, unknown>>('/call-settings/faqs', input),
   deleteFaq: (id: string) => api.del<{ deleted: boolean }>(`/call-settings/faqs/${id}`),
+  /**
+   * Free-text in, Gemini-generated reply out, with the intent and the action
+   * the backend's policy layer allowed. Stateless — it holds no conversation
+   * history, so each message stands alone.
+   */
+  assist: (utterance: string, callerTimezone?: string) =>
+    api.post<AssistReply>('/call-settings/assist-intent', {
+      utterance,
+      ...(callerTimezone ? { callerTimezone } : {}),
+    }),
 };
 
 export const documents = {

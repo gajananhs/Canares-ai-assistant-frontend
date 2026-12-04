@@ -1,131 +1,394 @@
-import React from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { API_BASE_URL } from '../../src/api/client';
-import { health, reminders as remindersApi, subscriptions } from '../../src/api/endpoints';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
+import { ApiError } from '../../src/api/client';
+import { callSettings, health } from '../../src/api/endpoints';
+import type { AssistReply } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
-import { Body, Button, Card, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
-import { useApi } from '../../src/lib/useApi';
-import { colors, spacing, type } from '../../src/theme';
+import { storage } from '../../src/lib/storage';
+import { colors, radius, spacing, type } from '../../src/theme';
 
-export default function Dashboard() {
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant' | 'system';
+  text: string;
+  at: number;
+  reply?: AssistReply;
+}
+
+const HISTORY_KEY = 'canaresai.chatHistory';
+const HISTORY_LIMIT = 60;
+
+const SUGGESTIONS = [
+  'Am I free on Friday afternoon?',
+  'Remind me to call the vendor at 4pm',
+  'Take a message about the QUICKAIR quote',
+];
+
+function deviceTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+function newId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export default function Assistant() {
   const { user } = useAuth();
-  const router = useRouter();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [geminiReady, setGeminiReady] = useState<boolean | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
-  const status = useApi(
-    async () => {
-      // One pass over the modules the dashboard surfaces. Any single failure
-      // degrades that tile instead of blanking the screen.
-      const [healthRes, remindersRes, planRes] = await Promise.allSettled([
-        health.check(),
-        remindersApi.list(),
-        subscriptions.current(),
-      ]);
-      return {
-        health: healthRes.status === 'fulfilled' ? healthRes.value : null,
-        reminders: remindersRes.status === 'fulfilled' ? remindersRes.value : null,
-        plan: planRes.status === 'fulfilled' ? planRes.value : null,
-      };
+  // Restore the thread so switching tabs or reloading doesn't lose it.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const raw = await storage.get(HISTORY_KEY);
+      if (!raw || cancelled) return;
+      try {
+        const parsed = JSON.parse(raw) as ChatMessage[];
+        if (Array.isArray(parsed)) setMessages(parsed);
+      } catch {
+        /* corrupt history is simply dropped */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Surface a missing Gemini key rather than letting every send fail blankly.
+  useEffect(() => {
+    let cancelled = false;
+    health
+      .check()
+      .then((h) => {
+        if (!cancelled) setGeminiReady(Boolean(h.dependencies?.geminiConfigured));
+      })
+      .catch(() => {
+        if (!cancelled) setGeminiReady(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const persist = useCallback((next: ChatMessage[]) => {
+    void storage.set(HISTORY_KEY, JSON.stringify(next.slice(-HISTORY_LIMIT)));
+  }, []);
+
+  const append = useCallback(
+    (message: ChatMessage) => {
+      setMessages((prev) => {
+        const next = [...prev, message];
+        persist(next);
+        return next;
+      });
+      requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     },
-    []
+    [persist]
   );
 
-  if (status.loading) return <Loading label="Connecting to CanaresAI…" />;
+  const send = useCallback(
+    async (text: string) => {
+      const utterance = text.trim();
+      if (utterance.length < 2 || sending) return;
 
-  const reminderList = Array.isArray(status.data?.reminders) ? status.data.reminders : [];
-  const upcoming = reminderList.filter((r) => r.status === 'scheduled');
-  const deps = status.data?.health?.dependencies;
+      append({ id: newId(), role: 'user', text: utterance, at: Date.now() });
+      setDraft('');
+      setSending(true);
+
+      try {
+        const reply = await callSettings.assist(utterance, deviceTimezone());
+        append({
+          id: newId(),
+          role: 'assistant',
+          text: reply.responseText || 'No reply came back.',
+          at: Date.now(),
+          reply,
+        });
+      } catch (err) {
+        append({
+          id: newId(),
+          role: 'system',
+          text:
+            err instanceof ApiError
+              ? err.message
+              : 'Could not reach the assistant. Check your connection and try again.',
+          at: Date.now(),
+        });
+      } finally {
+        setSending(false);
+      }
+    },
+    [append, sending]
+  );
+
+  function clearThread() {
+    setMessages([]);
+    void storage.remove(HISTORY_KEY);
+  }
+
+  const firstName = user?.name?.split(' ')[0] ?? 'there';
 
   return (
-    <ScrollView
+    <KeyboardAvoidingView
       style={styles.root}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl refreshing={status.refreshing} onRefresh={() => status.reload({ silent: true })} />
-      }
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={90}
     >
-      <View style={styles.hero}>
-        <Text style={styles.heroLabel}>Good to see you</Text>
-        <Text style={styles.heroName}>{user?.name ?? 'there'}</Text>
-        <Text style={styles.heroSub}>{user?.email}</Text>
-        {user && !user.emailVerified ? <Pill text="Email not verified" tone="warn" /> : null}
+      <ScrollView
+        ref={scrollRef}
+        style={styles.thread}
+        contentContainerStyle={styles.threadContent}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+      >
+        {geminiReady === false ? (
+          <View style={styles.banner}>
+            <Text style={styles.bannerText}>
+              The backend has no Gemini API key configured, so replies will fail.
+            </Text>
+          </View>
+        ) : null}
+
+        {messages.length === 0 ? (
+          <View style={styles.intro}>
+            <Text style={styles.introTitle}>Hello, {firstName}</Text>
+            <Text style={styles.introBody}>
+              Ask about your schedule, leave a message, or set a reminder in plain words.
+            </Text>
+            <View style={styles.suggestions}>
+              {SUGGESTIONS.map((suggestion) => (
+                <Pressable
+                  key={suggestion}
+                  style={styles.suggestion}
+                  onPress={() => send(suggestion)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.suggestionText}>{suggestion}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : (
+          messages.map((message) => <Bubble key={message.id} message={message} />)
+        )}
+
+        {sending ? (
+          <View style={[styles.bubble, styles.assistantBubble, styles.typing]}>
+            <ActivityIndicator size="small" color={colors.blue500} />
+            <Text style={styles.typingText}>Thinking…</Text>
+          </View>
+        ) : null}
+      </ScrollView>
+
+      <View style={styles.composer}>
+        <TextInput
+          style={styles.input}
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="Message the assistant"
+          placeholderTextColor={colors.textMuted}
+          multiline
+          maxLength={2000}
+          onSubmitEditing={() => send(draft)}
+          blurOnSubmit={false}
+          returnKeyType="send"
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Send message"
+          onPress={() => send(draft)}
+          disabled={sending || draft.trim().length < 2}
+          style={({ pressed }) => [
+            styles.sendButton,
+            (sending || draft.trim().length < 2) && styles.sendDisabled,
+            pressed && styles.sendPressed,
+          ]}
+        >
+          <Text style={styles.sendText}>↑</Text>
+        </Pressable>
       </View>
 
-      <ErrorNote message={status.error} />
-
-      <Card>
-        <H2>Backend</H2>
-        {status.data?.health ? (
-          <>
-            <View style={styles.row}>
-              <Pill text={`Status: ${status.data.health.status}`} tone="good" />
-              <Pill text={status.data.health.runtime} />
-            </View>
-            <View style={styles.statGrid}>
-              <Stat label="MongoDB" value={deps?.mongodb ?? '—'} />
-              <Stat label="Redis" value={deps?.redis ?? '—'} />
-              <Stat label="Gemini" value={deps?.geminiConfigured ? 'configured' : 'not set'} />
-              <Stat label="Storage" value={deps?.s3Configured ? 'S3' : 'local'} />
-            </View>
-          </>
-        ) : (
-          <Body muted>Backend unreachable at {API_BASE_URL}. Pull down to retry.</Body>
-        )}
-      </Card>
-
-      <Card>
-        <H2>Upcoming reminders</H2>
-        {upcoming.length === 0 ? (
-          <Body muted>Nothing scheduled.</Body>
-        ) : (
-          upcoming.slice(0, 4).map((r, i) => (
-            <View key={r.id ?? r._id ?? String(i)} style={styles.listRow}>
-              <Text style={styles.listTitle}>{r.title}</Text>
-              <Text style={styles.listMeta}>{new Date(r.scheduledAtUtc).toLocaleString()}</Text>
-            </View>
-          ))
-        )}
-        <View style={{ marginTop: spacing.md }}>
-          <Button title="Open reminders" variant="secondary" onPress={() => router.push('/(tabs)/reminders')} />
-        </View>
-      </Card>
-
-      <Card>
-        <H2>Plan</H2>
-        <Body muted>
-          {status.data?.plan ? `${status.data.plan.planId} · ${status.data.plan.status}` : 'Plan unavailable.'}
-        </Body>
-      </Card>
-    </ScrollView>
+      {messages.length > 0 ? (
+        <Pressable onPress={clearThread} style={styles.clear} accessibilityRole="button">
+          <Text style={styles.clearText}>Clear conversation</Text>
+        </Pressable>
+      ) : null}
+    </KeyboardAvoidingView>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Bubble({ message }: { message: ChatMessage }) {
+  if (message.role === 'system') {
+    return (
+      <View style={[styles.bubble, styles.systemBubble]}>
+        <Text style={styles.systemText}>{message.text}</Text>
+      </View>
+    );
+  }
+
+  const mine = message.role === 'user';
+  const reply = message.reply;
+  // Only worth showing when the model actually settled on something.
+  const showMeta = !mine && reply && (reply.intent || reply.proposedAction !== 'none');
+
   return (
-    <View style={styles.stat}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>{value}</Text>
+    <View style={[styles.bubbleRow, mine ? styles.rowRight : styles.rowLeft]}>
+      <View style={[styles.bubble, mine ? styles.userBubble : styles.assistantBubble]}>
+        <Text style={[styles.bubbleText, mine && styles.userText]}>{message.text}</Text>
+
+        {showMeta ? (
+          <View style={styles.metaRow}>
+            {reply.intent ? <Meta label={reply.intent.replace(/_/g, ' ')} /> : null}
+            {typeof reply.confidence === 'number' ? (
+              <Meta label={`${Math.round(reply.confidence * 100)}%`} />
+            ) : null}
+            {reply.proposedAction && reply.proposedAction !== 'none' ? (
+              <Meta
+                label={reply.proposedAction.replace(/_/g, ' ')}
+                tone={
+                  reply.policy?.status === 'executed'
+                    ? 'good'
+                    : reply.policy?.status === 'blocked'
+                      ? 'bad'
+                      : 'warn'
+                }
+              />
+            ) : null}
+          </View>
+        ) : null}
+
+        {!mine && reply?.policy && reply.policy.status !== 'none' && reply.policy.status !== 'executed' ? (
+          <Text style={styles.policyNote}>{reply.policy.reason}</Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function Meta({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'good' | 'warn' | 'bad' }) {
+  return (
+    <View
+      style={[
+        styles.meta,
+        tone === 'good' && styles.metaGood,
+        tone === 'warn' && styles.metaWarn,
+        tone === 'bad' && styles.metaBad,
+      ]}
+    >
+      <Text style={styles.metaText}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  hero: { marginBottom: spacing.lg, gap: spacing.xs },
-  heroLabel: { ...type.label, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8 },
-  heroName: { ...type.h1, color: colors.text },
-  heroSub: { ...type.small, color: colors.textMuted, marginBottom: spacing.sm },
-  row: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', marginBottom: spacing.md },
-  statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  stat: { minWidth: 120, gap: 2 },
-  statLabel: { ...type.label, color: colors.textMuted },
-  statValue: { ...type.body, color: colors.text, fontWeight: '600' },
-  listRow: {
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSoft,
+  thread: { flex: 1 },
+  threadContent: { padding: spacing.lg, paddingBottom: spacing.xl, maxWidth: 720, width: '100%', alignSelf: 'center' },
+
+  banner: {
+    backgroundColor: '#FBF0D7',
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
   },
-  listTitle: { ...type.body, color: colors.text, fontWeight: '600' },
-  listMeta: { ...type.small, color: colors.textMuted },
+  bannerText: { ...type.small, color: '#7A5600' },
+
+  intro: { paddingVertical: spacing.xxl, gap: spacing.sm },
+  introTitle: { ...type.h1, color: colors.text },
+  introBody: { ...type.body, color: colors.textMuted, marginBottom: spacing.lg },
+  suggestions: { gap: spacing.sm },
+  suggestion: {
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
+  suggestionText: { ...type.body, color: colors.blue500 },
+
+  bubbleRow: { flexDirection: 'row', marginBottom: spacing.sm },
+  rowLeft: { justifyContent: 'flex-start' },
+  rowRight: { justifyContent: 'flex-end' },
+  bubble: { maxWidth: '85%', borderRadius: radius.lg, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
+  userBubble: { backgroundColor: colors.blue500, borderBottomRightRadius: radius.sm },
+  assistantBubble: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    borderBottomLeftRadius: radius.sm,
+  },
+  systemBubble: { backgroundColor: '#FBE2E1', alignSelf: 'center', maxWidth: '95%', marginBottom: spacing.sm },
+  systemText: { ...type.small, color: '#8C2420' },
+  bubbleText: { ...type.body, color: colors.text },
+  userText: { color: colors.textOnDark },
+
+  metaRow: { flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap', marginTop: spacing.sm },
+  meta: { backgroundColor: colors.blue100, borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 2 },
+  metaGood: { backgroundColor: '#DFF3E9' },
+  metaWarn: { backgroundColor: '#FBF0D7' },
+  metaBad: { backgroundColor: '#FBE2E1' },
+  metaText: { ...type.label, color: colors.text, textTransform: 'capitalize' },
+  policyNote: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
+
+  typing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start' },
+  typingText: { ...type.small, color: colors.textMuted },
+
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSoft,
+    backgroundColor: colors.surface,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  input: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    fontSize: 15,
+    color: colors.text,
+    maxHeight: 120,
+    backgroundColor: colors.surfaceAlt,
+  },
+  sendButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.blue500,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendDisabled: { opacity: 0.4 },
+  sendPressed: { opacity: 0.85 },
+  sendText: { color: colors.textOnDark, fontSize: 20, fontWeight: '700', lineHeight: 24 },
+
+  clear: { alignItems: 'center', paddingBottom: spacing.sm, backgroundColor: colors.surface },
+  clearText: { ...type.small, color: colors.textMuted },
 });

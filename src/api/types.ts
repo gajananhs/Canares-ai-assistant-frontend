@@ -144,6 +144,30 @@ export interface NotificationItem {
   createdAt?: string;
 }
 
+export type AssistAction =
+  | 'none'
+  | 'check_calendar_availability'
+  | 'take_message'
+  | 'create_reminder'
+  | 'answer_faq'
+  | string;
+
+export interface AssistPolicy {
+  status: 'none' | 'executed' | 'blocked' | 'awaiting_confirmation' | string;
+  reason: string;
+  actionResult?: Record<string, unknown>;
+}
+
+/** Reply from the Gemini-backed assistant endpoint. */
+export interface AssistReply {
+  intent: string;
+  confidence: number;
+  entities?: Record<string, unknown>;
+  proposedAction: AssistAction;
+  policy: AssistPolicy;
+  responseText: string;
+}
+
 export interface Subscription {
   planId: string;
   status: string;
