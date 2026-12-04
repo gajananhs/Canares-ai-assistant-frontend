@@ -31,8 +31,10 @@ services:
         name: Cache-Control
         value: public, max-age=31536000, immutable
     routes:
-      # expo-router is a client-side SPA router: every unknown path
-      # must fall through to index.html or deep links 404.
+      # The web export runs in "static" mode and a post-export step mirrors
+      # every route to <route>/index.html, so deep links resolve as real files
+      # and this rewrite is no longer required. It stays as a safety net for
+      # paths that do not match a generated route.
       - type: rewrite
         source: /*
         destination: /index.html

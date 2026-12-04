@@ -111,7 +111,10 @@ export interface CalendarEvent {
   /** 'google' for synced events, 'internal' for ones created in the app. */
   source?: 'internal' | 'google';
   externalEventId?: string | null;
+  /** Raw iCal RRULE from Google, expanded client-side. */
   recurrenceRule?: string | null;
+  /** ISO dates the series skips. */
+  exceptions?: string[];
   status?: 'confirmed' | 'cancelled';
   conflicts?: CalendarEventConflict[];
 }

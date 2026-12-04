@@ -9,6 +9,7 @@ import {
   type Reminder,
 } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
+import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type } from '../../src/theme';
 
@@ -17,8 +18,12 @@ import { colors, radius, spacing, type } from '../../src/theme';
  * the backend) and events pulled from Google Calendar by the backend's sync job.
  */
 type TimelineItem =
-  | { kind: 'reminder'; id: string; at: Date; reminder: Reminder }
-  | { kind: 'event'; id: string; at: Date; end: Date | null; event: CalendarEvent };
+  | { kind: 'reminder'; id: string; at: Date; reminder: Reminder; repeat: boolean }
+  | { kind: 'event'; id: string; at: Date; end: Date | null; event: CalendarEvent; repeat: boolean };
+
+/** How far the projected timeline reaches. */
+const WINDOW_BACK_DAYS = 1;
+const WINDOW_FORWARD_DAYS = 120;
 
 function notify(message: string) {
   if (Platform.OS === 'web') console.warn(message);
@@ -80,27 +85,63 @@ export default function Reminders() {
     return list.find((c) => c.provider === 'google' && c.status === 'active') ?? list[0] ?? null;
   }, [data.data?.connections]);
 
-  /** Reminders and calendar events interleaved, soonest first. */
+  /**
+   * Reminders and calendar events interleaved, soonest first, with repeating
+   * entries projected into their individual occurrences. The backend syncs
+   * Google with singleEvents=false, so a weekly meeting arrives as one row
+   * carrying an RRULE — expanding it here is what makes it show on every date.
+   */
   const timeline: TimelineItem[] = useMemo(() => {
     const items: TimelineItem[] = [];
+    const now = Date.now();
+    const windowStart = new Date(now - WINDOW_BACK_DAYS * 86_400_000);
+    const windowEnd = new Date(now + WINDOW_FORWARD_DAYS * 86_400_000);
 
     for (const reminder of data.data?.reminders ?? []) {
       const at = new Date(reminder.scheduledAtUtc);
       if (Number.isNaN(at.getTime())) continue;
-      items.push({ kind: 'reminder', id: `r:${entityId(reminder)}`, at, reminder });
+
+      // A completed or cancelled reminder is history: show it once, as stored.
+      const dates =
+        reminder.status === 'scheduled'
+          ? expandSimpleRecurrence(at, reminder.recurrenceRule ?? 'none', windowStart, windowEnd)
+          : [at];
+
+      dates.forEach((date, index) => {
+        items.push({
+          kind: 'reminder',
+          id: `r:${entityId(reminder)}:${date.getTime()}`,
+          at: date,
+          reminder,
+          repeat: index > 0,
+        });
+      });
     }
 
     for (const event of data.data?.events ?? []) {
       if (event.status === 'cancelled') continue;
       const at = new Date(event.startAt);
       if (Number.isNaN(at.getTime())) continue;
+
       const endDate = new Date(event.endAt);
-      items.push({
-        kind: 'event',
-        id: `e:${entityId(event)}`,
-        at,
-        end: Number.isNaN(endDate.getTime()) ? null : endDate,
-        event,
+      const durationMs =
+        Number.isNaN(endDate.getTime()) || endDate <= at ? null : endDate.getTime() - at.getTime();
+
+      const exceptions = (event.exceptions ?? [])
+        .map((iso) => new Date(iso))
+        .filter((d) => !Number.isNaN(d.getTime()));
+
+      const dates = expandEventOccurrences(at, event.recurrenceRule, windowStart, windowEnd, exceptions);
+
+      dates.forEach((date, index) => {
+        items.push({
+          kind: 'event',
+          id: `e:${entityId(event)}:${date.getTime()}`,
+          at: date,
+          end: durationMs === null ? null : new Date(date.getTime() + durationMs),
+          event,
+          repeat: index > 0,
+        });
       });
     }
 
@@ -267,9 +308,15 @@ export default function Reminders() {
           <>
             {showDay ? <Text style={styles.dayHeading}>{day}</Text> : null}
             {item.kind === 'reminder' ? (
-              <ReminderRow reminder={item.reminder} at={item.at} onComplete={complete} onDelete={remove} />
+              <ReminderRow
+                reminder={item.reminder}
+                at={item.at}
+                repeat={item.repeat}
+                onComplete={complete}
+                onDelete={remove}
+              />
             ) : (
-              <EventRow event={item.event} at={item.at} end={item.end} />
+              <EventRow event={item.event} at={item.at} end={item.end} repeat={item.repeat} />
             )}
           </>
         );
@@ -281,11 +328,14 @@ export default function Reminders() {
 function ReminderRow({
   reminder,
   at,
+  repeat,
   onComplete,
   onDelete,
 }: {
   reminder: Reminder;
   at: Date;
+  /** True for a projected repeat rather than the stored first occurrence. */
+  repeat: boolean;
   onComplete: (r: Reminder) => void;
   onDelete: (r: Reminder) => void;
 }) {
@@ -296,35 +346,51 @@ function ReminderRow({
         <View style={styles.pillRow}>
           <Pill text="Reminder" />
           {reminder.recurrenceRule && reminder.recurrenceRule !== 'none' ? (
-            <Pill text={reminder.recurrenceRule} />
+            <Pill text={repeat ? `repeats ${reminder.recurrenceRule}` : reminder.recurrenceRule} />
           ) : null}
           {done ? <Pill text="done" tone="good" /> : null}
         </View>
         <Text style={[styles.itemTitle, done && styles.itemTitleDone]}>{reminder.title}</Text>
         <Text style={styles.itemMeta}>{timeLabel(at)}</Text>
       </View>
-      <View style={styles.itemActions}>
-        {!done ? (
-          <Pressable onPress={() => onComplete(reminder)} style={styles.action}>
-            <Text style={styles.actionText}>Done</Text>
+      {/* Done and Delete act on the whole series, so they belong on the stored
+          occurrence only — repeating them on every projected date would imply
+          a per-occurrence action the backend does not support. */}
+      {repeat ? null : (
+        <View style={styles.itemActions}>
+          {!done ? (
+            <Pressable onPress={() => onComplete(reminder)} style={styles.action}>
+              <Text style={styles.actionText}>Done</Text>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => onDelete(reminder)} style={styles.action}>
+            <Text style={[styles.actionText, styles.actionDanger]}>Delete</Text>
           </Pressable>
-        ) : null}
-        <Pressable onPress={() => onDelete(reminder)} style={styles.action}>
-          <Text style={[styles.actionText, styles.actionDanger]}>Delete</Text>
-        </Pressable>
-      </View>
+        </View>
+      )}
     </View>
   );
 }
 
-function EventRow({ event, at, end }: { event: CalendarEvent; at: Date; end: Date | null }) {
+function EventRow({
+  event,
+  at,
+  end,
+  repeat,
+}: {
+  event: CalendarEvent;
+  at: Date;
+  end: Date | null;
+  repeat: boolean;
+}) {
   const conflicts = event.conflicts ?? [];
   return (
     <View style={[styles.item, styles.itemEvent]}>
       <View style={styles.itemMain}>
         <View style={styles.pillRow}>
           <Pill text={event.source === 'google' ? 'Google Calendar' : 'Event'} tone="good" />
-          {conflicts.length > 0 ? (
+          {repeat ? <Pill text="repeat" /> : null}
+          {!repeat && conflicts.length > 0 ? (
             <Pill text={`${conflicts.length} clash${conflicts.length > 1 ? 'es' : ''}`} tone="warn" />
           ) : null}
         </View>
@@ -338,7 +404,7 @@ function EventRow({ event, at, end }: { event: CalendarEvent; at: Date; end: Dat
             {event.description}
           </Text>
         ) : null}
-        {conflicts.length > 0 ? (
+        {!repeat && conflicts.length > 0 ? (
           <Text style={styles.conflict}>Overlaps: {conflicts.map((c) => c.title).join(', ')}</Text>
         ) : null}
       </View>

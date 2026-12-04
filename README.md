@@ -12,7 +12,7 @@ Render hosts.
 |---|---|
 | Framework | Expo SDK 58, React Native 0.88, React 19 |
 | Navigation | `expo-router` (file-based, typed routes) |
-| Web runtime | `react-native-web`, exported as a single-page app |
+| Web runtime | `react-native-web`, exported as static per-route HTML |
 | Language | TypeScript, `strict` |
 | Token storage | `expo-secure-store` on native, `AsyncStorage`/localStorage on web |
 | Styling | Canares design system — navy `#0B1B33` / blue `#2F6FED` (`src/theme.ts`) |
@@ -37,7 +37,10 @@ src/
   auth/AuthContext.tsx   session restore, sign in/up/out
   components/ui.tsx      Card, Field, Button, Pill, Empty, Loading…
   lib/storage.ts         platform-aware secure storage
+  lib/recurrence.ts      RRULE parser + occurrence expansion
   lib/useApi.ts          fetch-on-mount + pull-to-refresh hook
+scripts/
+  postexport.mjs         mirrors each exported route to <route>/index.html
 ```
 
 ## Backend contract
@@ -54,6 +57,22 @@ app returns to the login screen.
 Wired modules: `auth`, `users`, `reminders`, `calls`, `call-settings`,
 `documents`, `document-chats`, `ocr`, `calendar`, `notifications`,
 `subscriptions`, `health`.
+
+### Recurring entries
+
+The backend syncs Google Calendar with `singleEvents=false`, so a repeating
+event arrives as a single master row carrying its iCal `RRULE` rather than as
+expanded instances. Reminders carry a simpler `daily | weekly | monthly` rule.
+`src/lib/recurrence.ts` projects both into real occurrences across a rolling
+window (1 day back, 120 days forward) so the timeline shows every date.
+
+Supported: `FREQ` of DAILY/WEEKLY/MONTHLY/YEARLY, `INTERVAL`, `COUNT`,
+`UNTIL`, `BYDAY` (ordinal prefixes such as `2TH` contribute the weekday only),
+and per-series exception dates. A rule it cannot parse degrades to the single
+stored date rather than disappearing. Occurrences are capped at 200 per series.
+
+Projected repeats are badged and carry no Done/Delete control, because those
+act on the whole series — the backend has no per-occurrence operation.
 
 ## Configuration
 
@@ -84,9 +103,12 @@ point it at this repo, and it creates a free static site with:
 
 - Build: `npm ci && npm run build:web`
 - Publish directory: `dist`
-- SPA rewrite `/*` → `/index.html` (required — `expo-router` resolves routes
-  client-side, so without it any deep link 404s)
 - Long-lived cache headers on `/_expo/static/*` (hashed filenames)
+
+Deep links need no host configuration: the export runs in `static` mode and
+`scripts/postexport.mjs` mirrors every route to `<route>/index.html`, so
+`/reminders` is a real file on disk. The `/*` → `/index.html` rewrite in
+`render.yaml` is kept only as a fallback for unmatched paths.
 
 Set `EXPO_PUBLIC_API_BASE_URL` in the service's environment if the backend
 moves off `canaresai-backend.onrender.com`.
