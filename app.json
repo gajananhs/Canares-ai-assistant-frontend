@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "CanaresAI Assistant",
+    "slug": "canares-ai-assistant",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "canaresai",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "backgroundColor": "#0B1B33",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0B1B33"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.canares.aiassistant"
+    },
+    "android": {
+      "package": "com.canares.aiassistant",
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B1B33"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "icon": "./assets/icon.png"
+  }
+}

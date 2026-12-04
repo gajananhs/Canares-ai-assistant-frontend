@@ -1,0 +1,172 @@
+import { STORAGE_KEYS, storage } from '../lib/storage';
+
+/**
+ * Base URL of the CanaresAI backend. Set EXPO_PUBLIC_API_BASE_URL at build time
+ * (Render env var / .env). Falls back to the deployed Render backend.
+ */
+export const API_BASE_URL = (
+  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://canaresai-backend.onrender.com'
+).replace(/\/+$/, '');
+
+export const API_PREFIX = '/api/v1';
+
+/** Error carrying the backend's own code and HTTP status. */
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  details?: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+interface BackendEnvelope<T> {
+  success: boolean;
+  data: T;
+  meta?: unknown;
+  requestId?: string | null;
+  error?: { code?: string; message?: string; details?: unknown };
+}
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+interface RequestOptions {
+  method?: Method;
+  body?: unknown;
+  /** FormData for multipart uploads; `body` is ignored when set. */
+  form?: FormData;
+  /** Skip the Authorization header (auth endpoints). */
+  anonymous?: boolean;
+  /** Internal: prevents refresh recursion. */
+  skipRefresh?: boolean;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+/** Called when refresh fails, so the app can drop to the login screen. */
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  onUnauthorized = handler;
+}
+
+/** Serialises refresh so parallel 401s trigger only one refresh round-trip. */
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function refreshAccessToken(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const refreshToken = await storage.get(STORAGE_KEYS.refreshToken);
+    if (!refreshToken) return false;
+    try {
+      const data = await request<{ accessToken: string; refreshToken: string }>(
+        '/auth/refresh',
+        { method: 'POST', body: { refreshToken }, anonymous: true, skipRefresh: true }
+      );
+      await storage.set(STORAGE_KEYS.accessToken, data.accessToken);
+      await storage.set(STORAGE_KEYS.refreshToken, data.refreshToken);
+      return true;
+    } catch {
+      await storage.remove(STORAGE_KEYS.accessToken);
+      await storage.remove(STORAGE_KEYS.refreshToken);
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const {
+    method = 'GET',
+    body,
+    form,
+    anonymous = false,
+    skipRefresh = false,
+    signal,
+    timeoutMs = 45_000,
+  } = options;
+
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (form) {
+    // Let fetch set the multipart boundary itself.
+  } else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  if (!anonymous) {
+    const token = await storage.get(STORAGE_KEYS.accessToken);
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+
+  // Render free instances cold-start, so the timeout is generous.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  if (signal) signal.addEventListener('abort', () => controller.abort(), { once: true });
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
+      method,
+      headers,
+      body: form ?? (body !== undefined ? JSON.stringify(body) : undefined),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    clearTimeout(timer);
+    if ((err as Error)?.name === 'AbortError') {
+      throw new ApiError(0, 'TIMEOUT', 'The server took too long to respond. Try again.');
+    }
+    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the CanaresAI backend.');
+  }
+  clearTimeout(timer);
+
+  if (response.status === 401 && !anonymous && !skipRefresh) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      return request<T>(path, { ...options, skipRefresh: true });
+    }
+    onUnauthorized?.();
+  }
+
+  const raw = await response.text();
+  let payload: BackendEnvelope<T> | null = null;
+  if (raw) {
+    try {
+      payload = JSON.parse(raw) as BackendEnvelope<T>;
+    } catch {
+      payload = null;
+    }
+  }
+
+  if (!response.ok || payload?.success === false) {
+    throw new ApiError(
+      response.status,
+      payload?.error?.code ?? 'REQUEST_FAILED',
+      payload?.error?.message ?? `Request failed with status ${response.status}`,
+      payload?.error?.details
+    );
+  }
+
+  return (payload?.data ?? (null as unknown)) as T;
+}
+
+export const api = {
+  get: <T>(path: string, options?: RequestOptions) => request<T>(path, { ...options, method: 'GET' }),
+  post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
+    request<T>(path, { ...options, method: 'POST', body }),
+  put: <T>(path: string, body?: unknown, options?: RequestOptions) =>
+    request<T>(path, { ...options, method: 'PUT', body }),
+  patch: <T>(path: string, body?: unknown, options?: RequestOptions) =>
+    request<T>(path, { ...options, method: 'PATCH', body }),
+  del: <T>(path: string, options?: RequestOptions) => request<T>(path, { ...options, method: 'DELETE' }),
+  upload: <T>(path: string, form: FormData, options?: RequestOptions) =>
+    request<T>(path, { ...options, method: 'POST', form }),
+};

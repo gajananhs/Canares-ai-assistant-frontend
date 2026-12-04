@@ -1,0 +1,38 @@
+# Render Blueprint — CanaresAI Assistant frontend (Expo web build).
+#
+# The React Native app is exported to a static SPA with
+# `expo export --platform web`. Render serves dist/ as a static site;
+# iOS/Android come from the same codebase via Expo/EAS, not from Render.
+services:
+  - type: web
+    runtime: static
+    name: canaresai-assistant-frontend
+    plan: free
+    branch: main
+    buildCommand: npm ci && npm run build:web
+    staticPublishPath: ./dist
+    pullRequestPreviewsEnabled: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.11.0
+      - key: EXPO_PUBLIC_API_BASE_URL
+        value: https://canaresai-backend.onrender.com
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /_expo/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      # expo-router is a client-side SPA router: every unknown path
+      # must fall through to index.html or deep links 404.
+      - type: rewrite
+        source: /*
+        destination: /index.html

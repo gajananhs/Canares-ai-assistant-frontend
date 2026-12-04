@@ -1,0 +1,157 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { setUnauthorizedHandler } from '../api/client';
+import { auth as authApi } from '../api/endpoints';
+import type { User } from '../api/types';
+import { STORAGE_KEYS, storage } from '../lib/storage';
+
+interface AuthState {
+  user: User | null;
+  /** True until the stored session has been read from disk. */
+  initializing: boolean;
+  /** True while a login/register/logout request is in flight. */
+  busy: boolean;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (input: { name: string; email: string; password: string; timezone?: string }) => Promise<void>;
+  signOut: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+function deviceTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [initializing, setInitializing] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const clearSession = useCallback(async () => {
+    setUser(null);
+    await storage.remove(STORAGE_KEYS.accessToken);
+    await storage.remove(STORAGE_KEYS.refreshToken);
+    await storage.remove(STORAGE_KEYS.user);
+  }, []);
+
+  // A failed token refresh drops the app back to the login screen.
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      void clearSession();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [clearSession]);
+
+  // Restore the session on cold start, then revalidate against the backend.
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      const [token, cachedUser] = await Promise.all([
+        storage.get(STORAGE_KEYS.accessToken),
+        storage.get(STORAGE_KEYS.user),
+      ]);
+
+      if (!cancelled && cachedUser) {
+        try {
+          setUser(JSON.parse(cachedUser) as User);
+        } catch {
+          /* corrupt cache — ignored */
+        }
+      }
+
+      if (token) {
+        try {
+          const fresh = await authApi.me();
+          if (!cancelled) {
+            setUser(fresh);
+            await storage.set(STORAGE_KEYS.user, JSON.stringify(fresh));
+          }
+        } catch {
+          // The client already retried with the refresh token; the session is gone.
+          if (!cancelled) await clearSession();
+        }
+      }
+
+      if (!cancelled) setInitializing(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clearSession]);
+
+  const persistSession = useCallback(
+    async (session: { user: User; accessToken: string; refreshToken: string }) => {
+      await storage.set(STORAGE_KEYS.accessToken, session.accessToken);
+      await storage.set(STORAGE_KEYS.refreshToken, session.refreshToken);
+      await storage.set(STORAGE_KEYS.user, JSON.stringify(session.user));
+      setUser(session.user);
+    },
+    []
+  );
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      setBusy(true);
+      try {
+        const session = await authApi.login({ email: email.trim().toLowerCase(), password });
+        await persistSession(session);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [persistSession]
+  );
+
+  const signUp = useCallback(
+    async (input: { name: string; email: string; password: string; timezone?: string }) => {
+      setBusy(true);
+      try {
+        const session = await authApi.register({
+          name: input.name.trim(),
+          email: input.email.trim().toLowerCase(),
+          password: input.password,
+          timezone: input.timezone ?? deviceTimezone(),
+        });
+        await persistSession(session);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [persistSession]
+  );
+
+  const signOut = useCallback(async () => {
+    setBusy(true);
+    try {
+      await authApi.logout().catch(() => undefined); // best-effort; always clear locally
+    } finally {
+      await clearSession();
+      setBusy(false);
+    }
+  }, [clearSession]);
+
+  const refreshUser = useCallback(async () => {
+    const fresh = await authApi.me();
+    setUser(fresh);
+    await storage.set(STORAGE_KEYS.user, JSON.stringify(fresh));
+  }, []);
+
+  const value = useMemo<AuthState>(
+    () => ({ user, initializing, busy, signIn, signUp, signOut, refreshUser }),
+    [user, initializing, busy, signIn, signUp, signOut, refreshUser]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthState {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
+  return ctx;
+}
