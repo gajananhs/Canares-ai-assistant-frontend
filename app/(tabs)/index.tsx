@@ -160,6 +160,7 @@ export default function Assistant() {
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
       >
+        <View style={styles.threadInner}>
         {geminiReady === false ? (
           <View style={styles.banner}>
             <Text style={styles.bannerText}>
@@ -197,6 +198,7 @@ export default function Assistant() {
             <Text style={styles.typingText}>Thinking…</Text>
           </View>
         ) : null}
+        </View>
       </ScrollView>
 
       <View style={styles.composer}>
@@ -249,6 +251,18 @@ function Bubble({ message }: { message: ChatMessage }) {
   const reply = message.reply;
   // Only worth showing when the model actually settled on something.
   const showMeta = !mine && reply && (reply.intent || reply.proposedAction !== 'none');
+  // The classified intent and the chosen action are usually the same string;
+  // showing both just repeats it.
+  const actionIsDistinct =
+    !!reply &&
+    reply.proposedAction !== 'none' &&
+    reply.proposedAction !== reply.intent;
+  const policyTone =
+    reply?.policy?.status === 'executed'
+      ? ('good' as const)
+      : reply?.policy?.status === 'blocked'
+        ? ('bad' as const)
+        : ('warn' as const);
 
   return (
     <View style={[styles.bubbleRow, mine ? styles.rowRight : styles.rowLeft]}>
@@ -257,21 +271,17 @@ function Bubble({ message }: { message: ChatMessage }) {
 
         {showMeta ? (
           <View style={styles.metaRow}>
-            {reply.intent ? <Meta label={reply.intent.replace(/_/g, ' ')} /> : null}
+            {reply.intent ? (
+              <Meta
+                label={reply.intent.replace(/_/g, ' ')}
+                tone={actionIsDistinct || reply.proposedAction === 'none' ? 'neutral' : policyTone}
+              />
+            ) : null}
             {typeof reply.confidence === 'number' ? (
               <Meta label={`${Math.round(reply.confidence * 100)}%`} />
             ) : null}
-            {reply.proposedAction && reply.proposedAction !== 'none' ? (
-              <Meta
-                label={reply.proposedAction.replace(/_/g, ' ')}
-                tone={
-                  reply.policy?.status === 'executed'
-                    ? 'good'
-                    : reply.policy?.status === 'blocked'
-                      ? 'bad'
-                      : 'warn'
-                }
-              />
+            {actionIsDistinct ? (
+              <Meta label={reply.proposedAction.replace(/_/g, ' ')} tone={policyTone} />
             ) : null}
           </View>
         ) : null}
@@ -302,7 +312,8 @@ function Meta({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | '
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   thread: { flex: 1 },
-  threadContent: { padding: spacing.lg, paddingBottom: spacing.xl, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  threadContent: { padding: spacing.lg, paddingBottom: spacing.xl },
+  threadInner: { width: '100%', maxWidth: 720, alignSelf: 'center' },
 
   banner: {
     backgroundColor: '#FBF0D7',
@@ -326,10 +337,16 @@ const styles = StyleSheet.create({
   },
   suggestionText: { ...type.body, color: colors.blue500 },
 
-  bubbleRow: { flexDirection: 'row', marginBottom: spacing.sm },
+  bubbleRow: { flexDirection: 'row', marginBottom: spacing.sm, width: '100%' },
   rowLeft: { justifyContent: 'flex-start' },
   rowRight: { justifyContent: 'flex-end' },
-  bubble: { maxWidth: '85%', borderRadius: radius.lg, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
+  bubble: {
+    maxWidth: '85%',
+    flexShrink: 1,
+    borderRadius: radius.lg,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
   userBubble: { backgroundColor: colors.blue500, borderBottomRightRadius: radius.sm },
   assistantBubble: {
     backgroundColor: colors.surface,
