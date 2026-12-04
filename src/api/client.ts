@@ -10,6 +10,14 @@ export const API_BASE_URL = (
 
 export const API_PREFIX = '/api/v1';
 
+/**
+ * Render's free instances sleep after idling and can take the best part of a
+ * minute to answer the first request. The default allows for that; endpoints
+ * that also wait on a model get longer still via `timeoutMs`.
+ */
+export const DEFAULT_TIMEOUT_MS = 75_000;
+export const SLOW_TIMEOUT_MS = 120_000;
+
 /** Error carrying the backend's own code and HTTP status. */
 export class ApiError extends Error {
   status: number;
@@ -91,7 +99,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     anonymous = false,
     skipRefresh = false,
     signal,
-    timeoutMs = 45_000,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
   } = options;
 
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -122,7 +130,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   } catch (err) {
     clearTimeout(timer);
     if ((err as Error)?.name === 'AbortError') {
-      throw new ApiError(0, 'TIMEOUT', 'The server took too long to respond. Try again.');
+      throw new ApiError(
+        0,
+        'TIMEOUT',
+        'The server took too long to respond. It may have been asleep — try again.'
+      );
     }
     throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the CanaresAI backend.');
   }

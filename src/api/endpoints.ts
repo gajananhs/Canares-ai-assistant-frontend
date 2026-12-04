@@ -1,4 +1,4 @@
-import { api, unwrapList, unwrapObject } from './client';
+import { api, SLOW_TIMEOUT_MS, unwrapList, unwrapObject } from './client';
 import type {
   AssistReply,
   AuthSession,
@@ -99,10 +99,12 @@ export const callSettings = {
    * history, so each message stands alone.
    */
   assist: (utterance: string, callerTimezone?: string) =>
-    api.post<AssistReply>('/call-settings/assist-intent', {
-      utterance,
-      ...(callerTimezone ? { callerTimezone } : {}),
-    }),
+    api.post<AssistReply>(
+      '/call-settings/assist-intent',
+      { utterance, ...(callerTimezone ? { callerTimezone } : {}) },
+      // A cold instance plus a model round-trip is the slowest call in the app.
+      { timeoutMs: SLOW_TIMEOUT_MS }
+    ),
 };
 
 export const documents = {

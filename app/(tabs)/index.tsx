@@ -52,6 +52,8 @@ export default function Assistant() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  /** Set once a send has been waiting long enough to look stuck. */
+  const [slow, setSlow] = useState(false);
   const [geminiReady, setGeminiReady] = useState<boolean | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -113,9 +115,22 @@ export default function Assistant() {
       append({ id: newId(), role: 'user', text: utterance, at: Date.now() });
       setDraft('');
       setSending(true);
+      const slowTimer = setTimeout(() => setSlow(true), 8_000);
 
       try {
-        const reply = await callSettings.assist(utterance, deviceTimezone());
+        let reply: AssistReply;
+        try {
+          reply = await callSettings.assist(utterance, deviceTimezone());
+        } catch (err) {
+          // A sleeping Render instance times out the request that wakes it;
+          // the next one usually lands. Retry once, silently.
+          if (err instanceof ApiError && (err.code === 'TIMEOUT' || err.code === 'NETWORK_ERROR')) {
+            reply = await callSettings.assist(utterance, deviceTimezone());
+          } else {
+            throw err;
+          }
+        }
+
         append({
           id: newId(),
           role: 'assistant',
@@ -134,6 +149,8 @@ export default function Assistant() {
           at: Date.now(),
         });
       } finally {
+        clearTimeout(slowTimer);
+        setSlow(false);
         setSending(false);
       }
     },
@@ -195,7 +212,9 @@ export default function Assistant() {
         {sending ? (
           <View style={[styles.bubble, styles.assistantBubble, styles.typing]}>
             <ActivityIndicator size="small" color={colors.blue500} />
-            <Text style={styles.typingText}>Thinking…</Text>
+            <Text style={styles.typingText}>
+              {slow ? 'Still working — the server may be waking up…' : 'Thinking…'}
+            </Text>
           </View>
         ) : null}
         </View>
