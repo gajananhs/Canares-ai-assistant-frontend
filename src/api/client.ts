@@ -170,3 +170,30 @@ export const api = {
   upload: <T>(path: string, form: FormData, options?: RequestOptions) =>
     request<T>(path, { ...options, method: 'POST', form }),
 };
+
+/**
+ * The backend wraps collections under a named key inside `data`
+ * (`{ reminders: [...] }`, `{ calls: [...] }`, `{ notifications: [...] }`).
+ * Some endpoints return a bare array instead, so accept either and always
+ * hand back an array — a screen should never crash on a shape change.
+ */
+export function unwrapList<T>(data: unknown, key: string): T[] {
+  if (Array.isArray(data)) return data as T[];
+  if (data && typeof data === 'object') {
+    const named = (data as Record<string, unknown>)[key];
+    if (Array.isArray(named)) return named as T[];
+    // Fall back to the first array-valued property.
+    for (const value of Object.values(data as Record<string, unknown>)) {
+      if (Array.isArray(value)) return value as T[];
+    }
+  }
+  return [];
+}
+
+/** Same idea for single objects wrapped under a key, e.g. `{ user: {...} }`. */
+export function unwrapObject<T>(data: unknown, key: string): T {
+  if (data && typeof data === 'object' && key in (data as Record<string, unknown>)) {
+    return (data as Record<string, T>)[key];
+  }
+  return data as T;
+}

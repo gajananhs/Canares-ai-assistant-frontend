@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api, unwrapList, unwrapObject } from './client';
 import type {
   AuthSession,
   Call,
@@ -25,7 +25,7 @@ export const auth = {
   login: (input: { email: string; password: string }) =>
     api.post<AuthSession>('/auth/login', input, { anonymous: true }),
   logout: () => api.post<{ loggedOut: boolean }>('/auth/logout'),
-  me: () => api.get<User>('/auth/me'),
+  me: () => api.get<unknown>('/auth/me').then((d) => unwrapObject<User>(d, 'user')),
   verifyEmail: (input: { email: string; code: string }) =>
     api.post<{ verified: boolean; user: User | null }>('/auth/verify-email', input, { anonymous: true }),
   forgotPassword: (email: string) =>
@@ -44,7 +44,7 @@ export const users = {
 };
 
 export const reminders = {
-  list: () => api.get<Reminder[]>('/reminders'),
+  list: () => api.get<unknown>('/reminders').then((d) => unwrapList<Reminder>(d, 'reminders')),
   get: (id: string) => api.get<Reminder>(`/reminders/${id}`),
   create: (input: {
     title: string;
@@ -62,7 +62,7 @@ export const reminders = {
 };
 
 export const calls = {
-  list: () => api.get<Call[]>('/calls'),
+  list: () => api.get<unknown>('/calls').then((d) => unwrapList<Call>(d, 'calls')),
   get: (id: string) => api.get<Call>(`/calls/${id}`),
   transcript: (id: string) => api.get<Record<string, unknown>>(`/calls/${id}/transcript`),
   summary: (id: string) => api.get<Record<string, unknown>>(`/calls/${id}/summary`),
@@ -74,7 +74,7 @@ export const calls = {
     receiverNumber?: string;
     durationSeconds?: number;
   }) => api.post<Call>('/calls/simulate', input),
-  contacts: () => api.get<Contact[]>('/calls/contacts'),
+  contacts: () => api.get<unknown>('/calls/contacts').then((d) => unwrapList<Contact>(d, 'contacts')),
   createContact: (input: {
     name: string;
     phoneNumber: string;
@@ -93,7 +93,7 @@ export const callSettings = {
 };
 
 export const documents = {
-  list: () => api.get<DocumentItem[]>('/documents'),
+  list: () => api.get<unknown>('/documents').then((d) => unwrapList<DocumentItem>(d, 'documents')),
   get: (id: string) => api.get<DocumentItem>(`/documents/${id}`),
   status: (id: string) => api.get<{ status: string }>(`/documents/${id}/status`),
   analyze: (id: string) => api.post<Record<string, unknown>>(`/documents/${id}/analyze`),
@@ -103,7 +103,8 @@ export const documents = {
 };
 
 export const documentChats = {
-  list: () => api.get<Record<string, unknown>[]>('/document-chats'),
+  list: () =>
+    api.get<unknown>('/document-chats').then((d) => unwrapList<Record<string, unknown>>(d, 'chats')),
   create: (input: { documentId: string; title?: string }) =>
     api.post<Record<string, unknown>>('/document-chats', input),
   get: (id: string) => api.get<Record<string, unknown>>(`/document-chats/${id}`),
@@ -113,7 +114,7 @@ export const documentChats = {
 };
 
 export const ocr = {
-  list: () => api.get<Record<string, unknown>[]>('/ocr'),
+  list: () => api.get<unknown>('/ocr').then((d) => unwrapList<Record<string, unknown>>(d, 'jobs')),
   get: (id: string) => api.get<Record<string, unknown>>(`/ocr/${id}`),
   upload: (form: FormData) => api.upload<Record<string, unknown>>('/ocr/upload', form),
   reprocess: (id: string) => api.post<Record<string, unknown>>(`/ocr/${id}/reprocess`),
@@ -121,17 +122,22 @@ export const ocr = {
 };
 
 export const calendar = {
-  events: () => api.get<Record<string, unknown>[]>('/calendar/events'),
+  events: () =>
+    api.get<unknown>('/calendar/events').then((d) => unwrapList<Record<string, unknown>>(d, 'events')),
   createEvent: (input: Record<string, unknown>) => api.post<Record<string, unknown>>('/calendar/events', input),
   updateEvent: (id: string, input: Record<string, unknown>) =>
     api.put<Record<string, unknown>>(`/calendar/events/${id}`, input),
   deleteEvent: (id: string) => api.del<{ deleted: boolean }>(`/calendar/events/${id}`),
-  connections: () => api.get<Record<string, unknown>[]>('/calendar/connections'),
+  connections: () =>
+    api
+      .get<unknown>('/calendar/connections')
+      .then((d) => unwrapList<Record<string, unknown>>(d, 'connections')),
   sync: () => api.post<Record<string, unknown>>('/calendar/sync'),
 };
 
 export const notifications = {
-  list: () => api.get<NotificationItem[]>('/notifications'),
+  list: () =>
+    api.get<unknown>('/notifications').then((d) => unwrapList<NotificationItem>(d, 'notifications')),
   markRead: (id: string) => api.patch<NotificationItem>(`/notifications/${id}/read`),
   preferences: () => api.get<Record<string, unknown>>('/notifications/preferences'),
   updatePreferences: (input: Record<string, unknown>) =>
@@ -139,8 +145,11 @@ export const notifications = {
 };
 
 export const subscriptions = {
-  plans: () => api.get<Record<string, unknown>[]>('/subscriptions/plans'),
-  current: () => api.get<Subscription>('/subscriptions/current'),
+  plans: () =>
+    api.get<unknown>('/subscriptions/plans').then((d) => unwrapList<Record<string, unknown>>(d, 'plans')),
+  /** Backend returns { subscription, plan, usage } — flatten to the subscription. */
+  current: () =>
+    api.get<unknown>('/subscriptions/current').then((d) => unwrapObject<Subscription>(d, 'subscription')),
   changePlan: (planId: string) => api.post<Subscription>('/subscriptions/change-plan', { planId }),
 };
 

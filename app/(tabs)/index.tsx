@@ -32,7 +32,8 @@ export default function Dashboard() {
 
   if (status.loading) return <Loading label="Connecting to CanaresAI…" />;
 
-  const upcoming = (status.data?.reminders ?? []).filter((r) => r.status === 'scheduled');
+  const reminderList = Array.isArray(status.data?.reminders) ? status.data.reminders : [];
+  const upcoming = reminderList.filter((r) => r.status === 'scheduled');
   const deps = status.data?.health?.dependencies;
 
   return (
