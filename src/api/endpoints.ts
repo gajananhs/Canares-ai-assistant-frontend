@@ -1,6 +1,8 @@
 import { api, unwrapList, unwrapObject } from './client';
 import type {
   AuthSession,
+  CalendarConnectionsResponse,
+  CalendarEvent,
   Call,
   Contact,
   DocumentItem,
@@ -122,17 +124,26 @@ export const ocr = {
 };
 
 export const calendar = {
-  events: () =>
-    api.get<unknown>('/calendar/events').then((d) => unwrapList<Record<string, unknown>>(d, 'events')),
-  createEvent: (input: Record<string, unknown>) => api.post<Record<string, unknown>>('/calendar/events', input),
-  updateEvent: (id: string, input: Record<string, unknown>) =>
-    api.put<Record<string, unknown>>(`/calendar/events/${id}`, input),
+  events: () => api.get<unknown>('/calendar/events').then((d) => unwrapList<CalendarEvent>(d, 'events')),
+  createEvent: (input: {
+    title: string;
+    startAt: string;
+    endAt: string;
+    description?: string;
+    timezone?: string;
+  }) => api.post<{ event: CalendarEvent }>('/calendar/events', input),
+  updateEvent: (id: string, input: Partial<CalendarEvent>) =>
+    api.put<CalendarEvent>(`/calendar/events/${id}`, input),
   deleteEvent: (id: string) => api.del<{ deleted: boolean }>(`/calendar/events/${id}`),
-  connections: () =>
-    api
-      .get<unknown>('/calendar/connections')
-      .then((d) => unwrapList<Record<string, unknown>>(d, 'connections')),
-  sync: () => api.post<Record<string, unknown>>('/calendar/sync'),
+  /**
+   * Returns { googleOAuthConfigured, connections } — the flag matters, so this
+   * one is NOT unwrapped to a bare list.
+   */
+  connections: () => api.get<CalendarConnectionsResponse>('/calendar/connections'),
+  /** Returns the Google consent URL to send the user to. */
+  googleConnect: () => api.get<{ authUrl: string }>('/calendar/google/connect'),
+  /** Queues a background pull from Google; returns 202 before it finishes. */
+  sync: () => api.post<{ status: string; connectionId: string }>('/calendar/sync'),
 };
 
 export const notifications = {

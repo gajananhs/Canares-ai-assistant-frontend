@@ -1,28 +1,113 @@
-import React, { useState } from 'react';
-import { Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Alert, FlatList, Linking, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { ApiError } from '../../src/api/client';
-import { reminders as remindersApi } from '../../src/api/endpoints';
-import { entityId, type Reminder } from '../../src/api/types';
+import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
+import {
+  entityId,
+  type CalendarConnection,
+  type CalendarEvent,
+  type Reminder,
+} from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type } from '../../src/theme';
 
+/**
+ * One timeline from two sources: reminders the user sets (parsed by Gemini on
+ * the backend) and events pulled from Google Calendar by the backend's sync job.
+ */
+type TimelineItem =
+  | { kind: 'reminder'; id: string; at: Date; reminder: Reminder }
+  | { kind: 'event'; id: string; at: Date; end: Date | null; event: CalendarEvent };
+
 function notify(message: string) {
-  if (Platform.OS === 'web') {
-    // RN Web has no Alert dialog worth using here.
-    console.warn(message);
-  } else {
-    Alert.alert('Reminders', message);
+  if (Platform.OS === 'web') console.warn(message);
+  else Alert.alert('Reminders', message);
+}
+
+function deviceTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
   }
 }
 
+function dayKey(date: Date): string {
+  return date.toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function timeLabel(date: Date): string {
+  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
 export default function Reminders() {
-  const list = useApi<Reminder[]>(() => remindersApi.list(), []);
+  const data = useApi(
+    async () => {
+      // Calendar is optional: if it isn't connected or configured, reminders
+      // must still load. Hence allSettled rather than all.
+      const [remindersRes, eventsRes, connectionsRes] = await Promise.allSettled([
+        remindersApi.list(),
+        calendarApi.events(),
+        calendarApi.connections(),
+      ]);
+      return {
+        reminders: remindersRes.status === 'fulfilled' ? remindersRes.value : [],
+        events: eventsRes.status === 'fulfilled' ? eventsRes.value : [],
+        googleConfigured:
+          connectionsRes.status === 'fulfilled' ? connectionsRes.value.googleOAuthConfigured : false,
+        connections:
+          connectionsRes.status === 'fulfilled' ? (connectionsRes.value.connections ?? []) : [],
+        calendarError: eventsRes.status === 'rejected' ? 'Calendar events unavailable.' : null,
+      };
+    },
+    []
+  );
+
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [calendarBusy, setCalendarBusy] = useState(false);
+  const [calendarNote, setCalendarNote] = useState<string | null>(null);
 
-  /** Sends the raw phrase to /reminders/parse, then creates what came back. */
+  const googleConnection: CalendarConnection | null = useMemo(() => {
+    const list = data.data?.connections ?? [];
+    return list.find((c) => c.provider === 'google' && c.status === 'active') ?? list[0] ?? null;
+  }, [data.data?.connections]);
+
+  /** Reminders and calendar events interleaved, soonest first. */
+  const timeline: TimelineItem[] = useMemo(() => {
+    const items: TimelineItem[] = [];
+
+    for (const reminder of data.data?.reminders ?? []) {
+      const at = new Date(reminder.scheduledAtUtc);
+      if (Number.isNaN(at.getTime())) continue;
+      items.push({ kind: 'reminder', id: `r:${entityId(reminder)}`, at, reminder });
+    }
+
+    for (const event of data.data?.events ?? []) {
+      if (event.status === 'cancelled') continue;
+      const at = new Date(event.startAt);
+      if (Number.isNaN(at.getTime())) continue;
+      const endDate = new Date(event.endAt);
+      items.push({
+        kind: 'event',
+        id: `e:${entityId(event)}`,
+        at,
+        end: Number.isNaN(endDate.getTime()) ? null : endDate,
+        event,
+      });
+    }
+
+    return items.sort((a, b) => a.at.getTime() - b.at.getTime());
+  }, [data.data?.reminders, data.data?.events]);
+
+  /** Sends the phrase to the backend, where Gemini extracts title and time. */
   async function createFromNaturalText() {
     const phrase = text.trim();
     if (phrase.length < 2) {
@@ -32,7 +117,7 @@ export default function Reminders() {
     setFormError(null);
     setSubmitting(true);
     try {
-      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      const timezone = deviceTimezone();
       const parsed = await remindersApi.parse(phrase, timezone);
       await remindersApi.create({
         title: parsed.title || phrase,
@@ -42,7 +127,7 @@ export default function Reminders() {
         rawNaturalText: phrase,
       });
       setText('');
-      await list.reload({ silent: true });
+      await data.reload({ silent: true });
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : 'Could not create the reminder.');
     } finally {
@@ -50,10 +135,39 @@ export default function Reminders() {
     }
   }
 
+  /** Starts Google's consent flow; the backend handles the callback. */
+  async function connectGoogle() {
+    setCalendarNote(null);
+    setCalendarBusy(true);
+    try {
+      const { authUrl } = await calendarApi.googleConnect();
+      await Linking.openURL(authUrl);
+      setCalendarNote('Finish the Google consent screen, then pull down to refresh.');
+    } catch (err) {
+      setCalendarNote(err instanceof ApiError ? err.message : 'Could not start the Google connection.');
+    } finally {
+      setCalendarBusy(false);
+    }
+  }
+
+  /** Queues a pull from Google; the job runs on the backend, so poll after. */
+  async function syncGoogle() {
+    setCalendarNote(null);
+    setCalendarBusy(true);
+    try {
+      await calendarApi.sync();
+      setCalendarNote('Sync queued. Events appear once the backend finishes — pull down to refresh.');
+    } catch (err) {
+      setCalendarNote(err instanceof ApiError ? err.message : 'Sync failed.');
+    } finally {
+      setCalendarBusy(false);
+    }
+  }
+
   async function complete(reminder: Reminder) {
     try {
       await remindersApi.complete(entityId(reminder));
-      await list.reload({ silent: true });
+      await data.reload({ silent: true });
     } catch (err) {
       notify(err instanceof ApiError ? err.message : 'Could not update the reminder.');
     }
@@ -62,92 +176,210 @@ export default function Reminders() {
   async function remove(reminder: Reminder) {
     try {
       await remindersApi.remove(entityId(reminder));
-      await list.reload({ silent: true });
+      await data.reload({ silent: true });
     } catch (err) {
       notify(err instanceof ApiError ? err.message : 'Could not delete the reminder.');
     }
   }
 
-  if (list.loading) return <Loading label="Loading reminders…" />;
+  if (data.loading) return <Loading label="Loading your schedule…" />;
+
+  let lastDay = '';
 
   return (
     <FlatList
       style={styles.root}
       contentContainerStyle={styles.content}
-      data={list.data ?? []}
-      keyExtractor={(item, index) => entityId(item) || String(index)}
+      data={timeline}
+      keyExtractor={(item) => item.id}
       refreshControl={
-        <RefreshControl refreshing={list.refreshing} onRefresh={() => list.reload({ silent: true })} />
+        <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
       }
       ListHeaderComponent={
-        <Card>
-          <H2>New reminder</H2>
-          <Body muted>Write it the way you&apos;d say it — the assistant works out the time.</Body>
-          <View style={{ height: spacing.md }} />
-          <ErrorNote message={formError} />
-          <Field
-            label="Reminder"
-            value={text}
-            onChangeText={setText}
-            placeholder="Call Ramji tomorrow at 10:30"
-            onSubmitEditing={createFromNaturalText}
-            returnKeyType="done"
-          />
-          <Button title="Add reminder" onPress={createFromNaturalText} loading={submitting} />
-          <ErrorNote message={list.error} />
-        </Card>
+        <>
+          <Card>
+            <H2>New reminder</H2>
+            <Body muted>Write it the way you&apos;d say it — the assistant works out the time.</Body>
+            <View style={{ height: spacing.md }} />
+            <ErrorNote message={formError} />
+            <Field
+              label="Reminder"
+              value={text}
+              onChangeText={setText}
+              placeholder="Call Ramji tomorrow at 10:30"
+              onSubmitEditing={createFromNaturalText}
+              returnKeyType="done"
+            />
+            <Button title="Add reminder" onPress={createFromNaturalText} loading={submitting} />
+          </Card>
+
+          <Card>
+            <H2>Google Calendar</H2>
+            {!data.data?.googleConfigured ? (
+              <Body muted>
+                Not available — the backend has no Google OAuth credentials set
+                (GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REDIRECT_URI).
+              </Body>
+            ) : googleConnection && googleConnection.status === 'active' ? (
+              <>
+                <View style={styles.pillRow}>
+                  <Pill text="Connected" tone="good" />
+                  {googleConnection.accountEmail ? <Pill text={googleConnection.accountEmail} /> : null}
+                </View>
+                <Body muted>
+                  {googleConnection.lastSyncedAt
+                    ? `Last synced ${new Date(googleConnection.lastSyncedAt).toLocaleString()}`
+                    : 'Not synced yet.'}
+                </Body>
+                <View style={{ height: spacing.md }} />
+                <Button title="Sync now" variant="secondary" onPress={syncGoogle} loading={calendarBusy} />
+              </>
+            ) : (
+              <>
+                <Body muted>
+                  Connect your Google account to pull calendar events into this timeline.
+                </Body>
+                <View style={{ height: spacing.md }} />
+                <Button title="Connect Google Calendar" onPress={connectGoogle} loading={calendarBusy} />
+              </>
+            )}
+            {calendarNote ? <Text style={styles.note}>{calendarNote}</Text> : null}
+            <ErrorNote message={data.error ?? data.data?.calendarError ?? null} />
+          </Card>
+
+          {timeline.length > 0 ? (
+            <View style={styles.legend}>
+              <Pill text={`${data.data?.reminders.length ?? 0} reminders`} />
+              <Pill text={`${data.data?.events.length ?? 0} calendar events`} tone="good" />
+            </View>
+          ) : null}
+        </>
       }
-      ListEmptyComponent={<Empty title="No reminders yet" hint="Add your first one above." />}
+      ListEmptyComponent={
+        <Empty title="Nothing scheduled" hint="Add a reminder above, or connect Google Calendar." />
+      }
       renderItem={({ item }) => {
-        const done = item.status === 'completed';
+        const day = dayKey(item.at);
+        const showDay = day !== lastDay;
+        lastDay = day;
+
         return (
-          <View style={styles.item}>
-            <View style={styles.itemMain}>
-              <Text style={[styles.itemTitle, done && styles.itemTitleDone]}>{item.title}</Text>
-              <Text style={styles.itemMeta}>
-                {new Date(item.scheduledAtUtc).toLocaleString()}
-                {item.recurrenceRule && item.recurrenceRule !== 'none' ? ` · ${item.recurrenceRule}` : ''}
-              </Text>
-              <Pill
-                text={item.status}
-                tone={done ? 'good' : item.status === 'cancelled' ? 'bad' : 'neutral'}
-              />
-            </View>
-            <View style={styles.itemActions}>
-              {!done ? (
-                <Pressable onPress={() => complete(item)} style={styles.action}>
-                  <Text style={styles.actionText}>Done</Text>
-                </Pressable>
-              ) : null}
-              <Pressable onPress={() => remove(item)} style={styles.action}>
-                <Text style={[styles.actionText, styles.actionDanger]}>Delete</Text>
-              </Pressable>
-            </View>
-          </View>
+          <>
+            {showDay ? <Text style={styles.dayHeading}>{day}</Text> : null}
+            {item.kind === 'reminder' ? (
+              <ReminderRow reminder={item.reminder} at={item.at} onComplete={complete} onDelete={remove} />
+            ) : (
+              <EventRow event={item.event} at={item.at} end={item.end} />
+            )}
+          </>
         );
       }}
     />
   );
 }
 
+function ReminderRow({
+  reminder,
+  at,
+  onComplete,
+  onDelete,
+}: {
+  reminder: Reminder;
+  at: Date;
+  onComplete: (r: Reminder) => void;
+  onDelete: (r: Reminder) => void;
+}) {
+  const done = reminder.status === 'completed';
+  return (
+    <View style={[styles.item, styles.itemReminder]}>
+      <View style={styles.itemMain}>
+        <View style={styles.pillRow}>
+          <Pill text="Reminder" />
+          {reminder.recurrenceRule && reminder.recurrenceRule !== 'none' ? (
+            <Pill text={reminder.recurrenceRule} />
+          ) : null}
+          {done ? <Pill text="done" tone="good" /> : null}
+        </View>
+        <Text style={[styles.itemTitle, done && styles.itemTitleDone]}>{reminder.title}</Text>
+        <Text style={styles.itemMeta}>{timeLabel(at)}</Text>
+      </View>
+      <View style={styles.itemActions}>
+        {!done ? (
+          <Pressable onPress={() => onComplete(reminder)} style={styles.action}>
+            <Text style={styles.actionText}>Done</Text>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={() => onDelete(reminder)} style={styles.action}>
+          <Text style={[styles.actionText, styles.actionDanger]}>Delete</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function EventRow({ event, at, end }: { event: CalendarEvent; at: Date; end: Date | null }) {
+  const conflicts = event.conflicts ?? [];
+  return (
+    <View style={[styles.item, styles.itemEvent]}>
+      <View style={styles.itemMain}>
+        <View style={styles.pillRow}>
+          <Pill text={event.source === 'google' ? 'Google Calendar' : 'Event'} tone="good" />
+          {conflicts.length > 0 ? (
+            <Pill text={`${conflicts.length} clash${conflicts.length > 1 ? 'es' : ''}`} tone="warn" />
+          ) : null}
+        </View>
+        <Text style={styles.itemTitle}>{event.title}</Text>
+        <Text style={styles.itemMeta}>
+          {timeLabel(at)}
+          {end ? ` – ${timeLabel(end)}` : ''}
+        </Text>
+        {event.description ? (
+          <Text style={styles.itemBody} numberOfLines={2}>
+            {event.description}
+          </Text>
+        ) : null}
+        {conflicts.length > 0 ? (
+          <Text style={styles.conflict}>Overlaps: {conflicts.map((c) => c.title).join(', ')}</Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  note: { ...type.small, color: colors.blue500, marginTop: spacing.md },
+  legend: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md, flexWrap: 'wrap' },
+  dayHeading: {
+    ...type.label,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
   item: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.borderSoft,
+    borderLeftWidth: 3,
     padding: spacing.lg,
     marginBottom: spacing.sm,
     flexDirection: 'row',
     gap: spacing.md,
     alignItems: 'flex-start',
   },
+  itemReminder: { borderLeftColor: colors.blue500 },
+  itemEvent: { borderLeftColor: colors.success },
   itemMain: { flex: 1, gap: spacing.xs },
+  pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
   itemTitle: { ...type.body, color: colors.text, fontWeight: '600' },
   itemTitleDone: { textDecorationLine: 'line-through', color: colors.textMuted },
   itemMeta: { ...type.small, color: colors.textMuted },
+  itemBody: { ...type.small, color: colors.text },
+  conflict: { ...type.small, color: colors.warning },
   itemActions: { gap: spacing.sm, alignItems: 'flex-end' },
   action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.sm },
   actionText: { ...type.small, color: colors.blue500, fontWeight: '600' },

@@ -93,6 +93,44 @@ export interface DocumentItem {
   createdAt?: string;
 }
 
+export interface CalendarEventConflict {
+  id: string;
+  title: string;
+  startAt: string;
+  endAt: string;
+}
+
+export interface CalendarEvent {
+  id?: string;
+  _id?: string;
+  title: string;
+  description?: string;
+  startAt: string;
+  endAt: string;
+  timezone?: string;
+  /** 'google' for synced events, 'internal' for ones created in the app. */
+  source?: 'internal' | 'google';
+  externalEventId?: string | null;
+  recurrenceRule?: string | null;
+  status?: 'confirmed' | 'cancelled';
+  conflicts?: CalendarEventConflict[];
+}
+
+export interface CalendarConnection {
+  id?: string;
+  _id?: string;
+  provider: 'google';
+  accountEmail?: string | null;
+  status: 'active' | 'revoked' | 'expired';
+  lastSyncedAt?: string | null;
+}
+
+export interface CalendarConnectionsResponse {
+  /** False when the backend has no GOOGLE_OAUTH_* credentials set. */
+  googleOAuthConfigured: boolean;
+  connections: CalendarConnection[];
+}
+
 export interface NotificationItem {
   id?: string;
   _id?: string;
