@@ -22,7 +22,7 @@ export default function Index() {
 }
 
 const styles = StyleSheet.create({
-  splash: { flex: 1, backgroundColor: colors.navy800, alignItems: 'center', justifyContent: 'center' },
+  splash: { flex: 1, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   brand: { ...type.h1, color: colors.textOnDark, letterSpacing: 4 },
   sub: { ...type.body, color: colors.textOnDarkMuted, letterSpacing: 2, marginTop: spacing.xs },
 });

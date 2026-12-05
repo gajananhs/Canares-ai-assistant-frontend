@@ -78,7 +78,7 @@ export default function Register() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.navy800 },
+  root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl, maxWidth: 480, width: '100%', alignSelf: 'center' },
   header: { alignItems: 'center', marginBottom: spacing.xl },
   brand: { ...type.h1, color: colors.textOnDark, letterSpacing: 4 },

@@ -103,7 +103,7 @@ export async function openCheckout({
         ...(customerName ? { name: customerName } : {}),
         ...(customerEmail ? { email: customerEmail } : {}),
       },
-      theme: { color: '#0B1B33' },
+      theme: { color: '#0E1013' },
       handler: (response: RazorpayResult) => {
         settled = true;
         resolve(response);

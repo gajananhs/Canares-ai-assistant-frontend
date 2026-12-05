@@ -285,9 +285,9 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSoft,
     backgroundColor: colors.surface,
   },
-  toggleActive: { backgroundColor: colors.navy800, borderColor: colors.navy800 },
+  toggleActive: { backgroundColor: colors.blue100, borderColor: colors.blue500 },
   toggleText: { ...type.small, color: colors.textMuted, fontWeight: '600' },
-  toggleTextActive: { color: colors.textOnDark },
+  toggleTextActive: { color: colors.text },
   dayHeading: {
     ...type.label,
     color: colors.textMuted,

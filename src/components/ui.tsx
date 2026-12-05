@@ -78,7 +78,9 @@ export function Button({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' || variant === 'danger' ? '#fff' : colors.blue500} />
+        <ActivityIndicator
+          color={variant === 'primary' || variant === 'danger' ? colors.surfaceAlt : colors.blue400}
+        />
       ) : (
         <Text
           style={[
@@ -154,7 +156,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     fontSize: 15,
     color: colors.text,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surfaceRaised,
   },
   button: {
     borderRadius: radius.md,
@@ -164,14 +166,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 48,
   },
-  buttonPrimary: { backgroundColor: colors.blue500 },
-  buttonSecondary: { backgroundColor: colors.blue100 },
-  buttonGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.borderSoft },
+  buttonPrimary: { backgroundColor: colors.blue400 },
+  buttonSecondary: { backgroundColor: colors.blue100, borderWidth: 1, borderColor: colors.border },
+  buttonGhost: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
   buttonDanger: { backgroundColor: colors.danger },
   buttonPressed: { opacity: 0.85 },
   buttonDisabled: { opacity: 0.5 },
-  buttonText: { ...type.h3, color: colors.textOnDark },
-  buttonTextDark: { color: colors.blue500 },
+  buttonText: { ...type.h3, color: colors.surfaceAlt },
+  buttonTextDark: { color: colors.text },
   pill: {
     alignSelf: 'flex-start',
     backgroundColor: colors.blue100,
@@ -179,17 +181,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
   },
-  pillGood: { backgroundColor: '#DFF3E9' },
-  pillWarn: { backgroundColor: '#FBF0D7' },
-  pillBad: { backgroundColor: '#FBE2E1' },
+  pillGood: { backgroundColor: colors.successSoft },
+  pillWarn: { backgroundColor: colors.warningSoft },
+  pillBad: { backgroundColor: colors.dangerSoft },
   pillText: { ...type.label, color: colors.text },
+  pillTextMuted: { ...type.label, color: colors.textMuted },
   errorNote: {
-    backgroundColor: '#FBE2E1',
+    backgroundColor: colors.dangerSoft,
     borderRadius: radius.md,
     padding: spacing.md,
     marginBottom: spacing.md,
   },
-  errorText: { ...type.small, color: '#8C2420' },
+  errorText: { ...type.small, color: colors.dangerText },
   empty: { paddingVertical: spacing.xxl, alignItems: 'center', gap: spacing.xs },
   emptyTitle: { ...type.h3, color: colors.text },
   emptyHint: { ...type.small, color: colors.textMuted, textAlign: 'center' },

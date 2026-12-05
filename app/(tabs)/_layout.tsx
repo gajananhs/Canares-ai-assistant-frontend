@@ -16,12 +16,17 @@ export default function TabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: colors.navy800 },
+        headerStyle: { backgroundColor: colors.surfaceSunken },
+        headerShadowVisible: false,
         headerTintColor: colors.textOnDark,
         headerTitleStyle: { fontWeight: '700' },
-        tabBarActiveTintColor: colors.blue500,
+        tabBarActiveTintColor: colors.blue400,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.borderSoft },
+        tabBarStyle: {
+          backgroundColor: colors.surfaceSunken,
+          borderTopColor: colors.borderSoft,
+          borderTopWidth: 1,
+        },
         sceneStyle: { backgroundColor: colors.surfaceAlt },
       }}
     >

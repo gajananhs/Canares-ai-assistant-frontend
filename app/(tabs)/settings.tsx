@@ -119,11 +119,12 @@ const styles = StyleSheet.create({
   linkButton: {
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.blue500,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceRaised,
     paddingVertical: spacing.md,
     alignItems: 'center',
   },
-  linkButtonText: { ...type.h3, color: colors.blue500 },
+  linkButtonText: { ...type.h3, color: colors.text },
   rowLabel: { ...type.small, color: colors.textMuted },
   rowValue: { ...type.small, color: colors.text, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
 });

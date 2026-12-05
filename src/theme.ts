@@ -1,30 +1,47 @@
 /**
- * Canares design system — navy/blue, Space Grotesk headings, Inter body.
- * Single source of truth for colour, spacing and type across the app.
+ * Canares design system — dark.
+ *
+ * Near-black canvas, slightly lifted cards, hairline borders, and a single
+ * blue accent. Tone pairs (soft background + readable foreground) exist for
+ * success / warning / danger so no screen needs a literal colour.
  */
 export const colors = {
-  navy900: '#071325',
-  navy800: '#0B1B33',
-  navy700: '#122744',
-  navy600: '#1B3660',
-  border: '#1F3557',
-  borderSoft: '#E3E9F2',
+  // Canvas and surfaces, darkest to lightest.
+  surfaceAlt: '#0E1013', // page background
+  surface: '#191C21', // cards
+  surfaceRaised: '#22262D', // inputs, pressed states, chips
+  surfaceSunken: '#0A0C0F', // headers, tab bar
 
-  blue500: '#2F6FED',
-  blue400: '#4C8BFF',
-  blue100: '#E8F0FF',
+  // Legacy navy tokens, kept so existing screens stay consistent.
+  navy900: '#07090B',
+  navy800: '#0A0C0F',
+  navy700: '#191C21',
+  navy600: '#22262D',
 
-  surface: '#FFFFFF',
-  surfaceAlt: '#F6F8FC',
+  border: '#2B313A',
+  borderSoft: '#272C34',
 
-  text: '#0B1B33',
-  textMuted: '#5A6B85',
+  blue500: '#4C8BFF',
+  blue400: '#6FA3FF',
+  /** Soft accent fill for chips and the user's own chat bubble. */
+  blue100: '#1B2740',
+
+  text: '#E9ECF1',
+  textMuted: '#98A2B3',
   textOnDark: '#FFFFFF',
-  textOnDarkMuted: '#A8BBD6',
+  textOnDarkMuted: '#98A2B3',
 
-  success: '#1F9D6B',
-  warning: '#D08700',
-  danger: '#D3453F',
+  success: '#3DD68C',
+  successSoft: '#13301F',
+  successText: '#7BE3AE',
+
+  warning: '#E9B949',
+  warningSoft: '#33280D',
+  warningText: '#F0C96B',
+
+  danger: '#F26B6B',
+  dangerSoft: '#3A1A1C',
+  dangerText: '#FF9B9B',
 } as const;
 
 export const spacing = {
@@ -51,11 +68,6 @@ export const font = {
   bodySemiBold: 'Inter_600SemiBold',
 } as const;
 
-/**
- * Fonts are optional: if the Google Fonts packages are not installed the app
- * falls back to the platform default rather than crashing. Screens therefore
- * reference `type.*` instead of raw family names.
- */
 export const type = {
   h1: { fontSize: 28, lineHeight: 34, fontWeight: '700' as const },
   h2: { fontSize: 20, lineHeight: 26, fontWeight: '700' as const },
