@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
   type ScrollViewInstance,
+  type TextInputInstance,
 } from 'react-native';
 import { ApiError } from '../../src/api/client';
 import { calendar, callSettings, calls, health, reminders } from '../../src/api/endpoints';
@@ -148,6 +149,9 @@ export default function Assistant() {
   const [slow, setSlow] = useState(false);
   const [geminiReady, setGeminiReady] = useState<boolean | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const inputRef = useRef<TextInputInstance>(null);
+  const draftRef = useRef(draft);
+  const sendRef = useRef<(text: string) => void>(() => {});
 
   // Restore the thread so switching tabs or reloading doesn't lose it.
   useEffect(() => {
@@ -182,6 +186,10 @@ export default function Assistant() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   const persist = useCallback((next: ChatMessage[]) => {
     void storage.set(HISTORY_KEY, JSON.stringify(next.slice(-HISTORY_LIMIT)));
@@ -357,6 +365,35 @@ export default function Assistant() {
     [updateMessage]
   );
 
+  useEffect(() => {
+    sendRef.current = send;
+  }, [send]);
+
+  /**
+   * Enter sends, Shift+Enter inserts a newline. A multiline TextInput never
+   * fires onSubmitEditing on web, so this binds the DOM node directly rather
+   * than relying on React Native's synthetic key events — which is also the
+   * only way to read `isComposing` and avoid sending mid-IME, as happens with
+   * Indic, Japanese or Chinese input.
+   */
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = inputRef.current as unknown as HTMLTextAreaElement | null;
+    if (!node || typeof node.addEventListener !== 'function') return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter') return;
+      // 229 is the legacy signal for "the IME is still composing".
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.shiftKey || event.altKey) return; // deliberate newline
+      event.preventDefault();
+      sendRef.current(draftRef.current);
+    };
+
+    node.addEventListener('keydown', onKeyDown);
+    return () => node.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   function clearThread() {
     setMessages([]);
     void storage.remove(HISTORY_KEY);
@@ -437,6 +474,7 @@ export default function Assistant() {
 
       <View style={styles.composer}>
         <TextInput
+          ref={inputRef}
           style={styles.input}
           value={draft}
           onChangeText={setDraft}
@@ -447,6 +485,7 @@ export default function Assistant() {
           onSubmitEditing={() => send(draft)}
           blurOnSubmit={false}
           returnKeyType="send"
+          submitBehavior="submit"
         />
         <Pressable
           accessibilityRole="button"
@@ -463,11 +502,16 @@ export default function Assistant() {
         </Pressable>
       </View>
 
-      {messages.length > 0 ? (
-        <Pressable onPress={clearThread} style={styles.clear} accessibilityRole="button">
-          <Text style={styles.clearText}>Clear conversation</Text>
-        </Pressable>
-      ) : null}
+      <View style={styles.footerRow}>
+        {Platform.OS === 'web' ? (
+          <Text style={styles.hint}>Enter to send · Shift+Enter for a new line</Text>
+        ) : null}
+        {messages.length > 0 ? (
+          <Pressable onPress={clearThread} accessibilityRole="button">
+            <Text style={styles.clearText}>Clear conversation</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -795,6 +839,15 @@ const styles = StyleSheet.create({
   proposalButtonText: { ...type.small, color: colors.text, fontWeight: '600' },
   proposalButtonTextPrimary: { color: colors.textOnDark },
 
-  clear: { alignItems: 'center', paddingBottom: spacing.sm, backgroundColor: colors.surfaceSunken },
+  footerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+    backgroundColor: colors.surfaceSunken,
+  },
+  hint: { ...type.label, color: colors.textMuted },
   clearText: { ...type.small, color: colors.textMuted },
 });
