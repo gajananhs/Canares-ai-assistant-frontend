@@ -175,6 +175,77 @@ export interface Subscription {
   currentPeriodEnd?: string;
 }
 
+export interface PlanLimits {
+  maxDocuments: number;
+  maxFileSizeBytes: number;
+  maxOcrJobsPerMonth: number;
+  maxAiTokensPerMonth: number;
+  maxCallMinutesPerMonth: number;
+  maxReminders: number;
+}
+
+export interface Plan {
+  id: 'free' | 'pro' | 'enterprise' | string;
+  name: string;
+  monthlyPriceUsd: number;
+  monthlyPriceInr: number;
+  limits: PlanLimits;
+  features: string[];
+}
+
+export interface UsageSummary {
+  documentsCount: number;
+  ocrJobsCount: number;
+  remindersCount: number;
+  aiTokensUsed: number;
+}
+
+export interface SubscriptionState {
+  subscription: Subscription;
+  plan: Plan;
+  usage: UsageSummary;
+}
+
+export interface PaymentRecord {
+  id?: string;
+  _id?: string;
+  planId?: string | null;
+  provider?: string;
+  status: 'succeeded' | 'pending' | 'failed';
+  amountMinor?: number | null;
+  currency?: string;
+  providerOrderId?: string | null;
+  providerPaymentId?: string | null;
+  failureReason?: string | null;
+  createdAt?: string;
+}
+
+/** What POST /subscriptions/checkout returns, ready for Razorpay Checkout. */
+export interface CheckoutOrder {
+  keyId: string;
+  orderId: string;
+  amount: number;
+  currency: string;
+  plan: { id: string; name: string };
+}
+
+/** The three fields Razorpay Checkout hands back on success. */
+export interface RazorpayResult {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+/**
+ * POST /calendar/events reports whether the event also reached Google.
+ * It is false when the user has no connection, or the push failed.
+ */
+export interface CreateEventResult {
+  event: CalendarEvent;
+  pushedToGoogle?: boolean;
+  pushError?: string | null;
+}
+
 /** Any entity the backend returns may carry `_id` instead of `id`. */
 export function entityId(entity: { id?: string; _id?: string }): string {
   return entity.id ?? entity._id ?? '';

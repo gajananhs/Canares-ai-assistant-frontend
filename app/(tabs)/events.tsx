@@ -238,7 +238,10 @@ function EventCard({ occurrence }: { occurrence: Occurrence }) {
     <View style={styles.item}>
       <View style={styles.itemMain}>
         <View style={styles.pillRow}>
-          <Pill text={event.source === 'google' ? 'Google Calendar' : 'Added here'} tone="good" />
+          <Pill
+            text={event.source === 'google' ? 'Google Calendar' : 'Local only'}
+            tone={event.source === 'google' ? 'good' : 'warn'}
+          />
           {allDay ? <Pill text="all day" /> : null}
           {repeat ? <Pill text="repeat" /> : null}
           {!repeat && conflicts.length > 0 ? (
@@ -248,6 +251,12 @@ function EventCard({ occurrence }: { occurrence: Occurrence }) {
 
         <Text style={styles.itemTitle}>{event.title}</Text>
         <Text style={styles.itemMeta}>{describeWhen(at, end, allDay)}</Text>
+
+        {event.source !== 'google' ? (
+          <Text style={styles.localOnly}>
+            Not on Google Calendar, so it will not appear on your other devices.
+          </Text>
+        ) : null}
 
         {event.description ? (
           <Text style={styles.itemBody} numberOfLines={3}>
@@ -303,4 +312,5 @@ const styles = StyleSheet.create({
   itemMeta: { ...type.small, color: colors.textMuted },
   itemBody: { ...type.small, color: colors.text },
   conflict: { ...type.small, color: colors.warning },
+  localOnly: { ...type.small, color: colors.warning },
 });

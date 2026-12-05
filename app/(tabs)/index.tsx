@@ -252,14 +252,26 @@ export default function Assistant() {
 
         if (!proposal.startAtUtc) throw new ApiError(0, 'NO_TIME', 'No time was understood.');
         const start = new Date(proposal.startAtUtc);
-        await calendar.createEvent({
+        const result = await calendar.createEvent({
           title: proposal.title,
           startAt: start.toISOString(),
           endAt: addMinutes(start, DEFAULT_EVENT_MINUTES).toISOString(),
           timezone: deviceTimezone(),
         });
+
+        // Saved locally either way; say so plainly when it did not reach
+        // Google, because the user will go looking for it on their phone.
+        const reachedGoogle = result?.pushedToGoogle === true;
         updateMessage(messageId, {
-          proposal: { ...proposal, resolved: 'done', resultText: 'Event added. See the Events tab.' },
+          proposal: {
+            ...proposal,
+            resolved: 'done',
+            resultText: reachedGoogle
+              ? 'Event added and pushed to Google Calendar.'
+              : `Event added here, but it did not reach Google Calendar${
+                  result?.pushError ? ` (${result.pushError})` : ' — no calendar connected'
+                }. It will not show on your other devices.`,
+          },
         });
       } catch (err) {
         updateMessage(messageId, {

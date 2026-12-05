@@ -4,6 +4,12 @@ import type {
   AuthSession,
   CalendarConnectionsResponse,
   CalendarEvent,
+  CheckoutOrder,
+  CreateEventResult,
+  PaymentRecord,
+  Plan,
+  RazorpayResult,
+  SubscriptionState,
   Call,
   Contact,
   DocumentItem,
@@ -144,7 +150,7 @@ export const calendar = {
     endAt: string;
     description?: string;
     timezone?: string;
-  }) => api.post<{ event: CalendarEvent }>('/calendar/events', input),
+  }) => api.post<CreateEventResult>('/calendar/events', input),
   updateEvent: (id: string, input: Partial<CalendarEvent>) =>
     api.put<CalendarEvent>(`/calendar/events/${id}`, input),
   deleteEvent: (id: string) => api.del<{ deleted: boolean }>(`/calendar/events/${id}`),
@@ -169,11 +175,17 @@ export const notifications = {
 };
 
 export const subscriptions = {
-  plans: () =>
-    api.get<unknown>('/subscriptions/plans').then((d) => unwrapList<Record<string, unknown>>(d, 'plans')),
-  /** Backend returns { subscription, plan, usage } — flatten to the subscription. */
-  current: () =>
-    api.get<unknown>('/subscriptions/current').then((d) => unwrapObject<Subscription>(d, 'subscription')),
+  plans: () => api.get<unknown>('/subscriptions/plans').then((d) => unwrapList<Plan>(d, 'plans')),
+  /** Returns { subscription, plan, usage } together — all three are useful. */
+  current: () => api.get<SubscriptionState>('/subscriptions/current'),
+  payments: () =>
+    api.get<unknown>('/subscriptions/payments').then((d) => unwrapList<PaymentRecord>(d, 'payments')),
+  /** Step 1 of a paid upgrade: the server creates the order and sets the price. */
+  checkout: (planId: string) => api.post<CheckoutOrder>('/subscriptions/checkout', { planId }),
+  /** Step 2: hand Razorpay's three fields back for signature verification. */
+  verifyPayment: (result: RazorpayResult) =>
+    api.post<SubscriptionState & { alreadyProcessed?: boolean }>('/subscriptions/verify-payment', result),
+  /** Only admins may move to a paid plan this way; everyone else uses checkout. */
   changePlan: (planId: string) => api.post<Subscription>('/subscriptions/change-plan', { planId }),
 };
 

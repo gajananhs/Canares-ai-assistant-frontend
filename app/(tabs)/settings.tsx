@@ -1,13 +1,14 @@
 import React from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { API_BASE_URL } from '../../src/api/client';
+import { Link } from 'expo-router';
 import { notifications as notificationsApi, subscriptions } from '../../src/api/endpoints';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Button, Card, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { useApi } from '../../src/lib/useApi';
-import { colors, spacing, type } from '../../src/theme';
+import { colors, radius, spacing, type } from '../../src/theme';
 
 export default function Settings() {
   const { user, signOut, busy } = useAuth();
@@ -60,15 +61,25 @@ export default function Settings() {
         <H2>Subscription</H2>
         {data.data?.plan ? (
           <>
-            <Row label="Plan" value={data.data.plan.planId} />
-            <Row label="Status" value={data.data.plan.status} />
-            {data.data.plan.currentPeriodEnd ? (
-              <Row label="Renews" value={new Date(data.data.plan.currentPeriodEnd).toLocaleDateString()} />
+            <Row label="Plan" value={data.data.plan.plan?.name ?? data.data.plan.subscription.planId} />
+            <Row label="Status" value={data.data.plan.subscription.status} />
+            {data.data.plan.subscription.currentPeriodEnd ? (
+              <Row
+                label="Renews"
+                value={new Date(data.data.plan.subscription.currentPeriodEnd).toLocaleDateString()}
+              />
             ) : null}
           </>
         ) : (
           <Body muted>Subscription details unavailable.</Body>
         )}
+        <View style={{ marginTop: spacing.md }}>
+          <Link href="/billing" asChild>
+            <Pressable accessibilityRole="button" style={styles.linkButton}>
+              <Text style={styles.linkButtonText}>Manage plan & billing</Text>
+            </Pressable>
+          </Link>
+        </View>
       </Card>
 
       <Card>
@@ -105,6 +116,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSoft,
   },
+  linkButton: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.blue500,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+  },
+  linkButtonText: { ...type.h3, color: colors.blue500 },
   rowLabel: { ...type.small, color: colors.textMuted },
   rowValue: { ...type.small, color: colors.text, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
 });
