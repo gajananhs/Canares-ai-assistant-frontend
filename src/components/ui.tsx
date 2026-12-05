@@ -60,12 +60,14 @@ export function Button({
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'link' | 'linkDanger';
   /** 'small' is a compact pill sized to its label, for secondary actions. */
   size?: 'default' | 'small';
 }) {
   const isDisabled = disabled || loading;
-  const small = size === 'small';
+  const isLink = variant === 'link' || variant === 'linkDanger';
+  // A link is text only, so it is always compact regardless of size.
+  const small = size === 'small' || isLink;
   return (
     <Pressable
       accessibilityRole="button"
@@ -78,6 +80,7 @@ export function Button({
         variant === 'secondary' && styles.buttonSecondary,
         variant === 'ghost' && styles.buttonGhost,
         variant === 'danger' && styles.buttonDanger,
+        isLink && styles.buttonLink,
         pressed && !isDisabled && styles.buttonPressed,
         isDisabled && styles.buttonDisabled,
       ]}
@@ -85,7 +88,13 @@ export function Button({
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={variant === 'primary' || variant === 'danger' ? colors.surfaceAlt : colors.blue400}
+          color={
+            variant === 'linkDanger'
+              ? colors.dangerText
+              : variant === 'primary' || variant === 'danger'
+                ? colors.surfaceAlt
+                : colors.blue400
+          }
         />
       ) : (
         <Text
@@ -93,6 +102,8 @@ export function Button({
             styles.buttonText,
             small && styles.buttonTextSmall,
             (variant === 'secondary' || variant === 'ghost') && styles.buttonTextDark,
+            variant === 'link' && styles.buttonTextLink,
+            variant === 'linkDanger' && styles.buttonTextLinkDanger,
           ]}
         >
           {title}
@@ -184,10 +195,19 @@ const styles = StyleSheet.create({
   buttonSecondary: { backgroundColor: colors.blue100, borderWidth: 1, borderColor: colors.border },
   buttonGhost: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
   buttonDanger: { backgroundColor: colors.danger },
+  buttonLink: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    minHeight: 0,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: 0,
+  },
   buttonPressed: { opacity: 0.85 },
   buttonDisabled: { opacity: 0.5 },
   buttonText: { ...type.h3, color: colors.surfaceAlt },
   buttonTextSmall: { ...type.small, fontWeight: '600' },
+  buttonTextLink: { color: colors.blue400 },
+  buttonTextLinkDanger: { color: colors.dangerText },
   buttonTextDark: { color: colors.text },
   pill: {
     alignSelf: 'flex-start',

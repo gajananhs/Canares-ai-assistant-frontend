@@ -88,7 +88,7 @@ export default function Settings() {
         <Row label="App version" value={Constants.expoConfig?.version ?? '0.1.0'} />
       </Card>
 
-      <Button title="Sign out" variant="danger" onPress={handleSignOut} loading={busy} />
+      <Button title="Sign out" variant="linkDanger" onPress={handleSignOut} loading={busy} />
       <View style={{ height: spacing.xl }} />
     </ScrollView>
   );
