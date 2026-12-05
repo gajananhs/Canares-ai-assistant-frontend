@@ -100,7 +100,7 @@ export default function Documents() {
         <Body muted>PDFs, images and Office files go to the backend for OCR and AI analysis.</Body>
         <View style={{ height: spacing.md }} />
         <ErrorNote message={error ?? list.error} />
-        <Button title="Choose file" onPress={pickAndUpload} loading={uploading} />
+        <Button title="Choose file" onPress={pickAndUpload} loading={uploading} size="small" />
       </Card>
 
       <Card>
@@ -111,12 +111,24 @@ export default function Documents() {
           docs.map((doc, i) => (
             <View key={entityId(doc) || String(i)} style={styles.row}>
               <View style={styles.rowMain}>
-                <Text style={styles.rowTitle}>{doc.originalName ?? doc.fileName ?? 'Untitled'}</Text>
+                <Text style={styles.rowTitle}>
+                  {doc.originalName ?? doc.name ?? doc.fileName ?? 'Untitled'}
+                </Text>
                 <Text style={styles.rowMeta}>
-                  {humanSize(doc.sizeBytes)}
+                  {humanSize(doc.fileSizeBytes ?? doc.sizeBytes)}
                   {doc.mimeType ? ` · ${doc.mimeType}` : ''}
                   {doc.createdAt ? ` · ${new Date(doc.createdAt).toLocaleDateString()}` : ''}
                 </Text>
+
+                {/* A bare "failed" badge leaves the user guessing; the API
+                    already says why, so show it. */}
+                {doc.status === 'failed' && doc.errorMessage ? (
+                  <Text style={styles.rowError}>
+                    {doc.errorMessage === 'Stored object not found'
+                      ? 'The uploaded file is no longer on the server — it was lost when the backend restarted. Upload it again.'
+                      : doc.errorMessage}
+                  </Text>
+                ) : null}
                 <View style={styles.rowActions}>
                   <Text style={styles.action} onPress={() => analyze(doc)}>
                     Analyze
@@ -126,7 +138,18 @@ export default function Documents() {
                   </Text>
                 </View>
               </View>
-              {doc.status ? <Pill text={doc.status} tone={doc.status === 'ready' ? 'good' : 'neutral'} /> : null}
+              {doc.status ? (
+                <Pill
+                  text={doc.status}
+                  tone={
+                    doc.status === 'completed'
+                      ? 'good'
+                      : doc.status === 'failed'
+                        ? 'bad'
+                        : 'warn'
+                  }
+                />
+              ) : null}
             </View>
           ))
         )}
@@ -149,6 +172,7 @@ const styles = StyleSheet.create({
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { ...type.body, color: colors.text, fontWeight: '600' },
   rowMeta: { ...type.small, color: colors.textMuted },
+  rowError: { ...type.small, color: colors.dangerText, marginTop: spacing.xs },
   rowActions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.sm },
   action: { ...type.small, color: colors.blue500, fontWeight: '600' },
   actionDanger: { color: colors.danger },

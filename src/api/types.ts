@@ -86,10 +86,19 @@ export interface DocumentItem {
   id?: string;
   _id?: string;
   originalName?: string;
+  name?: string;
   fileName?: string;
   mimeType?: string;
+  /** The API returns fileSizeBytes; sizeBytes is accepted for older payloads. */
+  fileSizeBytes?: number;
   sizeBytes?: number;
-  status?: string;
+  status?: 'queued' | 'processing' | 'completed' | 'failed' | string;
+  /** Why processing failed, when it did. */
+  errorMessage?: string | null;
+  pageCount?: number | null;
+  classification?: string | null;
+  summary?: string | null;
+  extractionMethod?: string | null;
   createdAt?: string;
 }
 
