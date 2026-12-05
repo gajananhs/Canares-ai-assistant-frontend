@@ -498,7 +498,7 @@ export default function Assistant() {
             pressed && styles.sendPressed,
           ]}
         >
-          <Text style={styles.sendText}>↑</Text>
+          <SendArrow />
         </Pressable>
       </View>
 
@@ -696,6 +696,16 @@ function ProposalButton({
   );
 }
 
+/** Up arrow with a medium head and a short tail, drawn rather than typeset. */
+function SendArrow() {
+  return (
+    <View style={styles.arrow}>
+      <View style={styles.arrowHead} />
+      <View style={styles.arrowShaft} />
+    </View>
+  );
+}
+
 function Meta({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'good' | 'warn' | 'bad' }) {
   return (
     <View
@@ -812,7 +822,26 @@ const styles = StyleSheet.create({
   },
   sendDisabled: { opacity: 0.4 },
   sendPressed: { opacity: 0.85 },
-  sendText: { color: colors.surfaceAlt, fontSize: 20, fontWeight: '700', lineHeight: 24 },
+  arrow: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  arrowHead: {
+    position: 'absolute',
+    top: 5,
+    width: 11,
+    height: 11,
+    borderTopWidth: 2.5,
+    borderLeftWidth: 2.5,
+    borderColor: colors.surfaceAlt,
+    borderTopLeftRadius: 2,
+    transform: [{ rotate: '45deg' }],
+  },
+  arrowShaft: {
+    position: 'absolute',
+    top: 5,
+    width: 2.5,
+    height: 10,
+    borderRadius: 2,
+    backgroundColor: colors.surfaceAlt,
+  },
 
   proposal: {
     marginTop: spacing.md,
