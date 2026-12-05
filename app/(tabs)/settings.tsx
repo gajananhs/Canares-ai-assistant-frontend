@@ -88,7 +88,9 @@ export default function Settings() {
         <Row label="App version" value={Constants.expoConfig?.version ?? '0.1.0'} />
       </Card>
 
-      <Button title="Sign out" variant="linkDanger" onPress={handleSignOut} loading={busy} />
+      <View style={styles.signOutRow}>
+        <Button title="Sign out" variant="linkDanger" onPress={handleSignOut} loading={busy} />
+      </View>
       <View style={{ height: spacing.xl }} />
     </ScrollView>
   );
@@ -116,6 +118,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSoft,
   },
+  signOutRow: { alignItems: 'flex-end' },
   linkButton: {
     borderRadius: radius.md,
     borderWidth: 1,

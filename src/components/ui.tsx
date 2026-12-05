@@ -201,6 +201,9 @@ const styles = StyleSheet.create({
     minHeight: 0,
     paddingVertical: spacing.sm,
     paddingHorizontal: 0,
+    // Compact sizing sets alignSelf: 'flex-start'; a link should instead sit
+    // wherever its container puts it, so the caller can align it.
+    alignSelf: 'auto',
   },
   buttonPressed: { opacity: 0.85 },
   buttonDisabled: { opacity: 0.5 },
