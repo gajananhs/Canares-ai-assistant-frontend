@@ -131,7 +131,7 @@ export default function Billing() {
               <View style={styles.pillRow}>
                 <Pill text={current.plan.name} tone="good" />
                 <Pill text={current.subscription.status} />
-                {current.plan.monthlyPriceInr > 0 ? (
+                {typeof current.plan.monthlyPriceInr === 'number' && current.plan.monthlyPriceInr > 0 ? (
                   <Pill text={`${formatInr(current.plan.monthlyPriceInr)}/mo`} />
                 ) : null}
               </View>
@@ -159,14 +159,28 @@ export default function Billing() {
         <H2>Plans</H2>
         {(data.data?.plans ?? []).map((plan) => {
           const isCurrent = plan.id === currentPlanId;
-          const isPaid = plan.monthlyPriceInr > 0;
+          const inr = typeof plan.monthlyPriceInr === 'number' ? plan.monthlyPriceInr : null;
+          const usd = typeof plan.monthlyPriceUsd === 'number' ? plan.monthlyPriceUsd : null;
+
+          // An older backend omits monthlyPriceInr entirely. Absent is not
+          // zero: showing a paid plan as "Free" would be a lie, so the price
+          // falls back to USD and the plan is marked unavailable instead.
+          const isFreeTier = inr === 0 || (inr === null && usd === 0);
+          const isPurchasable = inr !== null && inr > 0;
+          const priceUnknown = inr === null && (usd ?? 0) > 0;
+
+          const priceLabel = isPurchasable
+            ? `${formatInr(inr)}/mo`
+            : isFreeTier
+              ? 'Free'
+              : usd
+                ? `$${usd}/mo`
+                : '—';
           return (
             <View key={plan.id} style={[styles.plan, isCurrent && styles.planCurrent]}>
               <View style={styles.planHead}>
                 <Text style={styles.planName}>{plan.name}</Text>
-                <Text style={styles.planPrice}>
-                  {isPaid ? `${formatInr(plan.monthlyPriceInr)}/mo` : 'Free'}
-                </Text>
+                <Text style={styles.planPrice}>{priceLabel}</Text>
               </View>
               {plan.features?.map((feature) => (
                 <Text key={feature} style={styles.feature}>
@@ -176,12 +190,21 @@ export default function Billing() {
               <View style={{ marginTop: spacing.md }}>
                 {isCurrent ? (
                   <Pill text="Your plan" tone="good" />
-                ) : isPaid ? (
+                ) : isPurchasable ? (
                   <Button
                     title={`Upgrade to ${plan.name}`}
                     onPress={() => upgrade(plan)}
                     loading={busyPlan === plan.id}
                   />
+                ) : priceUnknown ? (
+                  <>
+                    <Pill text="Not purchasable yet" tone="warn" />
+                    <View style={{ height: spacing.sm }} />
+                    <Body muted>
+                      This server has not published online pricing for the plan, so checkout is
+                      unavailable. Contact support to upgrade.
+                    </Body>
+                  </>
                 ) : (
                   <Body muted>Downgrades are handled by support.</Body>
                 )}

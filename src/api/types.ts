@@ -187,8 +187,9 @@ export interface PlanLimits {
 export interface Plan {
   id: 'free' | 'pro' | 'enterprise' | string;
   name: string;
-  monthlyPriceUsd: number;
-  monthlyPriceInr: number;
+  monthlyPriceUsd?: number;
+  /** Absent on a backend older than the Razorpay change — not the same as 0. */
+  monthlyPriceInr?: number;
   limits: PlanLimits;
   features: string[];
 }
