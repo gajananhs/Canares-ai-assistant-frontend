@@ -5,8 +5,22 @@ import { ApiError } from '../../src/api/client';
 import { documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
+import { describeError } from '../../src/lib/errorText';
 import { useApi } from '../../src/lib/useApi';
 import { colors, spacing, type } from '../../src/theme';
+
+/**
+ * The backend stores whatever the provider said, which for Gemini is a raw
+ * JSON blob. describeError already maps those, so a failed document says
+ * something a person can act on instead of showing the payload.
+ */
+function failureText(message?: string | null): string | null {
+  if (!message) return null;
+  if (message === 'Stored object not found') {
+    return 'The uploaded file is no longer on the server — it was lost when the backend restarted. Upload it again.';
+  }
+  return describeError('DOCUMENT_FAILED', message, 'Processing failed. Try Analyze again.');
+}
 
 function humanSize(bytes?: number): string {
   if (!bytes) return '—';
@@ -122,12 +136,8 @@ export default function Documents() {
 
                 {/* A bare "failed" badge leaves the user guessing; the API
                     already says why, so show it. */}
-                {doc.status === 'failed' && doc.errorMessage ? (
-                  <Text style={styles.rowError}>
-                    {doc.errorMessage === 'Stored object not found'
-                      ? 'The uploaded file is no longer on the server — it was lost when the backend restarted. Upload it again.'
-                      : doc.errorMessage}
-                  </Text>
+                {doc.status === 'failed' && failureText(doc.errorMessage) ? (
+                  <Text style={styles.rowError}>{failureText(doc.errorMessage)}</Text>
                 ) : null}
                 <View style={styles.rowActions}>
                   <Text style={styles.action} onPress={() => analyze(doc)}>
