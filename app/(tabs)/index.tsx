@@ -23,6 +23,7 @@ import {
   type ActionKind,
 } from '../../src/lib/assistantActions';
 import { friendlyError, isTransient } from '../../src/lib/errors';
+import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { storage } from '../../src/lib/storage';
 import { colors, radius, spacing, type } from '../../src/theme';
 
@@ -33,6 +34,8 @@ interface Proposal {
   /** ISO start, when the backend's parser found one. */
   startAtUtc?: string;
   recurrenceRule?: ParsedReminder['recurrenceRule'];
+  /** True when the time came from local parsing rather than the backend model. */
+  parsedLocally?: boolean;
   /** Set once carried out or dismissed, so the card stops offering it. */
   resolved?: 'done' | 'dismissed' | 'failed';
   resultText?: string;
@@ -91,20 +94,49 @@ async function buildProposal(utterance: string, reply: AssistReply): Promise<Pro
     return { kind: 'call', title: utterance };
   }
 
-  // Reminder or event: both need a time, and the parser is what finds one.
+  // Reminder or event: both need a time. The backend's parser is better at
+  // odd phrasings, but it runs on Gemini — so when that is rate-limited or
+  // down, fall back to parsing locally rather than refusing to schedule.
   try {
     const parsed = await reminders.parse(utterance, deviceTimezone());
-    if (!parsed?.scheduledAtUtc) return undefined;
-    return {
-      kind: action.kind,
-      title: parsed.title?.trim() || utterance,
-      startAtUtc: parsed.scheduledAtUtc,
-      recurrenceRule: parsed.recurrenceRule ?? 'none',
-    };
+    if (parsed?.scheduledAtUtc) {
+      return {
+        kind: action.kind,
+        title: parsed.title?.trim() || utterance,
+        startAtUtc: parsed.scheduledAtUtc,
+        recurrenceRule: parsed.recurrenceRule ?? 'none',
+      };
+    }
   } catch {
-    // No usable time means nothing to offer; the reply still stands.
-    return undefined;
+    // Fall through to the local parser.
   }
+
+  return proposeFromLocalParse(utterance, action.kind);
+}
+
+/** Builds a proposal from client-side parsing alone. No network, no model. */
+function proposeFromLocalParse(utterance: string, kind: ActionKind): Proposal | undefined {
+  if (kind === 'email') {
+    return {
+      kind: 'email',
+      title: utterance,
+      resolved: 'failed',
+      resultText:
+        'Sending email is not available — the backend has no endpoint for it.',
+    };
+  }
+  if (kind === 'call') return { kind: 'call', title: utterance };
+
+  const local = parseLocalDateTime(utterance);
+  if (!local) return undefined;
+
+  return {
+    kind,
+    title: local.title,
+    startAtUtc: local.date.toISOString(),
+    recurrenceRule: local.recurrence,
+    parsedLocally: true,
+  };
 }
 
 export default function Assistant() {
@@ -215,12 +247,28 @@ export default function Assistant() {
           proposal,
         });
       } catch (err) {
+        // The assistant itself is unavailable, but the request may still be a
+        // schedulable one. Parse it here so a quota-limited model does not
+        // block the user from setting a reminder.
+        const action = detectAction(utterance, null);
+        const fallback = action ? proposeFromLocalParse(utterance, action.kind) : undefined;
+
         append({
           id: newId(),
           role: 'system',
           text: friendlyError(err, 'Could not reach the assistant. Try again.'),
           at: Date.now(),
         });
+
+        if (fallback) {
+          append({
+            id: newId(),
+            role: 'assistant',
+            text: 'I could not reach the assistant, but I read a date and time in that. You can still schedule it:',
+            at: Date.now(),
+            proposal: fallback,
+          });
+        }
       } finally {
         clearTimeout(slowTimer);
         setSlow(false);
@@ -539,6 +587,10 @@ function ProposalCard({
             ? ` · ${proposal.recurrenceRule}`
             : ''}
         </Text>
+      ) : null}
+
+      {proposal.parsedLocally && !settled ? (
+        <Text style={styles.proposalNote}>Time read on this device — check it before saving.</Text>
       ) : null}
 
       {proposal.resultText ? <Text style={styles.proposalNote}>{proposal.resultText}</Text> : null}
