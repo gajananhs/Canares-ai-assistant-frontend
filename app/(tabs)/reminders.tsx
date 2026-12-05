@@ -250,7 +250,7 @@ export default function Reminders() {
               onSubmitEditing={createFromNaturalText}
               returnKeyType="done"
             />
-            <Button title="Add reminder" onPress={createFromNaturalText} loading={submitting} />
+            <Button title="Add reminder" onPress={createFromNaturalText} loading={submitting} size="small" />
           </Card>
 
           <Card>
@@ -272,7 +272,7 @@ export default function Reminders() {
                     : 'Not synced yet.'}
                 </Body>
                 <View style={{ height: spacing.md }} />
-                <Button title="Sync now" variant="secondary" onPress={syncGoogle} loading={calendarBusy} />
+                <Button title="Sync now" variant="secondary" onPress={syncGoogle} loading={calendarBusy} size="small" />
               </>
             ) : (
               <>

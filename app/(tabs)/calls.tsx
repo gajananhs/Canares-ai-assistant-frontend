@@ -88,7 +88,7 @@ export default function Calls() {
           numberOfLines={3}
           style={styles.multiline}
         />
-        <Button title="Simulate call" onPress={simulate} loading={simulating} />
+        <Button title="Simulate call" onPress={simulate} loading={simulating} size="small" />
         {simResult ? (
           <View style={styles.result}>
             <Text style={styles.resultLabel}>Assistant</Text>

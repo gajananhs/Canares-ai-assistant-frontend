@@ -54,14 +54,18 @@ export function Button({
   loading,
   disabled,
   variant = 'primary',
+  size = 'default',
 }: {
   title: string;
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  /** 'small' is a compact pill sized to its label, for secondary actions. */
+  size?: 'default' | 'small';
 }) {
   const isDisabled = disabled || loading;
+  const small = size === 'small';
   return (
     <Pressable
       accessibilityRole="button"
@@ -69,6 +73,7 @@ export function Button({
       disabled={isDisabled}
       style={({ pressed }) => [
         styles.button,
+        small && styles.buttonSmall,
         variant === 'primary' && styles.buttonPrimary,
         variant === 'secondary' && styles.buttonSecondary,
         variant === 'ghost' && styles.buttonGhost,
@@ -79,12 +84,14 @@ export function Button({
     >
       {loading ? (
         <ActivityIndicator
+          size="small"
           color={variant === 'primary' || variant === 'danger' ? colors.surfaceAlt : colors.blue400}
         />
       ) : (
         <Text
           style={[
             styles.buttonText,
+            small && styles.buttonTextSmall,
             (variant === 'secondary' || variant === 'ghost') && styles.buttonTextDark,
           ]}
         >
@@ -166,6 +173,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 48,
   },
+  buttonSmall: {
+    alignSelf: 'flex-start',
+    minHeight: 34,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+  },
   buttonPrimary: { backgroundColor: colors.blue400 },
   buttonSecondary: { backgroundColor: colors.blue100, borderWidth: 1, borderColor: colors.border },
   buttonGhost: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
@@ -173,6 +187,7 @@ const styles = StyleSheet.create({
   buttonPressed: { opacity: 0.85 },
   buttonDisabled: { opacity: 0.5 },
   buttonText: { ...type.h3, color: colors.surfaceAlt },
+  buttonTextSmall: { ...type.small, fontWeight: '600' },
   buttonTextDark: { color: colors.text },
   pill: {
     alignSelf: 'flex-start',

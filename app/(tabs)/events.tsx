@@ -166,7 +166,7 @@ export default function Events() {
                     : 'Not synced yet.'}
                 </Body>
                 <View style={{ height: spacing.md }} />
-                <Button title="Sync now" variant="secondary" onPress={syncNow} loading={busy} />
+                <Button title="Sync now" variant="secondary" onPress={syncNow} loading={busy} size="small" />
               </>
             ) : (
               <>
