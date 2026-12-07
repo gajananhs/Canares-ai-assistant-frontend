@@ -1,13 +1,28 @@
 import React, { useState } from 'react';
-import { Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { ApiError } from '../../src/api/client';
-import { documents as documentsApi } from '../../src/api/endpoints';
+import { friendlyError } from '../../src/lib/errors';
+import {
+  ANALYSIS_PROMPT,
+  isMissingContext,
+  readAnswer,
+  readChatId,
+} from '../../src/lib/documentAnalysis';
+import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
 import { useApi } from '../../src/lib/useApi';
-import { colors, spacing, type } from '../../src/theme';
+import { colors, radius, spacing, type } from '../../src/theme';
 
 /**
  * The backend stores whatever the provider said, which for Gemini is a raw
@@ -37,6 +52,12 @@ function humanSize(bytes?: number): string {
 export default function Documents() {
   const list = useApi<DocumentItem[]>(() => documentsApi.list(), []);
   const [uploading, setUploading] = useState(false);
+  /** Per-document analysis, keyed by document id. */
+  const [analyses, setAnalyses] = useState<
+    Record<string, { state: 'working' | 'done' | 'failed'; text?: string }>
+  >({});
+  const [chatIds, setChatIds] = useState<Record<string, string>>({});
+  const [questions, setQuestions] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
   /** Picks a file and posts it as multipart/form-data to /documents/upload. */
@@ -79,13 +100,81 @@ export default function Documents() {
     }
   }
 
+  /**
+   * Analysis runs through the assistant rather than the documents pipeline.
+   * The assistant answers from text chunks held in the database, so it still
+   * works after Render has wiped the uploaded file off the ephemeral disk —
+   * the failure that made the old Analyze button useless.
+   */
   async function analyze(doc: DocumentItem) {
+    const id = entityId(doc);
     setError(null);
+    setAnalyses((prev) => ({ ...prev, [id]: { state: 'working' } }));
+
     try {
-      await documentsApi.analyze(entityId(doc));
-      await list.reload({ silent: true });
+      let chatId: string | null = chatIds[id] ?? null;
+      if (!chatId) {
+        const created = await documentChats.create({
+          documentId: id,
+          title: doc.originalName ?? doc.name ?? 'Document',
+        });
+        const openedId = readChatId(created);
+        if (!openedId) {
+          throw new ApiError(0, 'NO_CHAT', 'The assistant did not open a chat for this document.');
+        }
+        chatId = openedId;
+        setChatIds((prev) => ({ ...prev, [id]: openedId }));
+      }
+
+      const replied = await documentChats.ask(chatId, ANALYSIS_PROMPT);
+      const answer = readAnswer(replied);
+
+      if (!answer) {
+        setAnalyses((prev) => ({
+          ...prev,
+          [id]: { state: 'failed', text: 'The assistant replied with nothing readable.' },
+        }));
+        return;
+      }
+
+      setAnalyses((prev) => ({
+        ...prev,
+        [id]: isMissingContext(answer)
+          ? {
+              state: 'failed',
+              text: 'No text has been extracted from this document yet, so there is nothing for the assistant to read. Re-upload it if processing never finished.',
+            }
+          : { state: 'done', text: answer },
+      }));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not start analysis.');
+      setAnalyses((prev) => ({
+        ...prev,
+        [id]: { state: 'failed', text: friendlyError(err, 'The assistant could not analyse it.') },
+      }));
+    }
+  }
+
+  /** A follow-up question against the same document, in the same chat. */
+  async function askFollowUp(doc: DocumentItem) {
+    const id = entityId(doc);
+    const question = (questions[id] ?? '').trim();
+    const chatId = chatIds[id];
+    if (!question || !chatId) return;
+
+    setAnalyses((prev) => ({ ...prev, [id]: { state: 'working', text: prev[id]?.text } }));
+    try {
+      const replied = await documentChats.ask(chatId, question);
+      const answer = readAnswer(replied);
+      setQuestions((prev) => ({ ...prev, [id]: '' }));
+      setAnalyses((prev) => ({
+        ...prev,
+        [id]: { state: answer ? 'done' : 'failed', text: answer ?? 'The assistant replied with nothing readable.' },
+      }));
+    } catch (err) {
+      setAnalyses((prev) => ({
+        ...prev,
+        [id]: { state: 'failed', text: friendlyError(err, 'The assistant could not answer that.') },
+      }));
     }
   }
 
@@ -141,12 +230,52 @@ export default function Documents() {
                 ) : null}
                 <View style={styles.rowActions}>
                   <Text style={styles.action} onPress={() => analyze(doc)}>
-                    Analyze
+                    {analyses[entityId(doc)]?.state === 'done' ? 'Re-analyze' : 'Analyze'}
                   </Text>
                   <Text style={[styles.action, styles.actionDanger]} onPress={() => remove(doc)}>
                     Delete
                   </Text>
                 </View>
+
+                {analyses[entityId(doc)] ? (
+                  <View style={styles.analysis}>
+                    {analyses[entityId(doc)]?.state === 'working' ? (
+                      <Text style={styles.analysisMeta}>Asking the assistant…</Text>
+                    ) : null}
+                    {analyses[entityId(doc)]?.text ? (
+                      <Text
+                        style={[
+                          styles.analysisText,
+                          analyses[entityId(doc)]?.state === 'failed' && styles.analysisFailed,
+                        ]}
+                      >
+                        {analyses[entityId(doc)]?.text}
+                      </Text>
+                    ) : null}
+
+                    {chatIds[entityId(doc)] && analyses[entityId(doc)]?.state !== 'working' ? (
+                      <View style={styles.askRow}>
+                        <TextInput
+                          style={styles.askInput}
+                          value={questions[entityId(doc)] ?? ''}
+                          onChangeText={(v: string) =>
+                            setQuestions((prev) => ({ ...prev, [entityId(doc)]: v }))
+                          }
+                          placeholder="Ask about this document"
+                          placeholderTextColor={colors.textMuted}
+                          onSubmitEditing={() => askFollowUp(doc)}
+                          returnKeyType="send"
+                        />
+                        <Button
+                          title="Ask"
+                          size="small"
+                          onPress={() => askFollowUp(doc)}
+                          disabled={!(questions[entityId(doc)] ?? '').trim()}
+                        />
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
               {doc.status ? (
                 <Pill
@@ -169,6 +298,30 @@ export default function Documents() {
 }
 
 const styles = StyleSheet.create({
+  analysis: {
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    gap: spacing.sm,
+  },
+  analysisMeta: { ...type.small, color: colors.textMuted },
+  analysisText: { ...type.small, color: colors.text, lineHeight: 20 },
+  analysisFailed: { color: colors.dangerText },
+  askRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+  askInput: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    color: colors.text,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    ...type.small,
+  },
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: {
