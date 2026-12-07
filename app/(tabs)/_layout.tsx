@@ -1,6 +1,6 @@
 import React from 'react';
 import { Redirect, Tabs } from 'expo-router';
-import { Text, type ColorValue } from 'react-native';
+import { Text, useWindowDimensions, type ColorValue } from 'react-native';
 import { useAuth } from '../../src/auth/AuthContext';
 import { colors } from '../../src/theme';
 
@@ -9,8 +9,19 @@ function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
   return <Text style={{ fontSize: 18, color }}>{glyph}</Text>;
 }
 
+/**
+ * Below this width the bottom bar stays: a side rail would eat too much of a
+ * phone's screen, and eight labels will not fit across it either.
+ */
+const SIDEBAR_MIN_WIDTH = 900;
+
 export default function TabsLayout() {
   const { user, initializing } = useAuth();
+  const { width } = useWindowDimensions();
+  // Recomputed as the window resizes, so dragging a desktop window narrow
+  // returns the bar to the bottom rather than leaving a cramped rail.
+  const sidebar = width >= SIDEBAR_MIN_WIDTH;
+
   if (!initializing && !user) return <Redirect href="/(auth)/login" />;
 
   return (
@@ -22,11 +33,28 @@ export default function TabsLayout() {
         headerTitleStyle: { fontWeight: '700' },
         tabBarActiveTintColor: colors.blue400,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: {
-          backgroundColor: colors.surfaceSunken,
-          borderTopColor: colors.borderSoft,
-          borderTopWidth: 1,
-        },
+        tabBarPosition: sidebar ? 'right' : 'bottom',
+        tabBarStyle: sidebar
+          ? {
+              backgroundColor: colors.surfaceSunken,
+              borderLeftColor: colors.borderSoft,
+              borderLeftWidth: 1,
+              borderTopWidth: 0,
+              width: 208,
+            }
+          : {
+              backgroundColor: colors.surfaceSunken,
+              borderTopColor: colors.borderSoft,
+              borderTopWidth: 1,
+            },
+        // Down the side there is room for the label beside the glyph, which
+        // reads better than the stacked pair a bottom bar forces.
+        tabBarLabelStyle: sidebar
+          ? { fontSize: 14, fontWeight: '600', marginLeft: 10 }
+          : undefined,
+        tabBarItemStyle: sidebar
+          ? { flexDirection: 'row', justifyContent: 'flex-start', paddingHorizontal: 16, height: 48 }
+          : undefined,
         sceneStyle: { backgroundColor: colors.surfaceAlt },
       }}
     >
