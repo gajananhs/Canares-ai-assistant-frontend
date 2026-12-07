@@ -25,6 +25,8 @@ export default function RootLayout() {
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          {/* Public: Meta must be able to fetch this without a login. */}
+          <Stack.Screen name="privacy" options={{ title: 'Privacy Policy' }} />
         </Stack>
       </AuthProvider>
       </ErrorBoundary>
