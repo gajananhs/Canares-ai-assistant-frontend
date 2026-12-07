@@ -42,6 +42,104 @@ function timeLabel(iso?: string | null): string {
   });
 }
 
+/**
+ * Starts a thread with someone who has never written in. WhatsApp forbids
+ * free text to a cold number, so the only way in is an approved template —
+ * every new WhatsApp Business account has `hello_world` approved already,
+ * which is what makes this usable before any template of your own is live.
+ */
+function StartConversation({ onStarted }: { onStarted: (phone: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [template, setTemplate] = useState('hello_world');
+  const [language, setLanguage] = useState('en_US');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+
+  // The Cloud API wants digits only, with the country code and no plus.
+  const digits = phone.replace(/\D/g, '');
+  const valid = digits.length >= 8 && digits.length <= 15 && template.trim().length > 0;
+
+  const start = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    setSent(null);
+    try {
+      await whatsapp.send({
+        to: digits,
+        templateName: template.trim(),
+        languageCode: language.trim() || 'en_US',
+      });
+      setSent(digits);
+      setPhone('');
+      onStarted(digits);
+    } catch (err) {
+      setError(friendlyError(err, 'WhatsApp did not accept the template.'));
+    } finally {
+      setBusy(false);
+    }
+  }, [digits, template, language, onStarted]);
+
+  if (!open) {
+    return (
+      <Card>
+        <H2>Start a conversation</H2>
+        <Body muted>
+          Someone has to message you before you can send free text. To reach a new number
+          first, send an approved template.
+        </Body>
+        <View style={{ height: spacing.sm }} />
+        <Button title="New message" size="small" onPress={() => setOpen(true)} />
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <H2>Start a conversation</H2>
+      <Text style={styles.fieldLabel}>Phone number with country code</Text>
+      <TextInput
+        style={styles.field}
+        value={phone}
+        onChangeText={setPhone}
+        placeholder="919820245102"
+        placeholderTextColor={colors.textMuted}
+        keyboardType="phone-pad"
+        autoCapitalize="none"
+      />
+      <Text style={styles.fieldLabel}>Approved template name</Text>
+      <TextInput
+        style={styles.field}
+        value={template}
+        onChangeText={setTemplate}
+        placeholder="hello_world"
+        placeholderTextColor={colors.textMuted}
+        autoCapitalize="none"
+      />
+      <Text style={styles.fieldLabel}>Language code</Text>
+      <TextInput
+        style={styles.field}
+        value={language}
+        onChangeText={setLanguage}
+        placeholder="en_US"
+        placeholderTextColor={colors.textMuted}
+        autoCapitalize="none"
+      />
+      <Body muted>
+        Templates must be approved in Meta first. hello_world is approved on every new
+        account, so it is the one to test with.
+      </Body>
+      {error ? <ErrorNote message={error} /> : null}
+      {sent ? <Body muted>Template sent to +{sent}. Once they reply you can send free text.</Body> : null}
+      <View style={styles.startActions}>
+        <Button title={busy ? 'Sending…' : 'Send template'} size="small" onPress={start} disabled={!valid || busy} />
+        <Button title="Cancel" variant="ghost" size="small" onPress={() => setOpen(false)} />
+      </View>
+    </Card>
+  );
+}
+
 export default function Whatsapp() {
   const data = useApi(
     async () => {
@@ -110,6 +208,10 @@ export default function Whatsapp() {
           </>
         )}
       </Card>
+
+      {status?.configured ? (
+        <StartConversation onStarted={() => data.reload({ silent: true })} />
+      ) : null}
 
       <H2>Conversations</H2>
       {conversations.length === 0 ? (
@@ -310,6 +412,18 @@ function Bubble({ message }: { message: WhatsappMessage }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  fieldLabel: { ...type.small, color: colors.textMuted, marginTop: spacing.sm, marginBottom: 4 },
+  field: {
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    color: colors.text,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    ...type.body,
+  },
+  startActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' },
 
   row: {
