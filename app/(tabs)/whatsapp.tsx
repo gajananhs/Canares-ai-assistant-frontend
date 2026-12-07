@@ -1,0 +1,405 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type ScrollViewInstance,
+  type TextInputInstance,
+} from 'react-native';
+import { ApiError } from '../../src/api/client';
+import { whatsapp } from '../../src/api/endpoints';
+import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
+import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
+import { friendlyError } from '../../src/lib/errors';
+import { useApi } from '../../src/lib/useApi';
+import { colors, radius, spacing, type } from '../../src/theme';
+
+/** Meta only allows free-form text within 24h of the customer's last message. */
+function windowLabel(conversation: WhatsappConversation): string {
+  if (conversation.withinWindow) return 'Can reply freely';
+  return 'Window closed — template only';
+}
+
+function displayName(conversation: WhatsappConversation): string {
+  return conversation.customerName?.trim() || `+${conversation.customerPhone}`;
+}
+
+function timeLabel(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export default function Whatsapp() {
+  const data = useApi(
+    async () => {
+      const [statusRes, convRes] = await Promise.allSettled([
+        whatsapp.status(),
+        whatsapp.conversations(),
+      ]);
+      return {
+        status: statusRes.status === 'fulfilled' ? statusRes.value : null,
+        conversations: convRes.status === 'fulfilled' ? convRes.value : [],
+      };
+    },
+    []
+  );
+
+  const [openPhone, setOpenPhone] = useState<string | null>(null);
+
+  if (data.loading) return <Loading label="Loading WhatsApp…" />;
+
+  if (openPhone) {
+    return <Thread phone={openPhone} onBack={() => setOpenPhone(null)} />;
+  }
+
+  const status = data.data?.status;
+  const conversations = data.data?.conversations ?? [];
+
+  return (
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={styles.content}
+      refreshControl={
+        <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
+      }
+    >
+      <ErrorNote message={data.error} />
+
+      <Card>
+        <H2>WhatsApp Business</H2>
+        {!status ? (
+          <Body muted>Status unavailable.</Body>
+        ) : !status.configured ? (
+          <>
+            <Pill text="Not configured" tone="warn" />
+            <View style={{ height: spacing.sm }} />
+            <Body muted>
+              The backend has no WhatsApp credentials. Set WHATSAPP_ACCESS_TOKEN and
+              WHATSAPP_PHONE_NUMBER_ID on the server.
+            </Body>
+          </>
+        ) : (
+          <>
+            <View style={styles.pillRow}>
+              <Pill text="Connected" tone="good" />
+              <Pill
+                text={status.autoReplyEnabled ? 'Auto-reply on' : 'Auto-reply off'}
+                tone={status.autoReplyEnabled ? 'good' : 'neutral'}
+              />
+              {!status.webhookConfigured ? <Pill text="Webhook not set up" tone="warn" /> : null}
+            </View>
+            {!status.webhookConfigured ? (
+              <Body muted>
+                Incoming messages will not arrive until WHATSAPP_VERIFY_TOKEN and
+                WHATSAPP_APP_SECRET are set and the webhook is saved in Meta.
+              </Body>
+            ) : null}
+          </>
+        )}
+      </Card>
+
+      <H2>Conversations</H2>
+      {conversations.length === 0 ? (
+        <Empty
+          title="No conversations yet"
+          hint="They appear here as soon as someone messages your WhatsApp number."
+        />
+      ) : (
+        conversations.map((conversation, i) => (
+          <Pressable
+            key={entityId(conversation) || String(i)}
+            accessibilityRole="button"
+            onPress={() => setOpenPhone(conversation.customerPhone)}
+            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+          >
+            <View style={styles.rowMain}>
+              <View style={styles.rowHead}>
+                <Text style={styles.rowTitle}>{displayName(conversation)}</Text>
+                {(conversation.unreadCount ?? 0) > 0 ? (
+                  <View style={styles.unread}>
+                    <Text style={styles.unreadText}>{conversation.unreadCount}</Text>
+                  </View>
+                ) : null}
+              </View>
+              {conversation.lastMessagePreview ? (
+                <Text style={styles.rowPreview} numberOfLines={1}>
+                  {conversation.lastMessagePreview}
+                </Text>
+              ) : null}
+              <View style={styles.pillRow}>
+                <Pill
+                  text={windowLabel(conversation)}
+                  tone={conversation.withinWindow ? 'good' : 'warn'}
+                />
+                <Text style={styles.rowMeta}>
+                  {timeLabel(conversation.lastInboundAt ?? conversation.lastOutboundAt)}
+                </Text>
+              </View>
+            </View>
+          </Pressable>
+        ))
+      )}
+      <View style={{ height: spacing.xl }} />
+    </ScrollView>
+  );
+}
+
+function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
+  const data = useApi(() => whatsapp.messages(phone), [phone]);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  // A callback ref, not useRef: the composer is not mounted while the thread
+  // is loading, so a mount-time effect would bind to null and never retry.
+  const [inputNode, setInputNode] = useState<TextInputInstance | null>(null);
+  const draftRef = useRef(draft);
+  const sendRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  const conversation = data.data?.conversation;
+  const canReplyFreely = conversation?.withinWindow === true;
+
+  const send = useCallback(async () => {
+    const body = draftRef.current.trim();
+    if (!body || sending) return;
+    setError(null);
+    setSending(true);
+    try {
+      await whatsapp.send({ to: phone, body });
+      setDraft('');
+      await data.reload({ silent: true });
+      requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 409
+          ? 'The 24-hour window has closed. Only an approved template can be sent now.'
+          : friendlyError(err, 'Could not send the message.')
+      );
+    } finally {
+      setSending(false);
+    }
+  }, [data, phone, sending]);
+
+  useEffect(() => {
+    sendRef.current = send;
+  }, [send]);
+
+  // Enter sends, Shift+Enter inserts a newline — matching the assistant composer.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = inputNode as unknown as HTMLTextAreaElement | null;
+    if (!node || typeof node.addEventListener !== 'function') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter') return;
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      sendRef.current();
+    };
+    node.addEventListener('keydown', onKeyDown);
+    return () => node.removeEventListener('keydown', onKeyDown);
+  }, [inputNode]);
+
+  if (data.loading) return <Loading label="Loading conversation…" />;
+
+  const messages = data.data?.messages ?? [];
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.root}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={90}
+    >
+      <View style={styles.threadHeader}>
+        <Pressable onPress={onBack} accessibilityRole="button" hitSlop={8}>
+          <Text style={styles.back}>‹ All chats</Text>
+        </Pressable>
+        <Text style={styles.threadTitle} numberOfLines={1}>
+          {conversation ? displayName(conversation) : `+${phone}`}
+        </Text>
+      </View>
+
+      <ScrollView
+        ref={scrollRef}
+        style={styles.thread}
+        contentContainerStyle={styles.threadContent}
+        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        refreshControl={
+          <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
+        }
+      >
+        <View style={styles.threadInner}>
+          <ErrorNote message={error ?? data.error} />
+          {messages.length === 0 ? (
+            <Empty title="No messages yet" />
+          ) : (
+            messages.map((message, i) => <Bubble key={entityId(message) || String(i)} message={message} />)
+          )}
+        </View>
+      </ScrollView>
+
+      {!canReplyFreely ? (
+        <View style={styles.windowNotice}>
+          <Text style={styles.windowNoticeText}>
+            More than 24 hours since they last wrote. WhatsApp only allows an approved template
+            now — a plain message will be refused.
+          </Text>
+        </View>
+      ) : null}
+
+      <View style={styles.composer}>
+        <TextInput
+          ref={setInputNode}
+          style={styles.input}
+          value={draft}
+          onChangeText={setDraft}
+          placeholder={canReplyFreely ? 'Reply on WhatsApp' : 'Template required'}
+          placeholderTextColor={colors.textMuted}
+          editable={canReplyFreely}
+          multiline
+          maxLength={4096}
+        />
+        <Button
+          title={sending ? 'Sending' : 'Send'}
+          onPress={send}
+          loading={sending}
+          disabled={!canReplyFreely || draft.trim().length === 0}
+          size="small"
+        />
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+function Bubble({ message }: { message: WhatsappMessage }) {
+  const mine = message.direction === 'outbound';
+  return (
+    <View style={[styles.bubbleRow, mine ? styles.rowRight : styles.rowLeft]}>
+      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
+        <Text style={styles.bubbleText}>{message.body}</Text>
+        <View style={styles.bubbleMetaRow}>
+          {message.generated ? <Text style={styles.bubbleMeta}>assistant · </Text> : null}
+          <Text style={styles.bubbleMeta}>{timeLabel(message.sentAt ?? message.createdAt)}</Text>
+          {mine && message.status ? <Text style={styles.bubbleMeta}> · {message.status}</Text> : null}
+        </View>
+        {message.errorMessage ? (
+          <Text style={styles.bubbleError}>{message.errorMessage}</Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' },
+
+  row: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    padding: spacing.lg,
+    marginBottom: spacing.sm,
+  },
+  rowPressed: { opacity: 0.85 },
+  rowMain: { gap: spacing.xs },
+  rowHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  rowTitle: { ...type.body, color: colors.text, fontWeight: '600' },
+  rowPreview: { ...type.small, color: colors.textMuted },
+  rowMeta: { ...type.small, color: colors.textMuted },
+  unread: {
+    minWidth: 22,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue400,
+    alignItems: 'center',
+  },
+  unreadText: { ...type.label, color: colors.surfaceAlt },
+
+  threadHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
+    backgroundColor: colors.surfaceSunken,
+  },
+  back: { ...type.small, color: colors.blue400, fontWeight: '600' },
+  threadTitle: { ...type.h3, color: colors.text, flexShrink: 1 },
+
+  thread: { flex: 1 },
+  threadContent: { padding: spacing.lg },
+  threadInner: { width: '100%', maxWidth: 720, alignSelf: 'center' },
+
+  bubbleRow: { flexDirection: 'row', marginBottom: spacing.sm, width: '100%' },
+  rowLeft: { justifyContent: 'flex-start' },
+  rowRight: { justifyContent: 'flex-end' },
+  bubble: {
+    maxWidth: '85%',
+    flexShrink: 1,
+    borderRadius: radius.lg,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderWidth: 1,
+  },
+  bubbleMine: { backgroundColor: colors.blue100, borderColor: colors.border, borderBottomRightRadius: radius.sm },
+  bubbleTheirs: { backgroundColor: colors.surface, borderColor: colors.borderSoft, borderBottomLeftRadius: radius.sm },
+  bubbleText: { ...type.body, color: colors.text },
+  bubbleMetaRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs },
+  bubbleMeta: { ...type.label, color: colors.textMuted },
+  bubbleError: { ...type.small, color: colors.dangerText, marginTop: spacing.xs },
+
+  windowNotice: {
+    backgroundColor: colors.warningSoft,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  windowNoticeText: { ...type.small, color: colors.warningText },
+
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSoft,
+    backgroundColor: colors.surfaceSunken,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  input: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    fontSize: 15,
+    color: colors.text,
+    maxHeight: 120,
+    backgroundColor: colors.surfaceRaised,
+  },
+});

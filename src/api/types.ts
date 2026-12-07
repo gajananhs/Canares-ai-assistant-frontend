@@ -143,6 +143,42 @@ export interface CalendarConnectionsResponse {
   connections: CalendarConnection[];
 }
 
+export interface WhatsappStatus {
+  configured: boolean;
+  autoReplyEnabled: boolean;
+  phoneNumberId: string | null;
+  webhookConfigured: boolean;
+}
+
+export interface WhatsappConversation {
+  _id?: string;
+  id?: string;
+  customerPhone: string;
+  customerName?: string | null;
+  lastInboundAt?: string | null;
+  lastOutboundAt?: string | null;
+  lastMessagePreview?: string;
+  unreadCount?: number;
+  autoReplyEnabled?: boolean;
+  /** False once 24h have passed since the customer last wrote. */
+  withinWindow?: boolean;
+}
+
+export interface WhatsappMessage {
+  _id?: string;
+  id?: string;
+  customerPhone: string;
+  direction: 'inbound' | 'outbound';
+  type?: string;
+  body: string;
+  status?: 'received' | 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
+  errorMessage?: string | null;
+  /** True when the assistant wrote it rather than a person. */
+  generated?: boolean;
+  createdAt?: string;
+  sentAt?: string | null;
+}
+
 export interface NotificationItem {
   id?: string;
   _id?: string;

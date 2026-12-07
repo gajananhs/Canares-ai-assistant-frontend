@@ -50,6 +50,10 @@ export default function TabsLayout() {
         options={{ title: 'Events', tabBarIcon: ({ color }) => <TabIcon glyph="▦" color={color} /> }}
       />
       <Tabs.Screen
+        name="whatsapp"
+        options={{ title: 'WhatsApp', tabBarIcon: ({ color }) => <TabIcon glyph="✆" color={color} /> }}
+      />
+      <Tabs.Screen
         name="documents"
         options={{ title: 'Documents', tabBarIcon: ({ color }) => <TabIcon glyph="▤" color={color} /> }}
       />

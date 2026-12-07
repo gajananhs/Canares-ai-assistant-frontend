@@ -10,6 +10,9 @@ import type {
   Plan,
   RazorpayResult,
   SubscriptionState,
+  WhatsappConversation,
+  WhatsappMessage,
+  WhatsappStatus,
   Call,
   Contact,
   DocumentItem,
@@ -189,6 +192,20 @@ export const subscriptions = {
   changePlan: (planId: string) => api.post<Subscription>('/subscriptions/change-plan', { planId }),
 };
 
+export const whatsapp = {
+  status: () => api.get<WhatsappStatus>('/whatsapp/status'),
+  conversations: () =>
+    api
+      .get<unknown>('/whatsapp/conversations')
+      .then((d) => unwrapList<WhatsappConversation>(d, 'conversations')),
+  messages: (phone: string) =>
+    api.get<{ conversation: WhatsappConversation; messages: WhatsappMessage[] }>(
+      `/whatsapp/conversations/${encodeURIComponent(phone)}/messages`
+    ),
+  send: (input: { to: string; body?: string; templateName?: string; languageCode?: string }) =>
+    api.post<{ message: WhatsappMessage }>('/whatsapp/send', input),
+};
+
 export const backend = {
   health,
   auth,
@@ -202,4 +219,5 @@ export const backend = {
   calendar,
   notifications,
   subscriptions,
+  whatsapp,
 };
