@@ -5,7 +5,7 @@ import type { AssistReply } from '../api/types';
  * exposes today. Anything not on this list is declined in plain words rather
  * than faked.
  */
-export type ActionKind = 'reminder' | 'event' | 'call' | 'email';
+export type ActionKind = 'reminder' | 'event' | 'call' | 'email' | 'whatsapp';
 
 export interface ActionIntent {
   kind: ActionKind;
@@ -19,6 +19,7 @@ const EVENT_HINTS =
   /\b(schedule|book|set up|arrange|meeting|appointment|calendar|call with|block (out )?time)\b/i;
 const CALL_HINTS = /\b(call|phone|dial|ring)\b/i;
 const EMAIL_HINTS = /\b(e-?mail|mail (him|her|them|it)|send a mail)\b/i;
+const WHATSAPP_HINTS = /\b(whats ?app|wa message)\b/i;
 
 /**
  * Works out what the user is asking for from their own words plus the intent
@@ -30,6 +31,13 @@ export function detectAction(utterance: string, reply: AssistReply | null): Acti
   if (!text) return null;
 
   const intent = `${reply?.intent ?? ''} ${reply?.proposedAction ?? ''}`.toLowerCase();
+
+  // Naming the app is unambiguous, and it has to win over the scheduling and
+  // call hints: "send a whatsapp about the meeting" is a message, not a
+  // calendar entry, and "whatsapp him before the call" is not a dial request.
+  if (WHATSAPP_HINTS.test(text) || intent.includes('whatsapp')) {
+    return { kind: 'whatsapp', source: text };
+  }
 
   if (EMAIL_HINTS.test(text) || intent.includes('email')) {
     return { kind: 'email', source: text };

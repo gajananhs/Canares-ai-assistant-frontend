@@ -13,7 +13,7 @@ import {
   type TextInputInstance,
 } from 'react-native';
 import { ApiError } from '../../src/api/client';
-import { calendar, callSettings, calls, health, reminders } from '../../src/api/endpoints';
+import { calendar, callSettings, calls, health, reminders, whatsapp } from '../../src/api/endpoints';
 import type { AssistReply, ParsedReminder } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import {
@@ -25,6 +25,8 @@ import {
 } from '../../src/lib/assistantActions';
 import { friendlyError, isTransient } from '../../src/lib/errors';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
+import { parseWhatsappRequest } from '../../src/lib/whatsappIntent';
+import { describeTargetProblem, resolveWhatsappTarget } from '../../src/lib/whatsappTarget';
 import { storage } from '../../src/lib/storage';
 import { colors, radius, spacing, type } from '../../src/theme';
 
@@ -40,6 +42,12 @@ interface Proposal {
   /** Set once carried out or dismissed, so the card stops offering it. */
   resolved?: 'done' | 'dismissed' | 'failed';
   resultText?: string;
+  /** WhatsApp only: the resolved recipient and the text that would go out. */
+  phone?: string;
+  displayName?: string;
+  body?: string;
+  /** Set when the message cannot be sent as asked, with the reason already in words. */
+  blockedReason?: string;
 }
 
 interface ChatMessage {
@@ -91,6 +99,10 @@ async function buildProposal(utterance: string, reply: AssistReply): Promise<Pro
     };
   }
 
+  if (action.kind === 'whatsapp') {
+    return buildWhatsappProposal(utterance);
+  }
+
   if (action.kind === 'call') {
     return { kind: 'call', title: utterance };
   }
@@ -115,6 +127,40 @@ async function buildProposal(utterance: string, reply: AssistReply): Promise<Pro
   return proposeFromLocalParse(utterance, action.kind);
 }
 
+/**
+ * Works out who a WhatsApp request is for and whether it can actually be
+ * sent, before offering the button. The recipient is matched against the
+ * account's existing threads, which is also the only way to know whether
+ * Meta's 24-hour window is still open — free text outside it is refused by
+ * the Cloud API, so there is no point offering a button that cannot work.
+ */
+async function buildWhatsappProposal(utterance: string): Promise<Proposal> {
+  const request = parseWhatsappRequest(utterance);
+
+  let conversations: Awaited<ReturnType<typeof whatsapp.conversations>> = [];
+  try {
+    conversations = await whatsapp.conversations();
+  } catch {
+    // An unreachable list is not a reason to refuse: fall through and let the
+    // resolver work with what it has. A number the user typed in full can
+    // still be checked by the server when they press send.
+  }
+
+  const target = resolveWhatsappTarget(request, conversations);
+  const problem = describeTargetProblem(target);
+
+  return {
+    kind: 'whatsapp',
+    title: request.body || utterance,
+    phone: target.phone,
+    displayName: target.displayName,
+    body: request.body,
+    blockedReason: problem,
+    resolved: problem ? 'failed' : undefined,
+    resultText: problem,
+  };
+}
+
 /** Builds a proposal from client-side parsing alone. No network, no model. */
 function proposeFromLocalParse(utterance: string, kind: ActionKind): Proposal | undefined {
   if (kind === 'email') {
@@ -127,6 +173,16 @@ function proposeFromLocalParse(utterance: string, kind: ActionKind): Proposal | 
     };
   }
   if (kind === 'call') return { kind: 'call', title: utterance };
+  if (kind === 'whatsapp') {
+    // Sending needs the thread list to check the 24-hour window, and this
+    // path runs precisely when the backend could not be reached.
+    return {
+      kind: 'whatsapp',
+      title: utterance,
+      resolved: 'failed',
+      resultText: 'Could not reach WhatsApp to check the thread. Try again, or send it from the WhatsApp tab.',
+    };
+  }
 
   const local = parseLocalDateTime(utterance);
   if (!local) return undefined;
@@ -365,6 +421,33 @@ export default function Assistant() {
     [updateMessage]
   );
 
+  /** Sends a confirmed WhatsApp message through the backend's Cloud API route. */
+  const runWhatsappSend = useCallback(
+    async (messageId: string, proposal: Proposal) => {
+      if (!proposal.phone || !proposal.body) return;
+      updateMessage(messageId, { proposal: { ...proposal, resultText: 'Sending…' } });
+      try {
+        await whatsapp.send({ to: proposal.phone, body: proposal.body });
+        updateMessage(messageId, {
+          proposal: {
+            ...proposal,
+            resolved: 'done',
+            resultText: `Sent to ${proposal.displayName || proposal.phone}. See the WhatsApp tab.`,
+          },
+        });
+      } catch (err) {
+        updateMessage(messageId, {
+          proposal: {
+            ...proposal,
+            resolved: 'failed',
+            resultText: friendlyError(err, 'WhatsApp did not accept the message.'),
+          },
+        });
+      }
+    },
+    [updateMessage]
+  );
+
   useEffect(() => {
     sendRef.current = send;
   }, [send]);
@@ -451,6 +534,9 @@ export default function Assistant() {
               onSimulateCall={() =>
                 message.proposal && runCallSimulation(message.id, message.proposal)
               }
+              onSendWhatsapp={() =>
+                message.proposal && runWhatsappSend(message.id, message.proposal)
+              }
               onDismiss={() =>
                 message.proposal &&
                 updateMessage(message.id, {
@@ -520,11 +606,13 @@ function Bubble({
   message,
   onConfirm,
   onSimulateCall,
+  onSendWhatsapp,
   onDismiss,
 }: {
   message: ChatMessage;
   onConfirm: (as: 'reminder' | 'event') => void;
   onSimulateCall: () => void;
+  onSendWhatsapp: () => void;
   onDismiss: () => void;
 }) {
   if (message.role === 'system') {
@@ -583,6 +671,7 @@ function Bubble({
             proposal={message.proposal}
             onConfirm={onConfirm}
             onSimulateCall={onSimulateCall}
+            onSendWhatsapp={onSendWhatsapp}
             onDismiss={onDismiss}
           />
         ) : null}
@@ -599,15 +688,39 @@ function ProposalCard({
   proposal,
   onConfirm,
   onSimulateCall,
+  onSendWhatsapp,
   onDismiss,
 }: {
   proposal: Proposal;
   onConfirm: (as: 'reminder' | 'event') => void;
   onSimulateCall: () => void;
+  onSendWhatsapp: () => void;
   onDismiss: () => void;
 }) {
   const when = proposal.startAtUtc ? new Date(proposal.startAtUtc) : null;
   const settled = proposal.resolved === 'done' || proposal.resolved === 'dismissed';
+
+  if (proposal.kind === 'whatsapp') {
+    const sendable = Boolean(proposal.phone && proposal.body) && !proposal.blockedReason;
+    return (
+      <View style={[styles.proposal, !sendable && styles.proposalMuted]}>
+        <Text style={styles.proposalLabel}>WhatsApp</Text>
+        {proposal.phone ? (
+          <Text style={styles.proposalWhen}>
+            To {proposal.displayName ? `${proposal.displayName} · ` : ''}+{proposal.phone}
+          </Text>
+        ) : null}
+        {proposal.body ? <Text style={styles.proposalTitle}>{proposal.body}</Text> : null}
+        {proposal.resultText ? <Text style={styles.proposalNote}>{proposal.resultText}</Text> : null}
+        {sendable && !settled ? (
+          <View style={styles.proposalActions}>
+            <ProposalButton label="Send on WhatsApp" primary onPress={onSendWhatsapp} />
+            <ProposalButton label="Dismiss" onPress={onDismiss} />
+          </View>
+        ) : null}
+      </View>
+    );
+  }
 
   if (proposal.kind === 'email') {
     return (
