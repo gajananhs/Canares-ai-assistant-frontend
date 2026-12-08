@@ -28,6 +28,16 @@ import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { parseWhatsappRequest } from '../../src/lib/whatsappIntent';
 import { describeTargetProblem, resolveWhatsappTarget } from '../../src/lib/whatsappTarget';
 import { storage, userScopedKey } from '../../src/lib/storage';
+import {
+  createListener,
+  detectSpeech,
+  listenErrorText,
+  loadVoices,
+  pickVoice,
+  speak,
+  stopSpeaking,
+  type Listener,
+} from '../../src/lib/speech';
 import { colors, radius, spacing, type } from '../../src/theme';
 
 /** A side-effecting step the assistant is offering to take. */
@@ -196,6 +206,11 @@ function proposeFromLocalParse(utterance: string, kind: ActionKind): Proposal | 
   };
 }
 
+const VOICE_KEY_BASE = 'canaresai.voiceReplies';
+
+/** Matches the telephony agent's language so both sound the same. */
+const VOICE_LANG = 'en-IN';
+
 export default function Assistant() {
   const { user } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -209,11 +224,32 @@ export default function Assistant() {
   const draftRef = useRef(draft);
   const sendRef = useRef<(text: string) => void>(() => {});
 
+  // Voice. Capability is read from `window`, so it has to wait for the client:
+  // deciding it during the static export would not match the first render.
+  const [speechReady, setSpeechReady] = useState(false);
+  const [canListen, setCanListen] = useState(false);
+  const [canSpeak, setCanSpeak] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  /** Reads replies aloud. Off by default: nobody wants a surprise voice. */
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceNote, setVoiceNote] = useState('');
+  const listenerRef = useRef<Listener | null>(null);
+  const voiceRef = useRef<{ name: string; lang: string } | null>(null);
+  /** True while a turn that began with the microphone is in flight. */
+  const handsFreeRef = useRef(false);
+  const spokenIdsRef = useRef<Set<string>>(new Set());
+  /** Replies restored from storage are older than this and must stay silent. */
+  const openedAtRef = useRef(Date.now());
+  /** When the sound was last switched on; earlier replies are not read out. */
+  const voiceOnAtRef = useRef(Number.MAX_SAFE_INTEGER);
+
   /**
    * Keyed by account. The thread stays on the device, but one browser can be
    * used by two people, and the second must not open the first one's chat.
    */
   const historyKey = userScopedKey(HISTORY_KEY_BASE, user?.id ?? null);
+  const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
 
   // Restore the thread so switching tabs or reloading doesn't lose it.
   // Re-runs when the account changes: signing in as someone else must clear
@@ -350,6 +386,120 @@ export default function Assistant() {
     },
     [append, sending]
   );
+
+  const startListeningRef = useRef<() => void>(() => {});
+
+  // What the browser can do is only knowable on the client.
+  useEffect(() => {
+    const support = detectSpeech();
+    setCanListen(support.canListen);
+    setCanSpeak(support.canSpeak);
+    setSpeechReady(true);
+    const unsubscribe = loadVoices((voices) => {
+      voiceRef.current = pickVoice(voices, VOICE_LANG);
+    });
+
+    // Restore the sound preference, but treat it as switched on *now* so an
+    // old reply sitting in the restored thread is never read out on load.
+    void storage.get(voiceKey).then((saved) => {
+      if (saved === '1') {
+        voiceOnAtRef.current = Date.now();
+        setVoiceOn(true);
+      }
+    });
+    return () => {
+      unsubscribe();
+      stopSpeaking();
+      listenerRef.current?.abort();
+    };
+  }, [voiceKey]);
+
+  /** Tap to talk; tapping again while listening stops it. */
+  const toggleListening = useCallback(() => {
+    if (listening) {
+      listenerRef.current?.stop();
+      return;
+    }
+    // The microphone would otherwise pick up the assistant's own voice.
+    stopSpeaking();
+    setSpeaking(false);
+    setVoiceNote('');
+
+    const listener = createListener({
+      lang: VOICE_LANG,
+      onResult: (transcript) => {
+        handsFreeRef.current = true;
+        setDraft('');
+        sendRef.current(transcript);
+      },
+      onError: (code) => {
+        handsFreeRef.current = false;
+        const text = listenErrorText(code);
+        if (text) setVoiceNote(text);
+      },
+      onEnd: () => setListening(false),
+    });
+
+    if (!listener) {
+      setVoiceNote('This browser cannot listen. Chrome or Edge can.');
+      return;
+    }
+    listenerRef.current = listener;
+    setListening(true);
+    listener.start();
+  }, [listening]);
+
+  useEffect(() => {
+    startListeningRef.current = toggleListening;
+  }, [toggleListening]);
+
+  // Reads each new reply aloud, then hands the microphone back when the turn
+  // started by voice — that is what makes it a conversation rather than dictation.
+  // Runs for every new reply, not only when speaking: a turn that finishes with
+  // the sound off still has to release the microphone, or the next thing the
+  // user does is be listened to without asking.
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== 'assistant') return;
+    if (last.at <= openedAtRef.current) return;
+    if (spokenIdsRef.current.has(last.id)) return;
+    spokenIdsRef.current.add(last.id);
+
+    // Replies that predate the switch stay unspoken; turning the sound on is
+    // not a request to hear the last answer again.
+    const shouldSpeak = voiceOn && canSpeak && last.at > voiceOnAtRef.current;
+    if (!shouldSpeak) {
+      handsFreeRef.current = false;
+      return;
+    }
+
+    setSpeaking(true);
+    speak(last.text, {
+      lang: VOICE_LANG,
+      voice: voiceRef.current,
+      onEnd: () => {
+        setSpeaking(false);
+        if (handsFreeRef.current) {
+          handsFreeRef.current = false;
+          startListeningRef.current();
+        }
+      },
+    });
+  }, [messages, voiceOn, canSpeak]);
+
+  const toggleVoice = useCallback(() => {
+    setVoiceOn((on) => {
+      if (on) {
+        stopSpeaking();
+        setSpeaking(false);
+        handsFreeRef.current = false;
+      } else {
+        voiceOnAtRef.current = Date.now();
+      }
+      void storage.set(voiceKey, on ? '0' : '1');
+      return !on;
+    });
+  }, [voiceKey]);
 
   /** Runs a confirmed proposal against the backend. */
   const runProposal = useCallback(
@@ -567,6 +717,14 @@ export default function Assistant() {
         </View>
       </ScrollView>
 
+      {listening || speaking || voiceNote ? (
+        <View style={styles.voiceStatus}>
+          <Text style={styles.voiceStatusText}>
+            {listening ? 'Listening…' : speaking ? 'Speaking…' : voiceNote}
+          </Text>
+        </View>
+      ) : null}
+
       <View style={styles.composer}>
         <TextInput
           ref={inputRef}
@@ -582,6 +740,22 @@ export default function Assistant() {
           returnKeyType="send"
           submitBehavior="submit"
         />
+        {speechReady && canListen ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={listening ? 'Stop listening' : 'Speak to the assistant'}
+            onPress={toggleListening}
+            disabled={sending}
+            style={({ pressed }) => [
+              styles.micButton,
+              listening && styles.micListening,
+              sending && styles.sendDisabled,
+              pressed && styles.sendPressed,
+            ]}
+          >
+            <MicGlyph listening={listening} />
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Send message"
@@ -598,6 +772,13 @@ export default function Assistant() {
       </View>
 
       <View style={styles.footerRow}>
+        {speechReady && canSpeak ? (
+          <Pressable onPress={toggleVoice} accessibilityRole="switch" accessibilityState={{ checked: voiceOn }}>
+            <Text style={[styles.voiceToggle, voiceOn && styles.voiceToggleOn]}>
+              {voiceOn ? 'Voice replies on' : 'Voice replies off'}
+            </Text>
+          </Pressable>
+        ) : null}
         {Platform.OS === 'web' ? (
           <Text style={styles.hint}>Enter to send · Shift+Enter for a new line</Text>
         ) : null}
@@ -828,6 +1009,17 @@ function SendArrow() {
   );
 }
 
+/** A microphone drawn from views; the app carries no icon font. */
+function MicGlyph({ listening }: { listening: boolean }) {
+  return (
+    <View style={styles.mic}>
+      <View style={[styles.micCapsule, listening && styles.micCapsuleActive]} />
+      <View style={[styles.micBase, listening && styles.micBaseActive]} />
+      <View style={[styles.micStem, listening && styles.micBaseActive]} />
+    </View>
+  );
+}
+
 function Meta({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'good' | 'warn' | 'bad' }) {
   return (
     <View
@@ -943,6 +1135,43 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sendDisabled: { opacity: 0.4 },
+  micButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    marginRight: spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceAlt,
+  },
+  micListening: { backgroundColor: colors.blue400, borderColor: colors.blue500 },
+  mic: { width: 20, height: 20, alignItems: 'center', justifyContent: 'flex-start' },
+  micCapsule: {
+    width: 8,
+    height: 11,
+    borderRadius: 4,
+    backgroundColor: colors.textMuted,
+  },
+  micCapsuleActive: { backgroundColor: colors.surfaceAlt },
+  micBase: {
+    marginTop: 1,
+    width: 14,
+    height: 5,
+    borderBottomWidth: 2,
+    borderLeftWidth: 2,
+    borderRightWidth: 2,
+    borderColor: colors.textMuted,
+    borderBottomLeftRadius: 7,
+    borderBottomRightRadius: 7,
+  },
+  micBaseActive: { borderColor: colors.surfaceAlt, backgroundColor: 'transparent' },
+  micStem: { width: 2, height: 3, backgroundColor: colors.textMuted },
+  voiceStatus: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
+  voiceStatusText: { ...type.small, color: colors.blue500 },
+  voiceToggle: { ...type.small, color: colors.textMuted },
+  voiceToggleOn: { color: colors.blue500, fontWeight: '600' },
   sendPressed: { opacity: 0.85 },
   arrow: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   arrowHead: {

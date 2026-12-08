@@ -53,7 +53,11 @@ export function userScopedKey(base: string, userId: string | null | undefined): 
 }
 
 /** Local keys that belong to one account and must go when they sign out. */
-export const USER_SCOPED_KEYS = ['canaresai.chatHistory', 'canaresai.notes'] as const;
+export const USER_SCOPED_KEYS = [
+  'canaresai.chatHistory',
+  'canaresai.notes',
+  'canaresai.voiceReplies',
+] as const;
 
 /** Removes this account's local content. Called on sign-out. */
 export async function clearUserScopedData(userId: string | null | undefined): Promise<void> {
