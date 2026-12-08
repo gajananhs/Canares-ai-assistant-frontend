@@ -1,8 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { setUnauthorizedHandler } from '../api/client';
 import { auth as authApi } from '../api/endpoints';
 import type { User } from '../api/types';
-import { STORAGE_KEYS, storage } from '../lib/storage';
+import { clearUserScopedData, STORAGE_KEYS, storage } from '../lib/storage';
 
 interface AuthState {
   user: User | null;
@@ -30,8 +30,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [busy, setBusy] = useState(false);
+  // clearSession must know who is leaving, and it is called from callbacks
+  // that would otherwise close over a stale user.
+  const userRef = useRef<User | null>(null);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   const clearSession = useCallback(async () => {
+    // Remove this account's local content before forgetting who they were,
+    // so the next person to use this browser cannot open it.
+    await clearUserScopedData(userRef.current?.id ?? null);
     setUser(null);
     await storage.remove(STORAGE_KEYS.accessToken);
     await storage.remove(STORAGE_KEYS.refreshToken);

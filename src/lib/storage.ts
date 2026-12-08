@@ -42,3 +42,26 @@ export const STORAGE_KEYS = {
   refreshToken: 'canaresai.refreshToken',
   user: 'canaresai.user',
 } as const;
+
+/**
+ * Anything holding a person's own content must be keyed by their account,
+ * not by the device. Two people signing into the same browser otherwise
+ * share one bucket, and the second one sees the first one's data.
+ */
+export function userScopedKey(base: string, userId: string | null | undefined): string {
+  return `${base}.${userId ?? 'anonymous'}`;
+}
+
+/** Local keys that belong to one account and must go when they sign out. */
+export const USER_SCOPED_KEYS = ['canaresai.chatHistory', 'canaresai.notes'] as const;
+
+/** Removes this account's local content. Called on sign-out. */
+export async function clearUserScopedData(userId: string | null | undefined): Promise<void> {
+  await Promise.all(
+    USER_SCOPED_KEYS.flatMap((base) => [
+      storage.remove(userScopedKey(base, userId)),
+      // Written before keys were scoped; remove it so it cannot resurface.
+      storage.remove(base),
+    ])
+  );
+}

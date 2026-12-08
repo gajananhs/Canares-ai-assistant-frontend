@@ -296,3 +296,13 @@ export interface CreateEventResult {
 export function entityId(entity: { id?: string; _id?: string }): string {
   return entity.id ?? entity._id ?? '';
 }
+
+/** A note as the backend stores it. */
+export interface ServerNote {
+  _id?: string;
+  id?: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+}

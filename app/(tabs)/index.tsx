@@ -27,7 +27,7 @@ import { friendlyError, isTransient } from '../../src/lib/errors';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { parseWhatsappRequest } from '../../src/lib/whatsappIntent';
 import { describeTargetProblem, resolveWhatsappTarget } from '../../src/lib/whatsappTarget';
-import { storage } from '../../src/lib/storage';
+import { storage, userScopedKey } from '../../src/lib/storage';
 import { colors, radius, spacing, type } from '../../src/theme';
 
 /** A side-effecting step the assistant is offering to take. */
@@ -59,7 +59,7 @@ interface ChatMessage {
   proposal?: Proposal;
 }
 
-const HISTORY_KEY = 'canaresai.chatHistory';
+const HISTORY_KEY_BASE = 'canaresai.chatHistory';
 const HISTORY_LIMIT = 60;
 
 const SUGGESTIONS = [
@@ -209,11 +209,20 @@ export default function Assistant() {
   const draftRef = useRef(draft);
   const sendRef = useRef<(text: string) => void>(() => {});
 
+  /**
+   * Keyed by account. The thread stays on the device, but one browser can be
+   * used by two people, and the second must not open the first one's chat.
+   */
+  const historyKey = userScopedKey(HISTORY_KEY_BASE, user?.id ?? null);
+
   // Restore the thread so switching tabs or reloading doesn't lose it.
+  // Re-runs when the account changes: signing in as someone else must clear
+  // what is on screen, not just change where the next save goes.
   useEffect(() => {
     let cancelled = false;
+    setMessages([]);
     (async () => {
-      const raw = await storage.get(HISTORY_KEY);
+      const raw = await storage.get(historyKey);
       if (!raw || cancelled) return;
       try {
         const parsed = JSON.parse(raw) as ChatMessage[];
@@ -225,7 +234,7 @@ export default function Assistant() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [historyKey]);
 
   // Surface a missing Gemini key rather than letting every send fail blankly.
   useEffect(() => {
@@ -248,7 +257,7 @@ export default function Assistant() {
   }, [draft]);
 
   const persist = useCallback((next: ChatMessage[]) => {
-    void storage.set(HISTORY_KEY, JSON.stringify(next.slice(-HISTORY_LIMIT)));
+    void storage.set(historyKey, JSON.stringify(next.slice(-HISTORY_LIMIT)));
   }, []);
 
   const append = useCallback(
@@ -479,7 +488,7 @@ export default function Assistant() {
 
   function clearThread() {
     setMessages([]);
-    void storage.remove(HISTORY_KEY);
+    void storage.remove(historyKey);
   }
 
   const firstName = user?.name?.split(' ')[0] ?? 'there';

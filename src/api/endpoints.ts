@@ -1,5 +1,6 @@
 import { api, SLOW_TIMEOUT_MS, unwrapList, unwrapObject } from './client';
 import type {
+  ServerNote,
   AssistReply,
   AuthSession,
   CalendarConnectionsResponse,
@@ -190,6 +191,15 @@ export const subscriptions = {
     api.post<SubscriptionState & { alreadyProcessed?: boolean }>('/subscriptions/verify-payment', result),
   /** Only admins may move to a paid plan this way; everyone else uses checkout. */
   changePlan: (planId: string) => api.post<Subscription>('/subscriptions/change-plan', { planId }),
+};
+
+export const notes = {
+  list: () => api.get<unknown>('/notes').then((d) => unwrapList<ServerNote>(d, 'notes')),
+  create: (input: { title?: string; body?: string }) =>
+    api.post<{ note: ServerNote }>('/notes', input).then((d) => d.note),
+  update: (id: string, input: { title?: string; body?: string }) =>
+    api.put<{ note: ServerNote }>(`/notes/${encodeURIComponent(id)}`, input).then((d) => d.note),
+  remove: (id: string) => api.del<unknown>(`/notes/${encodeURIComponent(id)}`),
 };
 
 export const whatsapp = {

@@ -9,17 +9,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Body, Button, Empty, H2, Loading } from '../../src/components/ui';
+import { Body, Button, Empty, ErrorNote, H2, Loading } from '../../src/components/ui';
+import { notes as notesApi } from '../../src/api/endpoints';
+import { friendlyError } from '../../src/lib/errors';
 import {
   matchesQuery,
-  newNoteId,
   noteHeading,
   notePreview,
-  removeNote,
-  upsertNote,
+  sortNotes,
   type Note,
 } from '../../src/lib/notes';
-import { loadNotes, saveNotes } from '../../src/lib/notesStore';
 import { colors, radius, spacing, type } from '../../src/theme';
 
 function when(iso: string): string {
@@ -41,29 +40,43 @@ export default function Notes() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [saved, setSaved] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    void loadNotes().then((loaded) => {
-      if (!cancelled) {
-        setNotes(loaded);
-        setLoading(false);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
+  /**
+   * Notes live on the server, scoped to the signed-in account. They were
+   * briefly kept in browser storage, which meant two people sharing a
+   * browser shared one set of notes.
+   */
+  const reload = useCallback(async () => {
+    try {
+      const rows = await notesApi.list();
+      setNotes(
+        sortNotes(
+          rows.map((n) => ({
+            id: String(n._id ?? n.id),
+            title: n.title ?? '',
+            body: n.body ?? '',
+            createdAt: n.createdAt,
+            updatedAt: n.updatedAt,
+          }))
+        )
+      );
+      setError(null);
+    } catch (err) {
+      setError(friendlyError(err, 'Could not load your notes.'));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
 
   useEffect(() => () => {
     if (savedTimer.current) clearTimeout(savedTimer.current);
-  }, []);
-
-  /** Writes the list to the device and keeps the screen in step with it. */
-  const persist = useCallback((next: Note[]) => {
-    setNotes(next);
-    void saveNotes(next);
   }, []);
 
   const flash = useCallback((message: string) => {
@@ -73,13 +86,8 @@ export default function Notes() {
   }, []);
 
   function startNew() {
-    setEditing({
-      id: newNoteId(),
-      title: '',
-      body: '',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
+    // An empty id marks a note that does not exist on the server yet.
+    setEditing({ id: '', title: '', body: '', createdAt: '', updatedAt: '' });
     setTitle('');
     setBody('');
   }
@@ -96,27 +104,39 @@ export default function Notes() {
     setBody('');
   }
 
-  const canSave = title.trim().length > 0 || body.trim().length > 0;
-  const isNew = editing ? !notes.some((n) => n.id === editing.id) : false;
+  const canSave = (title.trim().length > 0 || body.trim().length > 0) && !busy;
+  const isNew = !editing?.id;
 
-  function save() {
+  async function save() {
     if (!editing || !canSave) return;
-    persist(
-      upsertNote(notes, {
-        ...editing,
-        title: title.trim(),
-        body,
-        updatedAt: new Date().toISOString(),
-      })
-    );
-    flash(isNew ? 'Note added.' : 'Note updated.');
-    cancel();
+    setBusy(true);
+    setError(null);
+    try {
+      if (isNew) await notesApi.create({ title: title.trim(), body });
+      else await notesApi.update(editing.id, { title: title.trim(), body });
+      await reload();
+      flash(isNew ? 'Note added.' : 'Note updated.');
+      cancel();
+    } catch (err) {
+      setError(friendlyError(err, 'Could not save the note.'));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function remove(id: string) {
-    persist(removeNote(notes, id));
-    flash('Note deleted.');
-    if (editing?.id === id) cancel();
+  async function remove(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await notesApi.remove(id);
+      await reload();
+      flash('Note deleted.');
+      if (editing?.id === id) cancel();
+    } catch (err) {
+      setError(friendlyError(err, 'Could not delete the note.'));
+    } finally {
+      setBusy(false);
+    }
   }
 
   const visible = useMemo(() => notes.filter((n) => matchesQuery(n, query)), [notes, query]);
@@ -153,15 +173,17 @@ export default function Notes() {
             textAlignVertical="top"
           />
 
+          {error ? <ErrorNote message={error} /> : null}
+
           <View style={styles.editorActions}>
-            <Button title="Save" size="small" onPress={save} disabled={!canSave} />
+            <Button title={busy ? 'Saving…' : 'Save'} size="small" onPress={() => void save()} disabled={!canSave} />
             <Button title="Cancel" variant="ghost" size="small" onPress={cancel} />
             {!isNew ? (
               <Button
                 title="Delete"
                 variant="linkDanger"
                 size="small"
-                onPress={() => remove(editing.id)}
+                onPress={() => void remove(editing.id)}
               />
             ) : null}
           </View>
@@ -211,9 +233,7 @@ export default function Notes() {
       )}
 
       {notes.length > 0 ? (
-        <Body muted>
-          Notes are stored on this device only — they will not appear on your other devices.
-        </Body>
+        <Body muted>Notes are saved to your account and follow you across devices.</Body>
       ) : null}
     </ScrollView>
   );
