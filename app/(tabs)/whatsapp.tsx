@@ -18,6 +18,7 @@ import { entityId, type WhatsappConversation, type WhatsappMessage } from '../..
 import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
 import { useApi } from '../../src/lib/useApi';
+import { usePoll } from '../../src/lib/usePoll';
 import { colors, radius, spacing, type } from '../../src/theme';
 
 /** Meta only allows free-form text within 24h of the customer's last message. */
@@ -155,6 +156,10 @@ export default function Whatsapp() {
     []
   );
 
+  // The list only needs to notice a new thread or a changed preview, so it
+  // asks less often than an open thread does.
+  usePoll(() => data.reload({ silent: true }), 12000);
+
   const [openPhone, setOpenPhone] = useState<string | null>(null);
 
   if (data.loading) return <Loading label="Loading WhatsApp…" />;
@@ -261,6 +266,9 @@ export default function Whatsapp() {
 
 function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
   const data = useApi(() => whatsapp.messages(phone), [phone]);
+  // An open thread is the one place a delay is obvious, so it refreshes
+  // briskly; silent, so no spinner flickers while someone is reading.
+  usePoll(() => data.reload({ silent: true }), 5000);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
