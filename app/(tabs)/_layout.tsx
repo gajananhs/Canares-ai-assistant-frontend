@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Redirect, Tabs } from 'expo-router';
 import { Text, useWindowDimensions, type ColorValue } from 'react-native';
 import { useAuth } from '../../src/auth/AuthContext';
@@ -18,9 +18,20 @@ const SIDEBAR_MIN_WIDTH = 900;
 export default function TabsLayout() {
   const { user, initializing } = useAuth();
   const { width } = useWindowDimensions();
+  /**
+   * The pages are prerendered to static HTML with no window to measure, so
+   * the first client render must match that HTML exactly or React throws a
+   * hydration mismatch. Start with the bottom bar, as the prerender does,
+   * and move to the rail once mounted.
+   */
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   // Recomputed as the window resizes, so dragging a desktop window narrow
   // returns the bar to the bottom rather than leaving a cramped rail.
-  const sidebar = width >= SIDEBAR_MIN_WIDTH;
+  const sidebar = mounted && width >= SIDEBAR_MIN_WIDTH;
 
   if (!initializing && !user) return <Redirect href="/(auth)/login" />;
 
