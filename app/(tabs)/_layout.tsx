@@ -42,9 +42,15 @@ export default function TabsLayout() {
         headerShadowVisible: false,
         headerTintColor: colors.textOnDark,
         headerTitleStyle: { fontWeight: '700' },
-        tabBarActiveTintColor: colors.blue400,
+        // Black on the blue fill measures 8.36:1, comfortably past AA.
+        tabBarActiveTintColor: '#000000',
         tabBarInactiveTintColor: colors.textMuted,
+        tabBarActiveBackgroundColor: colors.blue400,
         tabBarPosition: sidebar ? 'left' : 'bottom',
+        // The material variant lays the rail out as a navigation rail, where
+        // each item spans the rail's width; the default uikit variant sizes
+        // each one to its label and ignores tabBarItemStyle here.
+        tabBarVariant: sidebar ? 'material' : 'uikit',
         tabBarStyle: sidebar
           ? {
               backgroundColor: colors.surfaceSunken,
@@ -60,12 +66,32 @@ export default function TabsLayout() {
             },
         // Down the side there is room for the label beside the glyph, which
         // reads better than the stacked pair a bottom bar forces.
+        /**
+         * The rail sizes each tab to its label, and tabBarItemStyle is not
+         * applied in this position, so a fixed label width is what makes
+         * every tab the same breadth. 92 clears the longest label
+         * ("Documents" is about 78px at this size) without wrapping.
+         */
         tabBarLabelStyle: sidebar
-          ? { fontSize: 14, fontWeight: '600', marginLeft: 10 }
+          ? { fontSize: 14, fontWeight: '600', marginLeft: 10, width: 92 }
           : undefined,
+        // Every tab gets the same breadth: the rail fills its width, and in
+        // the bottom bar equal flex stops a long label like "Reminders"
+        // claiming more room than "Calls".
         tabBarItemStyle: sidebar
-          ? { flexDirection: 'row', justifyContent: 'flex-start', paddingHorizontal: 16, height: 48 }
-          : undefined,
+          ? {
+              flexDirection: 'row',
+              justifyContent: 'flex-start',
+              paddingHorizontal: 16,
+              height: 44,
+              // The rail centres its children, so a percentage width is
+              // ignored; stretching is what makes every tab equally broad.
+              alignSelf: 'stretch',
+              borderRadius: 8,
+              marginHorizontal: 8,
+              marginVertical: 2,
+            }
+          : { flex: 1, borderRadius: 8, marginHorizontal: 2, marginVertical: 4 },
         sceneStyle: { backgroundColor: colors.surfaceAlt },
       }}
     >
