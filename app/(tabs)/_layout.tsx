@@ -33,12 +33,12 @@ export default function TabsLayout() {
         headerTitleStyle: { fontWeight: '700' },
         tabBarActiveTintColor: colors.blue400,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarPosition: sidebar ? 'right' : 'bottom',
+        tabBarPosition: sidebar ? 'left' : 'bottom',
         tabBarStyle: sidebar
           ? {
               backgroundColor: colors.surfaceSunken,
-              borderLeftColor: colors.borderSoft,
-              borderLeftWidth: 1,
+              borderRightColor: colors.borderSoft,
+              borderRightWidth: 1,
               borderTopWidth: 0,
               width: 208,
             }
