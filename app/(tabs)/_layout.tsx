@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Redirect, Tabs } from 'expo-router';
-import { Text, useWindowDimensions, type ColorValue } from 'react-native';
+import { Text, useWindowDimensions, View, type ColorValue } from 'react-native';
+import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Logo } from '../../src/components/Logo';
 import { useAuth } from '../../src/auth/AuthContext';
 import { colors, shadow } from '../../src/theme';
 
@@ -14,6 +17,41 @@ function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
  * phone's screen, and eight labels will not fit across it either.
  */
 const SIDEBAR_MIN_WIDTH = 900;
+
+/** Where the tab pills sit inside the rail, so the logo centres over them. */
+const RAIL_ITEM_LEFT = 38;
+const RAIL_ITEM_WIDTH = 178;
+
+/**
+ * Desktop navigation rail: the wordmark sits on top, the tab list beneath.
+ * The rail's background and soft shadow live on this wrapper (the tab bar
+ * itself is transparent in this mode) so the logo and the tabs read as one
+ * surface.
+ */
+function SidebarTabBar(props: BottomTabBarProps) {
+  const insets = useSafeAreaInsets();
+  return (
+    // No width here: the bar sizes itself (the navigator gives the rail its
+    // 360dp minimum), and the wrapper simply wraps it so the rail looks
+    // exactly as it did before the logo was added.
+    <View
+      style={{
+        backgroundColor: colors.surfaceSunken,
+        paddingTop: insets.top + 20,
+        ...shadow.soft,
+      }}
+    >
+      <Logo
+        style={{
+          marginLeft: RAIL_ITEM_LEFT,
+          width: RAIL_ITEM_WIDTH,
+          paddingBottom: 12,
+        }}
+      />
+      <BottomTabBar {...props} />
+    </View>
+  );
+}
 
 export default function TabsLayout() {
   const { user, initializing } = useAuth();
@@ -37,6 +75,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      tabBar={sidebar ? (tabBarProps) => <SidebarTabBar {...tabBarProps} /> : undefined}
       screenOptions={{
         headerStyle: { backgroundColor: colors.surfaceSunken },
         headerShadowVisible: false,
@@ -53,11 +92,10 @@ export default function TabsLayout() {
         tabBarVariant: sidebar ? 'material' : 'uikit',
         tabBarStyle: sidebar
           ? {
-              backgroundColor: colors.surfaceSunken,
+              backgroundColor: 'transparent',
               borderRightWidth: 0,
               borderTopWidth: 0,
               width: 208,
-              ...shadow.soft,
             }
           : {
               backgroundColor: colors.surfaceSunken,
