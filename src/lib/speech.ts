@@ -31,6 +31,8 @@ interface VoiceLike {
   name: string;
   lang: string;
   default?: boolean;
+  /** True for voices installed on the device; false for network voices. */
+  localService?: boolean;
 }
 
 type GlobalWindow = Record<string, unknown> | undefined;
@@ -53,15 +55,34 @@ export function detectSpeech(win: GlobalWindow = globalWindow()): SpeechSupport 
  * "en-IN"), then whatever the browser calls default. Returning null is fine:
  * speechSynthesis falls back to its own default.
  */
-export function pickVoice<T extends VoiceLike>(voices: readonly T[], wanted: string): T | null {
+export function pickVoice<T extends VoiceLike>(
+  voices: readonly T[],
+  wanted: string,
+  /**
+   * Prefer voices installed on the device. Chrome's online voices (the
+   * "Google ..." ones) ignore pitch and rate, so a pitched-up character voice
+   * only works with a local one.
+   */
+  preferLocal = false,
+): T | null {
   if (!voices || voices.length === 0) return null;
   const want = wanted.toLowerCase();
   const base = want.split('-')[0];
+  const isExact = (v: T) => v.lang?.toLowerCase().replace('_', '-') === want;
+  const isSameLanguage = (v: T) => v.lang?.toLowerCase().split(/[-_]/)[0] === base;
 
-  const exact = voices.find((v) => v.lang?.toLowerCase().replace('_', '-') === want);
+  if (preferLocal) {
+    // A device voice in the right language beats an online voice in exactly
+    // the right locale: the online one would ignore the pitch.
+    const local = voices.filter((v) => v.localService);
+    const hit = local.find(isExact) ?? local.find(isSameLanguage);
+    if (hit) return hit;
+  }
+
+  const exact = voices.find(isExact);
   if (exact) return exact;
 
-  const sameLanguage = voices.filter((v) => v.lang?.toLowerCase().split(/[-_]/)[0] === base);
+  const sameLanguage = voices.filter(isSameLanguage);
   if (sameLanguage.length > 0) {
     return sameLanguage.find((v) => v.default) ?? sameLanguage[0];
   }
@@ -81,6 +102,27 @@ export function speakableText(text: string): string {
     .replace(/^\s*[-•]\s*/gm, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Minion voice: pitch is at the top of the Web Speech range (0-2) and the
+ * delivery is quick and excitable. Values are for the utterance, so the same
+ * text on screen is untouched.
+ */
+export const MINION_VOICE = { pitch: 2, rate: 1.3 } as const;
+
+/**
+ * A light dusting of Minionese on what is *spoken*. Whole words only, so
+ * "this" and "thinking" are never mangled, and the meaning stays intact.
+ */
+export function minionize(text: string): string {
+  return String(text ?? '')
+    .replace(/\b(hello|hi|hey)\b/gi, 'Bello')
+    .replace(/\bthank you\b/gi, 'tank yu')
+    .replace(/\bthanks\b/gi, 'tank yu')
+    .replace(/\bgoodbye\b/gi, 'poopaye')
+    .replace(/\bbye\b/gi, 'poopaye')
+    .replace(/\bbanana(s)?\b/gi, (_m, plural) => (plural ? 'bananaas' : 'banana'));
 }
 
 export interface ListenHandlers {
@@ -173,6 +215,10 @@ export interface SpeakOptions {
   lang?: string;
   voice?: VoiceLike | null;
   rate?: number;
+  /** 0-2, 1 is normal. Ignored by some online voices. */
+  pitch?: number;
+  /** Add the Minionese word swaps to the spoken text. */
+  minion?: boolean;
   onEnd?: () => void;
 }
 
@@ -188,7 +234,8 @@ export function speak(text: string, options: SpeakOptions = {}): void {
     return;
   }
 
-  const spoken = speakableText(text);
+  const clean = speakableText(text);
+  const spoken = options.minion ? minionize(clean) : clean;
   if (!spoken) {
     options.onEnd?.();
     return;
@@ -203,6 +250,7 @@ export function speak(text: string, options: SpeakOptions = {}): void {
     utterance.lang = options.lang ?? 'en-IN';
     if (options.voice) utterance.voice = options.voice;
     utterance.rate = options.rate ?? 1;
+    utterance.pitch = options.pitch ?? 1;
     // Chrome does not always fire onend; onerror has to release the caller too.
     utterance.onend = () => options.onEnd?.();
     utterance.onerror = () => options.onEnd?.();
