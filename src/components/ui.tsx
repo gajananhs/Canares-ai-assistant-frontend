@@ -9,7 +9,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { colors, radius, spacing, type } from '../theme';
+import { colors, radius, shadow, spacing, type } from '../theme';
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   return <View style={[styles.screen, style]}>{children}</View>;
@@ -92,8 +92,8 @@ export function Button({
             variant === 'linkDanger'
               ? colors.dangerText
               : variant === 'primary' || variant === 'danger'
-                ? colors.surfaceAlt
-                : colors.blue400
+                ? colors.textOnDark
+                : colors.blue500
           }
         />
       ) : (
@@ -156,9 +156,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    marginBottom: spacing.md,
+    marginBottom: spacing.lg,
+    ...shadow.soft,
   },
   h1: { ...type.h1, color: colors.text, marginBottom: spacing.sm },
   h2: { ...type.h2, color: colors.text, marginBottom: spacing.sm },
@@ -167,14 +166,14 @@ const styles = StyleSheet.create({
   label: { ...type.label, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6 },
   field: { marginBottom: spacing.md, gap: spacing.xs },
   input: {
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
+    borderWidth: 0,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     fontSize: 15,
     color: colors.text,
     backgroundColor: colors.surfaceRaised,
+    ...shadow.inset,
   },
   button: {
     borderRadius: radius.md,
@@ -191,10 +190,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
   },
-  buttonPrimary: { backgroundColor: colors.blue400 },
-  buttonSecondary: { backgroundColor: colors.blue100, borderWidth: 1, borderColor: colors.border },
-  buttonGhost: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border },
-  buttonDanger: { backgroundColor: colors.danger },
+  buttonPrimary: { backgroundColor: colors.blue500, ...shadow.lifted },
+  buttonSecondary: { backgroundColor: colors.blue100, ...shadow.tiny },
+  buttonGhost: { backgroundColor: colors.surface, ...shadow.tiny },
+  buttonDanger: { backgroundColor: colors.danger, ...shadow.lifted },
   buttonLink: {
     backgroundColor: 'transparent',
     borderWidth: 0,
@@ -204,12 +203,15 @@ const styles = StyleSheet.create({
     // Compact sizing sets alignSelf: 'flex-start'; a link should instead sit
     // wherever its container puts it, so the caller can align it.
     alignSelf: 'auto',
+    boxShadow: undefined,
+    shadowOpacity: 0,
+    elevation: 0,
   },
-  buttonPressed: { opacity: 0.85 },
+  buttonPressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
   buttonDisabled: { opacity: 0.5 },
-  buttonText: { ...type.h3, color: colors.surfaceAlt },
+  buttonText: { ...type.h3, color: colors.textOnDark },
   buttonTextSmall: { ...type.small, fontWeight: '600' },
-  buttonTextLink: { color: colors.blue400 },
+  buttonTextLink: { color: colors.blue500 },
   buttonTextLinkDanger: { color: colors.dangerText },
   buttonTextDark: { color: colors.text },
   pill: {
@@ -217,7 +219,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.blue100,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingVertical: 5,
   },
   pillGood: { backgroundColor: colors.successSoft },
   pillWarn: { backgroundColor: colors.warningSoft },

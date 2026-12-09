@@ -5,7 +5,7 @@ import { calls as callsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
 import { useApi } from '../../src/lib/useApi';
-import { colors, radius, spacing, type } from '../../src/theme';
+import { colors, radius, spacing, type, shadow } from '../../src/theme';
 
 export default function Calls() {
   const data = useApi(
@@ -143,6 +143,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
   result: {
+    ...shadow.inset,
     marginTop: spacing.md,
     backgroundColor: colors.blue100,
     borderRadius: radius.md,
@@ -156,8 +157,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: spacing.md,
     paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSoft,
   },
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { ...type.body, color: colors.text, fontWeight: '600' },

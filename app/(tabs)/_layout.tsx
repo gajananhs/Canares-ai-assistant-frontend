@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Redirect, Tabs } from 'expo-router';
 import { Text, useWindowDimensions, type ColorValue } from 'react-native';
 import { useAuth } from '../../src/auth/AuthContext';
-import { colors } from '../../src/theme';
+import { colors, shadow } from '../../src/theme';
 
 /** Emoji glyphs keep the scaffold icon-library free. */
 function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
@@ -40,12 +40,12 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: colors.surfaceSunken },
         headerShadowVisible: false,
-        headerTintColor: colors.textOnDark,
-        headerTitleStyle: { fontWeight: '700' },
-        // Black on the blue fill measures 8.36:1, comfortably past AA.
-        tabBarActiveTintColor: '#000000',
+        headerTintColor: colors.text,
+        headerTitleStyle: { fontWeight: '700', color: colors.text },
+        // Deep blue on the pale blue pill; well past AA contrast.
+        tabBarActiveTintColor: colors.blue500,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarActiveBackgroundColor: colors.blue400,
+        tabBarActiveBackgroundColor: colors.blue100,
         tabBarPosition: sidebar ? 'left' : 'bottom',
         // The material variant lays the rail out as a navigation rail, where
         // each item spans the rail's width; the default uikit variant sizes
@@ -54,15 +54,15 @@ export default function TabsLayout() {
         tabBarStyle: sidebar
           ? {
               backgroundColor: colors.surfaceSunken,
-              borderRightColor: colors.borderSoft,
-              borderRightWidth: 1,
+              borderRightWidth: 0,
               borderTopWidth: 0,
               width: 208,
+              ...shadow.soft,
             }
           : {
               backgroundColor: colors.surfaceSunken,
-              borderTopColor: colors.borderSoft,
-              borderTopWidth: 1,
+              borderTopWidth: 0,
+              ...shadow.soft,
             },
         // Down the side there is room for the label beside the glyph, which
         // reads better than the stacked pair a bottom bar forces.
@@ -87,11 +87,11 @@ export default function TabsLayout() {
               // The rail centres its children, so a percentage width is
               // ignored; stretching is what makes every tab equally broad.
               alignSelf: 'stretch',
-              borderRadius: 8,
-              marginHorizontal: 8,
+              borderRadius: 14,
+              marginHorizontal: 10,
               marginVertical: 2,
             }
-          : { flex: 1, borderRadius: 8, marginHorizontal: 2, marginVertical: 4 },
+          : { flex: 1, borderRadius: 14, marginHorizontal: 3, marginVertical: 5 },
         sceneStyle: { backgroundColor: colors.surfaceAlt },
       }}
     >

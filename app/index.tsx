@@ -23,6 +23,6 @@ export default function Index() {
 
 const styles = StyleSheet.create({
   splash: { flex: 1, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  brand: { ...type.h1, color: colors.textOnDark, letterSpacing: 4 },
-  sub: { ...type.body, color: colors.textOnDarkMuted, letterSpacing: 2, marginTop: spacing.xs },
+  brand: { ...type.h1, color: colors.text, letterSpacing: 4 },
+  sub: { ...type.body, color: colors.textMuted, letterSpacing: 2, marginTop: spacing.xs },
 });

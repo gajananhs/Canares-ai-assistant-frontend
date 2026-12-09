@@ -38,7 +38,7 @@ import {
   stopSpeaking,
   type Listener,
 } from '../../src/lib/speech';
-import { colors, radius, spacing, type } from '../../src/theme';
+import { colors, radius, spacing, type, shadow } from '../../src/theme';
 
 /** A side-effecting step the assistant is offering to take. */
 interface Proposal {
@@ -1054,8 +1054,7 @@ const styles = StyleSheet.create({
   introBody: { ...type.body, color: colors.textMuted, marginBottom: spacing.lg },
   suggestions: { gap: spacing.sm },
   suggestion: {
-    borderWidth: 1,
-    borderColor: colors.border,
+    ...shadow.soft,
     backgroundColor: colors.surface,
     borderRadius: radius.pill,
     paddingVertical: spacing.md,
@@ -1073,12 +1072,11 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
   },
-  userBubble: { backgroundColor: colors.blue100, borderBottomRightRadius: radius.sm, borderWidth: 1, borderColor: colors.border },
+  userBubble: { backgroundColor: colors.blue100, borderBottomRightRadius: radius.sm, ...shadow.soft },
   bubbleMeta: { ...type.label, color: colors.textMuted },
   assistantBubble: {
+    ...shadow.soft,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     borderBottomLeftRadius: radius.sm,
   },
   systemBubble: {
@@ -1107,17 +1105,14 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: spacing.sm,
     padding: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSoft,
     backgroundColor: colors.surfaceSunken,
     maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
   },
   input: {
+    ...shadow.inset,
     flex: 1,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     borderRadius: radius.lg,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
@@ -1127,6 +1122,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceRaised,
   },
   sendButton: {
+    ...shadow.lifted,
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -1136,17 +1132,16 @@ const styles = StyleSheet.create({
   },
   sendDisabled: { opacity: 0.4 },
   micButton: {
+    ...shadow.soft,
     width: 44,
     height: 44,
     borderRadius: 22,
     marginRight: spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.surface,
   },
-  micListening: { backgroundColor: colors.blue400, borderColor: colors.blue500 },
+  micListening: { backgroundColor: colors.blue400 },
   mic: { width: 20, height: 20, alignItems: 'center', justifyContent: 'flex-start' },
   micCapsule: {
     width: 8,
@@ -1196,8 +1191,6 @@ const styles = StyleSheet.create({
 
   proposal: {
     marginTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSoft,
     paddingTop: spacing.md,
     gap: spacing.xs,
   },
@@ -1208,14 +1201,13 @@ const styles = StyleSheet.create({
   proposalNote: { ...type.small, color: colors.textMuted },
   proposalActions: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', marginTop: spacing.sm },
   proposalButton: {
+    ...shadow.tiny,
     borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
     backgroundColor: colors.surfaceRaised,
   },
-  proposalButtonPrimary: { backgroundColor: colors.blue500, borderColor: colors.blue500 },
+  proposalButtonPrimary: { backgroundColor: colors.blue500 },
   proposalButtonText: { ...type.small, color: colors.text, fontWeight: '600' },
   proposalButtonTextPrimary: { color: colors.textOnDark },
 

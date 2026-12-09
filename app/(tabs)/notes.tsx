@@ -19,7 +19,7 @@ import {
   sortNotes,
   type Note,
 } from '../../src/lib/notes';
-import { colors, radius, spacing, type } from '../../src/theme';
+import { colors, radius, spacing, type, shadow } from '../../src/theme';
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -245,9 +245,8 @@ const styles = StyleSheet.create({
   listHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   saved: { ...type.small, color: colors.successText },
   search: {
+    ...shadow.inset,
     backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.sm,
     color: colors.text,
     paddingHorizontal: spacing.sm,
@@ -255,9 +254,8 @@ const styles = StyleSheet.create({
     ...type.body,
   },
   row: {
+    ...shadow.soft,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     borderRadius: radius.md,
     padding: spacing.md,
     gap: 4,
@@ -269,9 +267,8 @@ const styles = StyleSheet.create({
   editorHead: { gap: 2 },
   stamp: { ...type.small, color: colors.textMuted },
   titleInput: {
+    ...shadow.inset,
     backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.sm,
     color: colors.text,
     paddingHorizontal: spacing.sm,
@@ -280,9 +277,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   bodyInput: {
+    ...shadow.inset,
     backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.sm,
     color: colors.text,
     padding: spacing.sm,
