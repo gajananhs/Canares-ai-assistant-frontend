@@ -12,7 +12,7 @@ import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '
 import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { useApi } from '../../src/lib/useApi';
-import { colors, radius, spacing, type } from '../../src/theme';
+import { colors, radius, spacing, type, shadow } from '../../src/theme';
 
 /**
  * One timeline from two sources: reminders the user sets (parsed by Gemini on
@@ -430,10 +430,9 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   item: {
+    ...shadow.soft,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     borderLeftWidth: 3,
     padding: spacing.lg,
     marginBottom: spacing.sm,
@@ -449,7 +448,7 @@ const styles = StyleSheet.create({
   itemTitleDone: { textDecorationLine: 'line-through', color: colors.textMuted },
   itemMeta: { ...type.small, color: colors.textMuted },
   itemBody: { ...type.small, color: colors.text },
-  conflict: { ...type.small, color: colors.warning },
+  conflict: { ...type.small, color: colors.warningText },
   itemActions: { gap: spacing.sm, alignItems: 'flex-end' },
   action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.sm },
   actionText: { ...type.small, color: colors.blue500, fontWeight: '600' },

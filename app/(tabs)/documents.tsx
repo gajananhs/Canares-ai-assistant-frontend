@@ -22,7 +22,7 @@ import { entityId, type DocumentItem } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
 import { useApi } from '../../src/lib/useApi';
-import { colors, radius, spacing, type } from '../../src/theme';
+import { colors, radius, spacing, type, shadow } from '../../src/theme';
 
 /**
  * The backend stores whatever the provider said, which for Gemini is a raw
@@ -299,12 +299,11 @@ export default function Documents() {
 
 const styles = StyleSheet.create({
   analysis: {
+    ...shadow.inset,
     marginTop: spacing.sm,
     padding: spacing.sm,
     backgroundColor: colors.surfaceRaised,
     borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     gap: spacing.sm,
   },
   analysisMeta: { ...type.small, color: colors.textMuted },
@@ -312,10 +311,9 @@ const styles = StyleSheet.create({
   analysisFailed: { color: colors.dangerText },
   askRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   askInput: {
+    ...shadow.inset,
     flex: 1,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.sm,
     color: colors.text,
     paddingHorizontal: spacing.sm,
@@ -329,8 +327,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: spacing.md,
     paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSoft,
   },
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { ...type.body, color: colors.text, fontWeight: '600' },

@@ -1,47 +1,50 @@
 /**
- * Canares design system — dark.
+ * Canares design system — flat / soft UI.
  *
- * Near-black canvas, slightly lifted cards, hairline borders, and a single
- * blue accent. Tone pairs (soft background + readable foreground) exist for
- * success / warning / danger so no screen needs a literal colour.
+ * A pale, cool-tinted canvas with surfaces that are the same hue as the
+ * page and separated from it by soft, diffuse shadows instead of borders.
+ * Generous radii, pastel tone pairs, and a single blue accent.
  */
+import { Platform, type ViewStyle } from 'react-native';
+
 export const colors = {
-  // Canvas and surfaces, darkest to lightest.
-  surfaceAlt: '#0E1013', // page background
-  surface: '#191C21', // cards
-  surfaceRaised: '#22262D', // inputs, pressed states, chips
-  surfaceSunken: '#0A0C0F', // headers, tab bar
+  // Canvas and surfaces.
+  surfaceAlt: '#EEF1F7', // page background
+  surface: '#F7F9FC', // cards
+  surfaceRaised: '#E6EAF3', // inputs, pressed states, chips (slightly inset)
+  surfaceSunken: '#EEF1F7', // headers, tab bar (same as canvas: flat)
 
   // Legacy navy tokens, kept so existing screens stay consistent.
-  navy900: '#07090B',
-  navy800: '#0A0C0F',
-  navy700: '#191C21',
-  navy600: '#22262D',
+  navy900: '#1F2A44',
+  navy800: '#2A3654',
+  navy700: '#F7F9FC',
+  navy600: '#E6EAF3',
 
-  border: '#2B313A',
-  borderSoft: '#272C34',
+  // Hairlines are intentionally invisible: separation comes from shadow.
+  border: 'rgba(120, 134, 170, 0.18)',
+  borderSoft: 'transparent',
 
-  blue500: '#4C8BFF',
-  blue400: '#6FA3FF',
+  blue500: '#4F7BF0',
+  blue400: '#6C93F5',
   /** Soft accent fill for chips and the user's own chat bubble. */
-  blue100: '#1B2740',
+  blue100: '#DCE6FD',
 
-  text: '#E9ECF1',
-  textMuted: '#98A2B3',
+  text: '#27304A',
+  textMuted: '#7A84A0',
   textOnDark: '#FFFFFF',
-  textOnDarkMuted: '#98A2B3',
+  textOnDarkMuted: '#7A84A0',
 
-  success: '#3DD68C',
-  successSoft: '#13301F',
-  successText: '#7BE3AE',
+  success: '#3CBF8A',
+  successSoft: '#D9F4E8',
+  successText: '#1F8A5E',
 
-  warning: '#E9B949',
-  warningSoft: '#33280D',
-  warningText: '#F0C96B',
+  warning: '#E0A63A',
+  warningSoft: '#FBEFD3',
+  warningText: '#9A6B0E',
 
-  danger: '#F26B6B',
-  dangerSoft: '#3A1A1C',
-  dangerText: '#FF9B9B',
+  danger: '#E5707A',
+  dangerSoft: '#FBE0E3',
+  dangerText: '#B83C48',
 } as const;
 
 export const spacing = {
@@ -54,9 +57,9 @@ export const spacing = {
 } as const;
 
 export const radius = {
-  sm: 8,
-  md: 12,
-  lg: 16,
+  sm: 12,
+  md: 16,
+  lg: 22,
   pill: 999,
 } as const;
 
@@ -75,4 +78,48 @@ export const type = {
   body: { fontSize: 15, lineHeight: 22, fontWeight: '400' as const },
   small: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
   label: { fontSize: 12, lineHeight: 16, fontWeight: '600' as const },
+} as const;
+
+/**
+ * Soft-UI elevation. Each level pairs a dark, low-opacity drop shadow with
+ * (on web) a white highlight from the opposite corner, which is what gives
+ * the surface its "extruded from the page" look. Native has one shadow per
+ * view, so it gets the drop shadow plus Android elevation.
+ */
+const SHADOW_DARK = 'rgba(122, 138, 178, 0.35)';
+const SHADOW_LIGHT = 'rgba(255, 255, 255, 0.95)';
+
+function raised(offset: number, blur: number, native: number): ViewStyle {
+  if (Platform.OS === 'web') {
+    return {
+      boxShadow: `${offset}px ${offset}px ${blur}px ${SHADOW_DARK}, -${offset}px -${offset}px ${blur}px ${SHADOW_LIGHT}`,
+    } as ViewStyle;
+  }
+  return {
+    shadowColor: '#7A8AB2',
+    shadowOffset: { width: offset, height: offset },
+    shadowOpacity: 0.35,
+    shadowRadius: blur / 2,
+    elevation: native,
+  };
+}
+
+function inset(): ViewStyle {
+  if (Platform.OS === 'web') {
+    return {
+      boxShadow: `inset 2px 2px 5px ${SHADOW_DARK}, inset -2px -2px 5px ${SHADOW_LIGHT}`,
+    } as ViewStyle;
+  }
+  return {};
+}
+
+export const shadow = {
+  /** Cards, list rows, bubbles. */
+  soft: raised(5, 14, 3),
+  /** Buttons, the active tab, floating controls. */
+  lifted: raised(7, 18, 5),
+  /** Small chips and pills. */
+  tiny: raised(2, 6, 1),
+  /** Text inputs and pressed controls: pushed into the page. */
+  inset: inset(),
 } as const;

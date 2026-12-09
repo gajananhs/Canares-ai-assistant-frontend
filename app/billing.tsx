@@ -14,7 +14,7 @@ import {
   openCheckout,
 } from '../src/lib/razorpay';
 import { useApi } from '../src/lib/useApi';
-import { colors, radius, spacing, type } from '../src/theme';
+import { colors, radius, spacing, type, shadow } from '../src/theme';
 
 function formatInr(rupees: number): string {
   return `₹${rupees.toLocaleString('en-IN')}`;
@@ -288,20 +288,19 @@ const styles = StyleSheet.create({
   meterHead: { flexDirection: 'row', justifyContent: 'space-between' },
   meterLabel: { ...type.small, color: colors.text, fontWeight: '600' },
   meterValue: { ...type.small, color: colors.textMuted },
-  meterTrack: { height: 6, borderRadius: 3, backgroundColor: colors.borderSoft, overflow: 'hidden' },
-  meterFill: { height: 6, borderRadius: 3, backgroundColor: colors.success },
+  meterTrack: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceRaised, overflow: 'hidden' },
+  meterFill: { height: 8, borderRadius: 4, backgroundColor: colors.success },
   meterFillMid: { backgroundColor: colors.warning },
   meterFillHigh: { backgroundColor: colors.danger },
 
   plan: {
+    ...shadow.soft,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     padding: spacing.lg,
     marginBottom: spacing.md,
   },
-  planCurrent: { borderColor: colors.blue500, borderWidth: 2 },
+  planCurrent: { backgroundColor: colors.blue100 },
   planHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -317,8 +316,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: spacing.md,
     paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSoft,
   },
   paymentMain: { flex: 1, gap: 2 },
   paymentTitle: { ...type.body, color: colors.text, fontWeight: '600' },

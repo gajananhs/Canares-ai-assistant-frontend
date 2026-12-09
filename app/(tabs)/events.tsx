@@ -7,7 +7,7 @@ import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../s
 import { dayKey, describeWhen, isAllDay } from '../../src/lib/datetime';
 import { expandEventOccurrences } from '../../src/lib/recurrence';
 import { useApi } from '../../src/lib/useApi';
-import { colors, radius, spacing, type } from '../../src/theme';
+import { colors, radius, spacing, type, shadow } from '../../src/theme';
 
 /** One occurrence of a calendar event, ready to render. */
 interface Occurrence {
@@ -278,14 +278,13 @@ const styles = StyleSheet.create({
   note: { ...type.small, color: colors.blue500, marginTop: spacing.md },
   toggleRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   toggle: {
+    ...shadow.tiny,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     backgroundColor: colors.surface,
   },
-  toggleActive: { backgroundColor: colors.blue100, borderColor: colors.blue500 },
+  toggleActive: { backgroundColor: colors.blue100 },
   toggleText: { ...type.small, color: colors.textMuted, fontWeight: '600' },
   toggleTextActive: { color: colors.text },
   dayHeading: {
@@ -297,10 +296,9 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   item: {
+    ...shadow.soft,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     borderLeftWidth: 3,
     borderLeftColor: colors.success,
     padding: spacing.lg,
@@ -311,6 +309,6 @@ const styles = StyleSheet.create({
   itemTitle: { ...type.body, color: colors.text, fontWeight: '600' },
   itemMeta: { ...type.small, color: colors.textMuted },
   itemBody: { ...type.small, color: colors.text },
-  conflict: { ...type.small, color: colors.warning },
-  localOnly: { ...type.small, color: colors.warning },
+  conflict: { ...type.small, color: colors.warningText },
+  localOnly: { ...type.small, color: colors.warningText },
 });

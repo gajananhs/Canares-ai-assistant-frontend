@@ -12,12 +12,12 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ErrorBoundary>
       <AuthProvider>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: colors.surfaceSunken },
             headerShadowVisible: false,
-            headerTintColor: colors.textOnDark,
+            headerTintColor: colors.text,
             headerTitleStyle: { fontWeight: '700' },
             contentStyle: { backgroundColor: colors.surfaceAlt },
           }}

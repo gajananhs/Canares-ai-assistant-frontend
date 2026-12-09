@@ -19,7 +19,7 @@ import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../s
 import { friendlyError } from '../../src/lib/errors';
 import { useApi } from '../../src/lib/useApi';
 import { usePoll } from '../../src/lib/usePoll';
-import { colors, radius, spacing, type } from '../../src/theme';
+import { colors, radius, spacing, type, shadow } from '../../src/theme';
 
 /** Meta only allows free-form text within 24h of the customer's last message. */
 function windowLabel(conversation: WhatsappConversation): string {
@@ -422,9 +422,8 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   fieldLabel: { ...type.small, color: colors.textMuted, marginTop: spacing.sm, marginBottom: 4 },
   field: {
+    ...shadow.inset,
     backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: radius.sm,
     color: colors.text,
     paddingHorizontal: spacing.sm,
@@ -435,10 +434,9 @@ const styles = StyleSheet.create({
   pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' },
 
   row: {
+    ...shadow.soft,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     padding: spacing.lg,
     marginBottom: spacing.sm,
   },
@@ -449,6 +447,7 @@ const styles = StyleSheet.create({
   rowPreview: { ...type.small, color: colors.textMuted },
   rowMeta: { ...type.small, color: colors.textMuted },
   unread: {
+    ...shadow.tiny,
     minWidth: 22,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -464,8 +463,6 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSoft,
     backgroundColor: colors.surfaceSunken,
   },
   back: { ...type.small, color: colors.blue400, fontWeight: '600' },
@@ -484,10 +481,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
-    borderWidth: 1,
   },
-  bubbleMine: { backgroundColor: colors.blue100, borderColor: colors.border, borderBottomRightRadius: radius.sm },
-  bubbleTheirs: { backgroundColor: colors.surface, borderColor: colors.borderSoft, borderBottomLeftRadius: radius.sm },
+  bubbleMine: { backgroundColor: colors.blue100, borderBottomRightRadius: radius.sm, ...shadow.soft },
+  bubbleTheirs: { backgroundColor: colors.surface, borderBottomLeftRadius: radius.sm, ...shadow.soft },
   bubbleText: { ...type.body, color: colors.text },
   bubbleMetaRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs },
   bubbleMeta: { ...type.label, color: colors.textMuted },
@@ -505,17 +501,14 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: spacing.sm,
     padding: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSoft,
     backgroundColor: colors.surfaceSunken,
     maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
   },
   input: {
+    ...shadow.inset,
     flex: 1,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     borderRadius: radius.lg,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
