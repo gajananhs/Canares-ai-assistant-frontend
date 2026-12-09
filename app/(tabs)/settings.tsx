@@ -8,7 +8,7 @@ import { notifications as notificationsApi, subscriptions } from '../../src/api/
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Button, Card, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { useApi } from '../../src/lib/useApi';
-import { colors, radius, spacing, type, shadow } from '../../src/theme';
+import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 export default function Settings() {
   const { user, signOut, busy } = useAuth();
@@ -111,6 +111,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: {
+    borderBottomWidth: 1, borderBottomColor: colors.borderSoft,
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: spacing.lg,
@@ -118,7 +119,7 @@ const styles = StyleSheet.create({
   },
   signOutRow: { alignItems: 'flex-end' },
   linkButton: {
-    ...shadow.soft,
+    ...edge,
     borderRadius: radius.md,
     backgroundColor: colors.surfaceRaised,
     paddingVertical: spacing.md,

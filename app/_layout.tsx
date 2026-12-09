@@ -18,7 +18,7 @@ export default function RootLayout() {
             headerStyle: { backgroundColor: colors.surfaceSunken },
             headerShadowVisible: false,
             headerTintColor: colors.text,
-            headerTitleStyle: { fontWeight: '700' },
+            headerTitleStyle: { fontWeight: '600', fontSize: 15 },
             contentStyle: { backgroundColor: colors.surfaceAlt },
           }}
         >

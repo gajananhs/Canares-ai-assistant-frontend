@@ -12,7 +12,7 @@ import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '
 import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { useApi } from '../../src/lib/useApi';
-import { colors, radius, spacing, type, shadow } from '../../src/theme';
+import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 /**
  * One timeline from two sources: reminders the user sets (parsed by Gemini on
@@ -430,7 +430,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   item: {
-    ...shadow.soft,
+    ...edge,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderLeftWidth: 3,

@@ -22,7 +22,7 @@ import { entityId, type DocumentItem } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
 import { useApi } from '../../src/lib/useApi';
-import { colors, radius, spacing, type, shadow } from '../../src/theme';
+import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 /**
  * The backend stores whatever the provider said, which for Gemini is a raw
@@ -299,7 +299,7 @@ export default function Documents() {
 
 const styles = StyleSheet.create({
   analysis: {
-    ...shadow.inset,
+    ...edge,
     marginTop: spacing.sm,
     padding: spacing.sm,
     backgroundColor: colors.surfaceRaised,
@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
   analysisFailed: { color: colors.dangerText },
   askRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   askInput: {
-    ...shadow.inset,
+    ...edge,
     flex: 1,
     backgroundColor: colors.surface,
     borderRadius: radius.sm,
@@ -323,6 +323,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: {
+    borderBottomWidth: 1, borderBottomColor: colors.borderSoft,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.md,
@@ -332,7 +333,7 @@ const styles = StyleSheet.create({
   rowTitle: { ...type.body, color: colors.text, fontWeight: '600' },
   rowMeta: { ...type.small, color: colors.textMuted },
   rowError: { ...type.small, color: colors.dangerText, marginTop: spacing.xs },
-  rowActions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.sm },
+  rowActions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.sm, justifyContent: 'flex-end' },
   action: { ...type.small, color: colors.blue500, fontWeight: '600' },
   actionDanger: { color: colors.danger },
 });

@@ -14,7 +14,7 @@ import {
   openCheckout,
 } from '../src/lib/razorpay';
 import { useApi } from '../src/lib/useApi';
-import { colors, radius, spacing, type, shadow } from '../src/theme';
+import { colors, radius, spacing, type, edge } from '../src/theme';
 
 function formatInr(rupees: number): string {
   return `₹${rupees.toLocaleString('en-IN')}`;
@@ -294,13 +294,13 @@ const styles = StyleSheet.create({
   meterFillHigh: { backgroundColor: colors.danger },
 
   plan: {
-    ...shadow.soft,
+    ...edge,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.lg,
     marginBottom: spacing.md,
   },
-  planCurrent: { backgroundColor: colors.blue100 },
+  planCurrent: { backgroundColor: colors.blue100, borderColor: colors.blue500 },
   planHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -312,6 +312,7 @@ const styles = StyleSheet.create({
   feature: { ...type.small, color: colors.textMuted, lineHeight: 20 },
 
   payment: {
+    borderBottomWidth: 1, borderBottomColor: colors.borderSoft,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.md,

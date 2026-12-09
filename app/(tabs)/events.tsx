@@ -7,7 +7,7 @@ import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../s
 import { dayKey, describeWhen, isAllDay } from '../../src/lib/datetime';
 import { expandEventOccurrences } from '../../src/lib/recurrence';
 import { useApi } from '../../src/lib/useApi';
-import { colors, radius, spacing, type, shadow } from '../../src/theme';
+import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 /** One occurrence of a calendar event, ready to render. */
 interface Occurrence {
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
   note: { ...type.small, color: colors.blue500, marginTop: spacing.md },
   toggleRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   toggle: {
-    ...shadow.tiny,
+    ...edge,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.pill,
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   item: {
-    ...shadow.soft,
+    ...edge,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderLeftWidth: 3,

@@ -41,7 +41,7 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: colors.surfaceSunken },
         headerShadowVisible: false,
         headerTintColor: colors.text,
-        headerTitleStyle: { fontWeight: '700', color: colors.text },
+        headerTitleStyle: { fontWeight: '600', fontSize: 15, color: colors.text },
         // Deep blue on the pale blue pill; well past AA contrast.
         tabBarActiveTintColor: colors.blue500,
         tabBarInactiveTintColor: colors.textMuted,

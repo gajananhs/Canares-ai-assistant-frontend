@@ -10,19 +10,19 @@ import { Platform, type ViewStyle } from 'react-native';
 export const colors = {
   // Canvas and surfaces.
   surfaceAlt: '#EEF1F7', // page background
-  surface: '#F7F9FC', // cards
-  surfaceRaised: '#E6EAF3', // inputs, pressed states, chips (slightly inset)
+  surface: '#FFFFFF', // cards (content area is crisp white)
+  surfaceRaised: '#F4F6FA', // inputs, pressed states, chips
   surfaceSunken: '#EEF1F7', // headers, tab bar (same as canvas: flat)
 
   // Legacy navy tokens, kept so existing screens stay consistent.
   navy900: '#1F2A44',
   navy800: '#2A3654',
-  navy700: '#F7F9FC',
-  navy600: '#E6EAF3',
+  navy700: '#FFFFFF',
+  navy600: '#F4F6FA',
 
-  // Hairlines are intentionally invisible: separation comes from shadow.
-  border: 'rgba(120, 134, 170, 0.18)',
-  borderSoft: 'transparent',
+  // Content area uses 1px hairlines; the navigation rail keeps soft shadows.
+  border: '#D5DBE8',
+  borderSoft: '#E2E7F0',
 
   blue500: '#4F7BF0',
   blue400: '#6C93F5',
@@ -57,10 +57,10 @@ export const spacing = {
 } as const;
 
 export const radius = {
-  sm: 12,
-  md: 16,
-  lg: 22,
-  pill: 999,
+  sm: 3,
+  md: 4,
+  lg: 6,
+  pill: 4,
 } as const;
 
 export const font = {
@@ -71,13 +71,22 @@ export const font = {
   bodySemiBold: 'Inter_600SemiBold',
 } as const;
 
+/**
+ * Platform UI font: the same stack GitHub, Linear and Notion use on the web.
+ * On iOS and Android, leaving fontFamily unset gives San Francisco / Roboto.
+ */
+const fontFamily = Platform.select({
+  web: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
+  default: undefined,
+});
+
 export const type = {
-  h1: { fontSize: 28, lineHeight: 34, fontWeight: '700' as const },
-  h2: { fontSize: 20, lineHeight: 26, fontWeight: '700' as const },
-  h3: { fontSize: 16, lineHeight: 22, fontWeight: '600' as const },
-  body: { fontSize: 15, lineHeight: 22, fontWeight: '400' as const },
-  small: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
-  label: { fontSize: 12, lineHeight: 16, fontWeight: '600' as const },
+  h1: { fontFamily, fontSize: 18, lineHeight: 24, fontWeight: '600' as const },
+  h2: { fontFamily, fontSize: 15, lineHeight: 20, fontWeight: '600' as const },
+  h3: { fontFamily, fontSize: 13, lineHeight: 18, fontWeight: '600' as const },
+  body: { fontFamily, fontSize: 13, lineHeight: 19, fontWeight: '400' as const },
+  small: { fontFamily, fontSize: 12, lineHeight: 16, fontWeight: '400' as const },
+  label: { fontFamily, fontSize: 11, lineHeight: 14, fontWeight: '600' as const },
 } as const;
 
 /**
@@ -122,4 +131,10 @@ export const shadow = {
   tiny: raised(2, 6, 1),
   /** Text inputs and pressed controls: pushed into the page. */
   inset: inset(),
+} as const;
+
+/** Content-area surfaces: a crisp 1px outline, no shadow. */
+export const edge = {
+  borderWidth: 1,
+  borderColor: colors.border,
 } as const;

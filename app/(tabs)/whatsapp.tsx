@@ -19,7 +19,7 @@ import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../s
 import { friendlyError } from '../../src/lib/errors';
 import { useApi } from '../../src/lib/useApi';
 import { usePoll } from '../../src/lib/usePoll';
-import { colors, radius, spacing, type, shadow } from '../../src/theme';
+import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 /** Meta only allows free-form text within 24h of the customer's last message. */
 function windowLabel(conversation: WhatsappConversation): string {
@@ -422,7 +422,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   fieldLabel: { ...type.small, color: colors.textMuted, marginTop: spacing.sm, marginBottom: 4 },
   field: {
-    ...shadow.inset,
+    ...edge,
     backgroundColor: colors.surfaceRaised,
     borderRadius: radius.sm,
     color: colors.text,
@@ -430,11 +430,11 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     ...type.body,
   },
-  startActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  startActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, justifyContent: 'flex-end' },
   pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' },
 
   row: {
-    ...shadow.soft,
+    ...edge,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: spacing.lg,
@@ -447,7 +447,7 @@ const styles = StyleSheet.create({
   rowPreview: { ...type.small, color: colors.textMuted },
   rowMeta: { ...type.small, color: colors.textMuted },
   unread: {
-    ...shadow.tiny,
+    ...edge,
     minWidth: 22,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -458,6 +458,7 @@ const styles = StyleSheet.create({
   unreadText: { ...type.label, color: colors.surfaceAlt },
 
   threadHeader: {
+    borderBottomWidth: 1, borderBottomColor: colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -482,8 +483,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
   },
-  bubbleMine: { backgroundColor: colors.blue100, borderBottomRightRadius: radius.sm, ...shadow.soft },
-  bubbleTheirs: { backgroundColor: colors.surface, borderBottomLeftRadius: radius.sm, ...shadow.soft },
+  bubbleMine: { backgroundColor: colors.blue100, borderBottomRightRadius: radius.sm, ...edge, },
+  bubbleTheirs: { backgroundColor: colors.surface, borderBottomLeftRadius: radius.sm, ...edge, },
   bubbleText: { ...type.body, color: colors.text },
   bubbleMetaRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs },
   bubbleMeta: { ...type.label, color: colors.textMuted },
@@ -497,6 +498,7 @@ const styles = StyleSheet.create({
   windowNoticeText: { ...type.small, color: colors.warningText },
 
   composer: {
+    borderTopWidth: 1, borderTopColor: colors.border,
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: spacing.sm,
@@ -507,12 +509,12 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   input: {
-    ...shadow.inset,
+    ...edge,
     flex: 1,
     borderRadius: radius.lg,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    fontSize: 15,
+    fontSize: 13,
     color: colors.text,
     maxHeight: 120,
     backgroundColor: colors.surfaceRaised,
