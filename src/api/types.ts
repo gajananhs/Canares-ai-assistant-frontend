@@ -175,6 +175,12 @@ export interface WhatsappMessage {
   errorMessage?: string | null;
   /** True when the assistant wrote it rather than a person. */
   generated?: boolean;
+  /**
+   * Who sent it, if the backend records that. The backend does not yet, so
+   * the app falls back to the signed-in user's name (see whatsappSenderName).
+   */
+  sentByName?: string | null;
+  sentBy?: { name?: string | null } | null;
   createdAt?: string;
   sentAt?: string | null;
 }

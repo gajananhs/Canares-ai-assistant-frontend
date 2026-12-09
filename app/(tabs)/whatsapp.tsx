@@ -13,10 +13,12 @@ import {
   type TextInputInstance,
 } from 'react-native';
 import { ApiError } from '../../src/api/client';
+import { useAuth } from '../../src/auth/AuthContext';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
+import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
 import { usePoll } from '../../src/lib/usePoll';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
@@ -399,10 +401,17 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
 }
 
 function Bubble({ message }: { message: WhatsappMessage }) {
+  const { user } = useAuth();
   const mine = message.direction === 'outbound';
+  const author = whatsappSenderName(message, user?.name);
   return (
     <View style={[styles.bubbleRow, mine ? styles.rowRight : styles.rowLeft]}>
       <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
+        {author ? (
+          <Text style={styles.bubbleAuthor} numberOfLines={1}>
+            {author}
+          </Text>
+        ) : null}
         <Text style={styles.bubbleText}>{message.body}</Text>
         <View style={styles.bubbleMetaRow}>
           {message.generated ? <Text style={styles.bubbleMeta}>assistant · </Text> : null}
@@ -485,6 +494,7 @@ const styles = StyleSheet.create({
   },
   bubbleMine: { backgroundColor: colors.blue100, borderBottomRightRadius: radius.sm, ...edge, },
   bubbleTheirs: { backgroundColor: colors.surface, borderBottomLeftRadius: radius.sm, ...edge, },
+  bubbleAuthor: { ...type.label, color: colors.blue500, marginBottom: 2 },
   bubbleText: { ...type.body, color: colors.text },
   bubbleMetaRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs },
   bubbleMeta: { ...type.label, color: colors.textMuted },
