@@ -33,7 +33,7 @@ import {
   detectSpeech,
   listenErrorText,
   loadVoices,
-  NATURAL_VOICE,
+  VOICE_TONE,
   pickFemaleVoice,
   speak,
   stopSpeaking,
@@ -701,8 +701,8 @@ export default function Assistant() {
     speak(last.content, {
       lang: VOICE_LANG,
       voice: voiceRef.current,
-      pitch: NATURAL_VOICE.pitch,
-      rate: NATURAL_VOICE.rate,
+      pitch: VOICE_TONE.pitch,
+      rate: VOICE_TONE.rate,
       onEnd: () => {
         setSpeaking(false);
         if (handsFreeRef.current) {

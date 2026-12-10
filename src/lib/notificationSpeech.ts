@@ -8,13 +8,13 @@
  * same text cleanup so a link or markdown doesn't get read character by
  * character either way.
  *
- * Uses the same NATURAL_VOICE pitch/rate and female-named voice as the
+ * Uses the same VOICE_TONE pitch/rate and female-named voice as the
  * Assistant tab's own chat voice, so the app speaks with one consistent
  * voice everywhere — see speech.ts for why "female" can only ever be a
  * best-effort name match, not a real gender field.
  */
 import { Platform } from 'react-native';
-import { loadVoices, NATURAL_VOICE, pickFemaleVoice, speak as speakWeb, speakableText } from './speech';
+import { loadVoices, VOICE_TONE, pickFemaleVoice, speak as speakWeb, speakableText } from './speech';
 
 const VOICE_LANG = 'en-IN';
 
@@ -33,7 +33,7 @@ export function speakNotification(title: string, body: string): void {
 
   if (Platform.OS === 'web') {
     const voice = pickFemaleVoice(webVoices, VOICE_LANG);
-    speakWeb(text, { lang: VOICE_LANG, voice, pitch: NATURAL_VOICE.pitch, rate: NATURAL_VOICE.rate });
+    speakWeb(text, { lang: VOICE_LANG, voice, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate });
     return;
   }
 
@@ -59,8 +59,8 @@ export function speakNotification(title: string, body: string): void {
 
     Speech.speak(text, {
       language: VOICE_LANG,
-      pitch: NATURAL_VOICE.pitch,
-      rate: NATURAL_VOICE.rate,
+      pitch: VOICE_TONE.pitch,
+      rate: VOICE_TONE.rate,
       voice: voiceIdentifier,
     });
   });

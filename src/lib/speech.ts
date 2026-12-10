@@ -106,10 +106,11 @@ export function speakableText(text: string): string {
 
 /**
  * One consistent voice for everything the app speaks — chat replies and
- * notifications alike. Pitch close to 1 (normal) and a touch slower than
- * default, which most voices read as less flat/robotic.
+ * notifications alike. Pitch a bit above normal and rate at a brisk-but-
+ * medium pace reads as energetic without tipping into the old Minion
+ * character's exaggerated range (pitch 2, rate 1.3).
  */
-export const NATURAL_VOICE = { pitch: 1.04, rate: 0.95 } as const;
+export const VOICE_TONE = { pitch: 1.2, rate: 1.05 } as const;
 
 /**
  * Name substrings that, across the voice catalogs shipped by browsers,
