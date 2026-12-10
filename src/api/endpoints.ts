@@ -142,8 +142,13 @@ export const documents = {
 export const documentChats = {
   list: () =>
     api.get<unknown>('/document-chats').then((d) => unwrapList<Record<string, unknown>>(d, 'chats')),
+  // Backend expects documentIds as an array (createChatSchema), even for a
+  // single-document chat — see documentChat.validator.js.
   create: (input: { documentId: string; title?: string }) =>
-    api.post<Record<string, unknown>>('/document-chats', input),
+    api.post<Record<string, unknown>>('/document-chats', {
+      documentIds: [input.documentId],
+      title: input.title,
+    }),
   get: (id: string) => api.get<Record<string, unknown>>(`/document-chats/${id}`),
   ask: (id: string, question: string) =>
     api.post<Record<string, unknown>>(`/document-chats/${id}/messages`, { question }),
