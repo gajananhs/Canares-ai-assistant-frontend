@@ -33,8 +33,8 @@ import {
   detectSpeech,
   listenErrorText,
   loadVoices,
-  MINION_VOICE,
-  pickVoice,
+  NATURAL_VOICE,
+  pickFemaleVoice,
   speak,
   stopSpeaking,
   type Listener,
@@ -618,8 +618,7 @@ export default function Assistant() {
     setCanSpeak(support.canSpeak);
     setSpeechReady(true);
     const unsubscribe = loadVoices((voices) => {
-      // A device-installed voice, so the Minion pitch is actually applied.
-      voiceRef.current = pickVoice(voices, VOICE_LANG, true);
+      voiceRef.current = pickFemaleVoice(voices, VOICE_LANG);
     });
 
     // Restore the sound preference, but treat it as switched on *now* so an
@@ -702,9 +701,8 @@ export default function Assistant() {
     speak(last.content, {
       lang: VOICE_LANG,
       voice: voiceRef.current,
-      pitch: MINION_VOICE.pitch,
-      rate: MINION_VOICE.rate,
-      minion: true,
+      pitch: NATURAL_VOICE.pitch,
+      rate: NATURAL_VOICE.rate,
       onEnd: () => {
         setSpeaking(false);
         if (handsFreeRef.current) {

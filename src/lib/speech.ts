@@ -105,17 +105,9 @@ export function speakableText(text: string): string {
 }
 
 /**
- * Minion voice: pitch is at the top of the Web Speech range (0-2) and the
- * delivery is quick and excitable. Values are for the utterance, so the same
- * text on screen is untouched.
- */
-export const MINION_VOICE = { pitch: 2, rate: 1.3 } as const;
-
-/**
- * The opposite end of the dial from MINION_VOICE: a calm, natural-sounding
- * delivery for things that get read out unprompted (a notification, not a
- * chat reply someone asked for) — pitch close to 1 (normal) and a touch
- * slower than default, which most voices read as less flat/robotic.
+ * One consistent voice for everything the app speaks — chat replies and
+ * notifications alike. Pitch close to 1 (normal) and a touch slower than
+ * default, which most voices read as less flat/robotic.
  */
 export const NATURAL_VOICE = { pitch: 1.04, rate: 0.95 } as const;
 
@@ -177,20 +169,6 @@ export function pickFemaleVoice<T extends VoiceLike>(voices: readonly T[], wante
   if (sameLanguageFemale) return sameLanguageFemale;
 
   return voices.find(isFemaleNamed) ?? null;
-}
-
-/**
- * A light dusting of Minionese on what is *spoken*. Whole words only, so
- * "this" and "thinking" are never mangled, and the meaning stays intact.
- */
-export function minionize(text: string): string {
-  return String(text ?? '')
-    .replace(/\b(hello|hi|hey)\b/gi, 'Bello')
-    .replace(/\bthank you\b/gi, 'tank yu')
-    .replace(/\bthanks\b/gi, 'tank yu')
-    .replace(/\bgoodbye\b/gi, 'poopaye')
-    .replace(/\bbye\b/gi, 'poopaye')
-    .replace(/\bbanana(s)?\b/gi, (_m, plural) => (plural ? 'bananaas' : 'banana'));
 }
 
 export interface ListenHandlers {
@@ -285,8 +263,6 @@ export interface SpeakOptions {
   rate?: number;
   /** 0-2, 1 is normal. Ignored by some online voices. */
   pitch?: number;
-  /** Add the Minionese word swaps to the spoken text. */
-  minion?: boolean;
   onEnd?: () => void;
 }
 
@@ -302,8 +278,7 @@ export function speak(text: string, options: SpeakOptions = {}): void {
     return;
   }
 
-  const clean = speakableText(text);
-  const spoken = options.minion ? minionize(clean) : clean;
+  const spoken = speakableText(text);
   if (!spoken) {
     options.onEnd?.();
     return;

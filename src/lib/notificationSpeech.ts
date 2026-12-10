@@ -8,12 +8,10 @@
  * same text cleanup so a link or markdown doesn't get read character by
  * character either way.
  *
- * Unlike the Assistant tab's own chat voice (a deliberate Minion-style
- * character, see MINION_VOICE), a notification is unprompted — it should
- * read as a calm, natural, human voice, not a cartoon one. This picks a
- * female-named voice where the platform has one and uses NATURAL_VOICE's
- * pitch/rate; see speech.ts for why "female" can only ever be a best-effort
- * name match, not a real gender field.
+ * Uses the same NATURAL_VOICE pitch/rate and female-named voice as the
+ * Assistant tab's own chat voice, so the app speaks with one consistent
+ * voice everywhere — see speech.ts for why "female" can only ever be a
+ * best-effort name match, not a real gender field.
  */
 import { Platform } from 'react-native';
 import { loadVoices, NATURAL_VOICE, pickFemaleVoice, speak as speakWeb, speakableText } from './speech';
