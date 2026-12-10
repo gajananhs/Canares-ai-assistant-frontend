@@ -586,9 +586,15 @@ export default function Assistant() {
    * than relying on React Native's synthetic key events — which is also the
    * only way to read `isComposing` and avoid sending mid-IME, as happens with
    * Indic, Japanese or Chinese input.
+   *
+   * The composer is behind the `!threadLoaded` gate, and unmounts entirely
+   * when switching to the history tab, so a mount-time effect with no deps
+   * would bind to a null ref (or a stale, now-unmounted node) and never
+   * retry. Re-running this whenever threadLoaded or mode changes is what
+   * actually keeps it attached to the current DOM node.
    */
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web' || !threadLoaded || mode !== 'chat') return;
     const node = inputRef.current as unknown as HTMLTextAreaElement | null;
     if (!node || typeof node.addEventListener !== 'function') return;
 
@@ -603,7 +609,7 @@ export default function Assistant() {
 
     node.addEventListener('keydown', onKeyDown);
     return () => node.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [threadLoaded, mode]);
 
   // What the browser can do is only knowable on the client.
   useEffect(() => {
