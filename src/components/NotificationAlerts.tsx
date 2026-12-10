@@ -1,0 +1,106 @@
+import React, { useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
+import { notifications as notificationsApi } from '../api/endpoints';
+import { useAuth } from '../auth/AuthContext';
+import { registerForPushNotifications } from '../lib/pushNotifications';
+import { speakNotification } from '../lib/notificationSpeech';
+import { storage, userScopedKey } from '../lib/storage';
+import { usePoll } from '../lib/usePoll';
+
+const VOICE_KEY_BASE = 'canaresai.voiceReplies';
+const POLL_MS = 20_000;
+
+/**
+ * Renders nothing. Mounted once, for the whole app, so a new WhatsApp
+ * message, an upcoming event, or a due reminder gets spoken aloud no matter
+ * which tab is open — not just the Assistant tab's own chat replies.
+ *
+ * Two mechanisms, covering different cases:
+ *  - Native push (expo-notifications): reaches the person even if the app
+ *    is backgrounded or closed, as an ordinary OS notification. If the app
+ *    happens to be in the foreground when it arrives, it is also spoken.
+ *  - Polling GET /notifications every 20s, on both platforms: the backstop
+ *    for whenever the app is open but push isn't configured (web entirely,
+ *    or a native build without an EAS project id yet) — see
+ *    pushNotifications.ts for why that can fail on native too.
+ *
+ * Both are gated on the same "Voice replies" toggle the Assistant tab
+ * already has (speaking is opt-in there, so it stays opt-in everywhere).
+ */
+export function NotificationAlerts() {
+  const { user } = useAuth();
+  const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
+  const lastSeenIdRef = useRef<Set<string>>(new Set());
+  const seededRef = useRef(false);
+
+  async function voiceIsOn(): Promise<boolean> {
+    return (await storage.get(voiceKey)) === '1';
+  }
+
+  async function checkForNew() {
+    const items = await notificationsApi.list();
+    const ids = items.map((n) => String(n.id ?? n._id ?? ''));
+
+    if (!seededRef.current) {
+      // First check after mount (or after switching users): record what's
+      // already there without speaking any of it — otherwise logging in
+      // reads out a backlog of everything that happened while away.
+      lastSeenIdRef.current = new Set(ids);
+      seededRef.current = true;
+      return;
+    }
+
+    const fresh = items.filter((n) => {
+      const id = String(n.id ?? n._id ?? '');
+      return id && !lastSeenIdRef.current.has(id);
+    });
+    for (const id of ids) lastSeenIdRef.current.add(id);
+    if (!fresh.length) return;
+
+    if (!(await voiceIsOn())) return;
+    // Oldest first, so they're read in the order they happened.
+    for (const n of [...fresh].reverse()) {
+      speakNotification(n.title ?? 'Notification', n.body ?? '');
+    }
+  }
+
+  // Re-seed whenever the signed-in user changes, so one person's backlog is
+  // never read aloud to the next person signed in on the same device.
+  useEffect(() => {
+    seededRef.current = false;
+    lastSeenIdRef.current = new Set();
+    if (!user) return;
+    void checkForNew();
+  }, [user?.id]);
+
+  usePoll(checkForNew, POLL_MS, Boolean(user));
+
+  useEffect(() => {
+    if (!user || Platform.OS === 'web') return;
+    let subscription: { remove(): void } | null = null;
+
+    void registerForPushNotifications();
+
+    void import('expo-notifications').then((Notifications) => {
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowAlert: true,
+          shouldPlaySound: true,
+          shouldSetBadge: false,
+          shouldShowBanner: true,
+          shouldShowList: true,
+        }),
+      });
+
+      subscription = Notifications.addNotificationReceivedListener(async (event) => {
+        if (!(await voiceIsOn())) return;
+        const content = event.request?.content;
+        speakNotification(content?.title ?? 'Notification', content?.body ?? '');
+      });
+    });
+
+    return () => subscription?.remove();
+  }, [user?.id]);
+
+  return null;
+}

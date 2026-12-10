@@ -194,6 +194,9 @@ export const notifications = {
   preferences: () => api.get<Record<string, unknown>>('/notifications/preferences'),
   updatePreferences: (input: Record<string, unknown>) =>
     api.put<Record<string, unknown>>('/notifications/preferences', input),
+  registerPushToken: (input: { token: string; platform: 'ios' | 'android' | 'web' }) =>
+    api.post<Record<string, unknown>>('/notifications/push-token', input),
+  unregisterPushToken: (token: string) => api.del<{ removed: boolean }>('/notifications/push-token', { token }),
 };
 
 export const subscriptions = {

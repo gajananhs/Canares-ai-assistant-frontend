@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { API_BASE_URL, ApiError } from '../../src/api/client';
@@ -8,6 +8,7 @@ import { notifications as notificationsApi, subscriptions, whatsappLink } from '
 import type { WhatsappLink } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Button, Card, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
+import { registerForPushNotifications } from '../../src/lib/pushNotifications';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
@@ -85,6 +86,8 @@ export default function Settings() {
         </View>
       </Card>
 
+      <NotificationsCard pushEnabled={Boolean((data.data?.prefs as { pushEnabled?: boolean })?.pushEnabled)} />
+
       <Card>
         <H2>Connection</H2>
         <Row label="API" value={API_BASE_URL} />
@@ -101,6 +104,63 @@ export default function Settings() {
       </View>
       <View style={{ height: spacing.xl }} />
     </ScrollView>
+  );
+}
+
+const PUSH_STATUS_TEXT: Record<string, string> = {
+  web: 'Not available in a browser — install the mobile app for push notifications.',
+  simulator: 'Push notifications only work on a real device, not a simulator.',
+  permission_denied: 'Notification permission was denied. Allow it in your device settings, then try again.',
+  no_project_id: "This build isn't linked to an Expo project yet (run `eas init`), so push can't be set up yet.",
+  error: 'Could not register this device just now. Try again in a moment.',
+};
+
+/**
+ * WhatsApp messages, reminders and events already notify in-app; this is
+ * what turns those into an actual phone notification (and, with voice
+ * replies on in the Assistant tab, a spoken alert) even when the app isn't
+ * open. See src/lib/pushNotifications.ts for why it can fail on native too.
+ */
+function NotificationsCard({ pushEnabled }: { pushEnabled: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+
+  async function handleEnable() {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const result = await registerForPushNotifications();
+      setStatus(result.token ? 'Push notifications are on for this device.' : PUSH_STATUS_TEXT[result.reason ?? 'error']);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <H2>Notifications</H2>
+      <View style={{ marginBottom: spacing.sm }}>
+        <Body muted>
+          New WhatsApp messages, due reminders and upcoming events can alert you here. Turn on "Voice replies" in the
+          Assistant tab to have them read aloud too.
+        </Body>
+      </View>
+      {Platform.OS === 'web' ? (
+        <Pill text="Push needs the mobile app" tone="neutral" />
+      ) : (
+        <>
+          <Pill text={pushEnabled ? 'Push on for this account' : 'Push not set up yet'} tone={pushEnabled ? 'good' : 'neutral'} />
+          <View style={{ marginTop: spacing.sm }}>
+            <Button title="Enable push notifications" onPress={handleEnable} loading={busy} />
+          </View>
+          {status ? (
+            <View style={{ marginTop: spacing.sm }}>
+              <Body muted>{status}</Body>
+            </View>
+          ) : null}
+        </>
+      )}
+    </Card>
   );
 }
 

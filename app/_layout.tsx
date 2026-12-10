@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '../src/auth/AuthContext';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
+import { NotificationAlerts } from '../src/components/NotificationAlerts';
 import { colors } from '../src/theme';
 
 export default function RootLayout() {
@@ -12,6 +13,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ErrorBoundary>
       <AuthProvider>
+        <NotificationAlerts />
         <StatusBar style="dark" />
         <Stack
           screenOptions={{
