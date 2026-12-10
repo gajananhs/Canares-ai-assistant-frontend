@@ -197,6 +197,15 @@ export const notifications = {
   registerPushToken: (input: { token: string; platform: 'ios' | 'android' | 'web' }) =>
     api.post<Record<string, unknown>>('/notifications/push-token', input),
   unregisterPushToken: (token: string) => api.del<{ removed: boolean }>('/notifications/push-token', { token }),
+  /** The VAPID public key to pass into PushManager.subscribe — not secret, safe to fetch unauthenticated-ly in spirit, but this still goes through the normal authed client. */
+  webPushPublicKey: () => api.get<{ publicKey: string | null }>('/notifications/web-push-public-key'),
+  registerWebPushSubscription: (input: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    expirationTime?: number | null;
+  }) => api.post<Record<string, unknown>>('/notifications/web-push-subscription', input),
+  unregisterWebPushSubscription: (endpoint: string) =>
+    api.del<{ removed: boolean }>('/notifications/web-push-subscription', { endpoint }),
 };
 
 export const subscriptions = {

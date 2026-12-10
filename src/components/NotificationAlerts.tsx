@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { notifications as notificationsApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { registerForPushNotifications } from '../lib/pushNotifications';
+import { registerForWebPush } from '../lib/webPush';
 import { speakNotification } from '../lib/notificationSpeech';
 import { storage, userScopedKey } from '../lib/storage';
 import { usePoll } from '../lib/usePoll';
@@ -19,10 +20,16 @@ const POLL_MS = 20_000;
  *  - Native push (expo-notifications): reaches the person even if the app
  *    is backgrounded or closed, as an ordinary OS notification. If the app
  *    happens to be in the foreground when it arrives, it is also spoken.
+ *  - Web push (a service worker + VAPID, see webPush.ts): the web
+ *    equivalent — reaches a browser tab even when it's closed or
+ *    backgrounded, as a visual/system-sound notification. It cannot be
+ *    spoken (service workers have no window.speechSynthesis); voice still
+ *    comes from the poller below once the tab is open.
  *  - Polling GET /notifications every 20s, on both platforms: the backstop
- *    for whenever the app is open but push isn't configured (web entirely,
- *    or a native build without an EAS project id yet) — see
- *    pushNotifications.ts for why that can fail on native too.
+ *    for whenever the app is open but push isn't configured (a native
+ *    build without an EAS project id yet, or web push not granted/
+ *    configured) — see pushNotifications.ts for why that can fail on
+ *    native too.
  *
  * Both are gated on the same "Voice replies" toggle the Assistant tab
  * already has (speaking is opt-in there, so it stays opt-in everywhere).
@@ -76,7 +83,11 @@ export function NotificationAlerts() {
   usePoll(checkForNew, POLL_MS, Boolean(user));
 
   useEffect(() => {
-    if (!user || Platform.OS === 'web') return;
+    if (!user) return;
+    if (Platform.OS === 'web') {
+      void registerForWebPush();
+      return;
+    }
     let subscription: { remove(): void } | null = null;
 
     void registerForPushNotifications();

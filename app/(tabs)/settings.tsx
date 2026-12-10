@@ -9,6 +9,7 @@ import type { WhatsappLink } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Button, Card, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { registerForPushNotifications } from '../../src/lib/pushNotifications';
+import { registerForWebPush } from '../../src/lib/webPush';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
@@ -115,6 +116,13 @@ const PUSH_STATUS_TEXT: Record<string, string> = {
   error: 'Could not register this device just now. Try again in a moment.',
 };
 
+const WEB_PUSH_STATUS_TEXT: Record<string, string> = {
+  unsupported: "This browser doesn't support push notifications.",
+  permission_denied: 'Notification permission was denied. Allow it in your browser settings, then try again.',
+  not_configured: 'Push is not set up on the server yet.',
+  error: 'Could not subscribe this browser just now. Try again in a moment.',
+};
+
 /**
  * WhatsApp messages, reminders and events already notify in-app; this is
  * what turns those into an actual phone notification (and, with voice
@@ -129,6 +137,15 @@ function NotificationsCard({ pushEnabled }: { pushEnabled: boolean }) {
     setBusy(true);
     setStatus(null);
     try {
+      if (Platform.OS === 'web') {
+        const result = await registerForWebPush();
+        setStatus(
+          result.subscribed
+            ? 'Push notifications are on for this browser. Note: a closed or background tab only shows a visual alert — it cannot be read aloud. Keep the tab open for voice.'
+            : WEB_PUSH_STATUS_TEXT[result.reason ?? 'error']
+        );
+        return;
+      }
       const result = await registerForPushNotifications();
       setStatus(result.token ? 'Push notifications are on for this device.' : PUSH_STATUS_TEXT[result.reason ?? 'error']);
     } finally {
@@ -145,21 +162,15 @@ function NotificationsCard({ pushEnabled }: { pushEnabled: boolean }) {
           Assistant tab to have them read aloud too.
         </Body>
       </View>
-      {Platform.OS === 'web' ? (
-        <Pill text="Push needs the mobile app" tone="neutral" />
-      ) : (
-        <>
-          <Pill text={pushEnabled ? 'Push on for this account' : 'Push not set up yet'} tone={pushEnabled ? 'good' : 'neutral'} />
-          <View style={{ marginTop: spacing.sm }}>
-            <Button title="Enable push notifications" onPress={handleEnable} loading={busy} />
-          </View>
-          {status ? (
-            <View style={{ marginTop: spacing.sm }}>
-              <Body muted>{status}</Body>
-            </View>
-          ) : null}
-        </>
-      )}
+      <Pill text={pushEnabled ? 'Push on for this account' : 'Push not set up yet'} tone={pushEnabled ? 'good' : 'neutral'} />
+      <View style={{ marginTop: spacing.sm }}>
+        <Button title="Enable push notifications" onPress={handleEnable} loading={busy} />
+      </View>
+      {status ? (
+        <View style={{ marginTop: spacing.sm }}>
+          <Body muted>{status}</Body>
+        </View>
+      ) : null}
     </Card>
   );
 }
