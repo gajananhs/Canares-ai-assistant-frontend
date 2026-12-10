@@ -57,6 +57,7 @@ export const USER_SCOPED_KEYS = [
   'canaresai.chatHistory',
   'canaresai.notes',
   'canaresai.voiceReplies',
+  'canaresai.agentThreadId',
 ] as const;
 
 /** Removes this account's local content. Called on sign-out. */

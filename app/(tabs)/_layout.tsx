@@ -167,6 +167,10 @@ export default function TabsLayout() {
         options={{ title: 'Documents', tabBarIcon: ({ color }) => <TabIcon glyph="▤" color={color} /> }}
       />
       <Tabs.Screen
+        name="agent"
+        options={{ title: 'Agent', tabBarIcon: ({ color }) => <TabIcon glyph="✦" color={color} /> }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{ title: 'Settings', tabBarIcon: ({ color }) => <TabIcon glyph="⚙" color={color} /> }}
       />

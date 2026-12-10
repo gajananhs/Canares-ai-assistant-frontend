@@ -312,3 +312,148 @@ export interface ServerNote {
   createdAt: string;
   updatedAt: string;
 }
+
+/* ------------------------------------------------------------------------ *
+ * Agent (src/modules/agent + src/services/agent on the backend). Field
+ * names and enums below are mirrored exactly from agent.model.js,
+ * agent.controller.js and registry.js — not guessed.
+ * ------------------------------------------------------------------------ */
+
+export type AgentRunStatus =
+  | 'queued'
+  | 'running'
+  | 'awaiting_approval'
+  | 'verifying'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'expired';
+
+/** Statuses from which cancelRun/decideApproval are accepted by the backend. */
+export const ACTIVE_AGENT_RUN_STATUSES: AgentRunStatus[] = ['queued', 'running', 'awaiting_approval'];
+
+export type AgentAutonomy = 'ask_sensitive' | 'ask_all';
+export type AgentToolRisk = 'read' | 'write' | 'sensitive';
+export type AgentStepType = 'plan' | 'tool_call' | 'final';
+export type AgentStepStatus =
+  | 'pending'
+  | 'running'
+  | 'succeeded'
+  | 'failed'
+  | 'failed_verification'
+  | 'outcome_unknown'
+  | 'skipped';
+export type AgentApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired';
+
+/** GET /agent/tools — one entry per tool in the registry. */
+export interface AgentTool {
+  name: string;
+  description: string;
+  risk: AgentToolRisk;
+  idempotent?: boolean;
+  parameters?: Record<string, unknown>;
+}
+
+export interface AgentPlanStep {
+  description: string;
+  riskHint?: string;
+}
+
+export interface AgentPlan {
+  multiStep: boolean;
+  steps: AgentPlanStep[];
+}
+
+export interface AgentRun {
+  _id?: string;
+  id?: string;
+  userId?: string;
+  threadId: string;
+  goal: string;
+  status: AgentRunStatus;
+  autonomy: AgentAutonomy;
+  plan?: AgentPlan | null;
+  stepCount: number;
+  tokensUsed: number;
+  finalAnswer?: string | null;
+  /** e.g. 'max_steps' | 'failed_verification' | 'timeout' | 'model_error' | 'outcome_unknown' | 'cancelled_by_user'. */
+  terminationReason?: string | null;
+  error?: string | null;
+  heartbeatAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  requestId?: string | null;
+  clientKey?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AgentStep {
+  _id?: string;
+  id?: string;
+  runId: string;
+  index: number;
+  type: AgentStepType;
+  toolName?: string | null;
+  risk?: AgentToolRisk | null;
+  args?: Record<string, unknown> | null;
+  status: AgentStepStatus;
+  resultSummary?: string | null;
+  resultPayload?: unknown;
+  error?: string | null;
+  attempt?: number;
+  latencyMs?: number | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AgentApproval {
+  _id?: string;
+  id?: string;
+  userId?: string;
+  runId: string;
+  stepId: string;
+  toolName: string;
+  args: Record<string, unknown>;
+  argsHash: string;
+  summary?: string;
+  risk: AgentToolRisk;
+  editedArgs?: Record<string, unknown> | null;
+  status: AgentApprovalStatus;
+  decidedAt?: string | null;
+  note?: string | null;
+  expiresAt: string;
+  createdAt?: string;
+}
+
+export interface AgentThread {
+  _id?: string;
+  id?: string;
+  title: string;
+  summary?: string;
+  messageCount: number;
+  lastMessageAt?: string | null;
+  createdAt?: string;
+}
+
+export interface AgentMessage {
+  _id?: string;
+  id?: string;
+  threadId: string;
+  runId?: string | null;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt?: string;
+}
+
+export interface AgentThreadDetail {
+  thread: AgentThread;
+  messages: AgentMessage[];
+}
+
+/** What POST /agent/runs returns — not the full run, just enough to start polling it. */
+export interface CreateAgentRunResult {
+  runId: string;
+  threadId: string;
+  status: AgentRunStatus;
+}

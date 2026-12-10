@@ -24,6 +24,16 @@ import type {
   Reminder,
   Subscription,
   User,
+  AgentApproval,
+  AgentApprovalStatus,
+  AgentAutonomy,
+  AgentRun,
+  AgentRunStatus,
+  AgentStep,
+  AgentThread,
+  AgentThreadDetail,
+  AgentTool,
+  CreateAgentRunResult,
 } from './types';
 
 /** One function per backend endpoint, grouped by module. */
@@ -216,6 +226,48 @@ export const whatsapp = {
     api.post<{ message: WhatsappMessage }>('/whatsapp/send', input),
 };
 
+export const agent = {
+  tools: () => api.get<unknown>('/agent/tools').then((d) => unwrapList<AgentTool>(d, 'tools')),
+  /**
+   * 202 on a genuinely new run, 200 when `clientKey` matched an existing one
+   * (the backend returns the same runId either way) — a cold Render instance
+   * plus the planning call is the slowest thing in the app.
+   */
+  createRun: (input: {
+    message: string;
+    threadId?: string;
+    mode?: 'auto' | 'plan_only';
+    clientKey?: string;
+    autonomy?: AgentAutonomy;
+  }) => api.post<CreateAgentRunResult>('/agent/runs', input, { timeoutMs: SLOW_TIMEOUT_MS }),
+  listRuns: (query?: { status?: AgentRunStatus; cursor?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (query?.status) qs.set('status', query.status);
+    if (query?.cursor) qs.set('cursor', query.cursor);
+    if (query?.limit) qs.set('limit', String(query.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return api.get<unknown>(`/agent/runs${suffix}`).then((d) => unwrapList<AgentRun>(d, 'runs'));
+  },
+  getRun: (id: string) => api.get<AgentRun>(`/agent/runs/${id}`),
+  getRunSteps: (id: string) =>
+    api.get<unknown>(`/agent/runs/${id}/steps`).then((d) => unwrapList<AgentStep>(d, 'steps')),
+  cancelRun: (id: string) => api.post<AgentRun>(`/agent/runs/${id}/cancel`),
+  retryRun: (id: string) => api.post<AgentRun>(`/agent/runs/${id}/retry`),
+  listApprovals: (status?: AgentApprovalStatus) =>
+    api
+      .get<unknown>(`/agent/approvals${status ? `?status=${status}` : ''}`)
+      .then((d) => unwrapList<AgentApproval>(d, 'approvals')),
+  getApproval: (id: string) => api.get<AgentApproval>(`/agent/approvals/${id}`),
+  decideApproval: (
+    id: string,
+    input: { decision: 'approve' | 'reject'; editedArgs?: Record<string, unknown>; note?: string }
+  ) => api.post<AgentApproval>(`/agent/approvals/${id}/decision`, input),
+  listThreads: () => api.get<unknown>('/agent/threads').then((d) => unwrapList<AgentThread>(d, 'threads')),
+  getThread: (id: string) => api.get<AgentThreadDetail>(`/agent/threads/${id}`),
+  renameThread: (id: string, title: string) => api.patch<AgentThread>(`/agent/threads/${id}`, { title }),
+  removeThread: (id: string) => api.del<{ deleted: boolean; threadId: string }>(`/agent/threads/${id}`),
+};
+
 export const backend = {
   health,
   auth,
@@ -230,4 +282,5 @@ export const backend = {
   notifications,
   subscriptions,
   whatsapp,
+  agent,
 };
