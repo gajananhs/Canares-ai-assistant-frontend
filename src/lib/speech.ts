@@ -106,11 +106,10 @@ export function speakableText(text: string): string {
 
 /**
  * One consistent voice for everything the app speaks — chat replies and
- * notifications alike. Higher pitch reads as thinner/sharper; rate above
- * 1 reads as a little fast. Still short of the old Minion character's
- * extremes (pitch 2, rate 1.3).
+ * notifications alike. High pitch (near the Web Speech API's 0-2 ceiling)
+ * reads as a small child's voice; rate above 1 keeps the cadence quick.
  */
-export const VOICE_TONE = { pitch: 1.55, rate: 1.15 } as const;
+export const VOICE_TONE = { pitch: 1.9, rate: 1.2 } as const;
 
 /**
  * Name substrings that, across the voice catalogs shipped by browsers,
