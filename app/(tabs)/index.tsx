@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
   type ScrollViewInstance,
+  type TextInputInstance,
 } from 'react-native';
 import { agent as agentApi } from '../../src/api/endpoints';
 import type {
@@ -413,6 +414,8 @@ export default function Assistant() {
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
 
   const scrollRef = useRef<ScrollViewInstance | null>(null);
+  const inputRef = useRef<TextInputInstance | null>(null);
+  const draftRef = useRef(draft);
 
   // Voice. Capability is read from `window`, so it has to wait for the client:
   // deciding it during the static export would not match the first render.
@@ -572,6 +575,35 @@ export default function Assistant() {
   useEffect(() => {
     sendRef.current = send;
   });
+
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  /**
+   * Enter sends, Shift+Enter inserts a newline. A multiline TextInput never
+   * fires onSubmitEditing on web, so this binds the DOM node directly rather
+   * than relying on React Native's synthetic key events — which is also the
+   * only way to read `isComposing` and avoid sending mid-IME, as happens with
+   * Indic, Japanese or Chinese input.
+   */
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = inputRef.current as unknown as HTMLTextAreaElement | null;
+    if (!node || typeof node.addEventListener !== 'function') return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter') return;
+      // 229 is the legacy signal for "the IME is still composing".
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.shiftKey || event.altKey) return; // deliberate newline
+      event.preventDefault();
+      sendRef.current(draftRef.current);
+    };
+
+    node.addEventListener('keydown', onKeyDown);
+    return () => node.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // What the browser can do is only knowable on the client.
   useEffect(() => {
@@ -840,6 +872,7 @@ export default function Assistant() {
 
             <View style={styles.composer}>
               <TextInput
+                ref={inputRef}
                 style={styles.input}
                 value={draft}
                 onChangeText={setDraft}
@@ -884,13 +917,20 @@ export default function Assistant() {
               </Pressable>
             </View>
 
-            {speechReady && canSpeak ? (
+            {Platform.OS === 'web' || (speechReady && canSpeak) ? (
               <View style={styles.footerRow}>
-                <Pressable onPress={toggleVoice} accessibilityRole="switch" accessibilityState={{ checked: voiceOn }}>
-                  <Text style={[styles.voiceToggle, voiceOn && styles.voiceToggleOn]}>
-                    {voiceOn ? 'Voice replies on' : 'Voice replies off'}
-                  </Text>
-                </Pressable>
+                {Platform.OS === 'web' ? (
+                  <Text style={styles.hint}>Enter to send · Shift+Enter for a new line</Text>
+                ) : (
+                  <View />
+                )}
+                {speechReady && canSpeak ? (
+                  <Pressable onPress={toggleVoice} accessibilityRole="switch" accessibilityState={{ checked: voiceOn }}>
+                    <Text style={[styles.voiceToggle, voiceOn && styles.voiceToggleOn]}>
+                      {voiceOn ? 'Voice replies on' : 'Voice replies off'}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
           </>
@@ -1204,7 +1244,7 @@ const styles = StyleSheet.create({
 
   footerRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
@@ -1216,6 +1256,7 @@ const styles = StyleSheet.create({
   },
   voiceToggle: { ...type.small, color: colors.textMuted },
   voiceToggleOn: { color: colors.blue500, fontWeight: '600' },
+  hint: { ...type.label, color: colors.textMuted },
 
   historyContent: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   historyGoal: { ...type.body, color: colors.text, fontWeight: '600', marginBottom: 2 },
