@@ -3,9 +3,10 @@ import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } 
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi } from '../../src/api/endpoints';
 import { entityId, type CalendarConnection, type CalendarEvent } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
 import { dayKey, describeWhen, isAllDay } from '../../src/lib/datetime';
 import { expandEventOccurrences } from '../../src/lib/recurrence';
+import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
@@ -132,6 +133,16 @@ export default function Events() {
     }
   }
 
+  async function updateEvent(event: CalendarEvent, patch: Partial<CalendarEvent>) {
+    await calendarApi.updateEvent(entityId(event), patch);
+    await data.reload({ silent: true });
+  }
+
+  async function removeEvent(event: CalendarEvent) {
+    await calendarApi.deleteEvent(entityId(event));
+    await data.reload({ silent: true });
+  }
+
   if (data.loading) return <Loading label="Loading events…" />;
 
   let lastDay = '';
@@ -210,7 +221,7 @@ export default function Events() {
         return (
           <>
             {showHeading ? <Text style={styles.dayHeading}>{heading}</Text> : null}
-            <EventCard occurrence={item} />
+            <EventCard occurrence={item} onUpdate={updateEvent} onDelete={removeEvent} />
           </>
         );
       }}
@@ -230,9 +241,105 @@ function Toggle({ label, active, onPress }: { label: string; active: boolean; on
   );
 }
 
-function EventCard({ occurrence }: { occurrence: Occurrence }) {
+function EventCard({
+  occurrence,
+  onUpdate,
+  onDelete,
+}: {
+  occurrence: Occurrence;
+  onUpdate: (event: CalendarEvent, patch: Partial<CalendarEvent>) => Promise<void>;
+  onDelete: (event: CalendarEvent) => Promise<void>;
+}) {
   const { event, at, end, allDay, repeat } = occurrence;
   const conflicts = event.conflicts ?? [];
+
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(event.title);
+  const [when, setWhen] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function startEdit() {
+    setTitle(event.title);
+    setWhen('');
+    setError(null);
+    setEditing(true);
+  }
+
+  async function save() {
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      setError('Title cannot be empty.');
+      return;
+    }
+    const patch: Partial<CalendarEvent> = {};
+    if (trimmedTitle !== event.title) patch.title = trimmedTitle;
+    if (when.trim()) {
+      const parsed = parseLocalDateTime(when.trim());
+      if (!parsed) {
+        setError('Could not work out that time. Try something like "tomorrow at 3pm".');
+        return;
+      }
+      // Reschedule keeps the event's own duration — only the start moves.
+      const originalStart = new Date(event.startAt);
+      const originalEnd = new Date(event.endAt);
+      const durationMs =
+        !Number.isNaN(originalStart.getTime()) && !Number.isNaN(originalEnd.getTime())
+          ? originalEnd.getTime() - originalStart.getTime()
+          : 60 * 60 * 1000;
+      patch.startAt = parsed.date.toISOString();
+      patch.endAt = new Date(parsed.date.getTime() + Math.max(durationMs, 0)).toISOString();
+    }
+    if (Object.keys(patch).length === 0) {
+      setEditing(false);
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      await onUpdate(event, patch);
+      setEditing(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the change.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setError(null);
+    setBusy(true);
+    try {
+      await onDelete(event);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not delete the event.');
+      setBusy(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <View style={styles.item}>
+        <View style={styles.itemMain}>
+          <Field label="Title" value={title} onChangeText={setTitle} />
+          <Field
+            label="Reschedule to (leave blank to keep the current time)"
+            value={when}
+            onChangeText={setWhen}
+            placeholder="tomorrow at 3pm"
+          />
+          <Text style={styles.itemMeta}>Currently {describeWhen(at, end, allDay)}</Text>
+          <ErrorNote message={error} />
+          <View style={styles.editActions}>
+            <Pressable onPress={() => setEditing(false)} style={styles.action} disabled={busy}>
+              <Text style={styles.actionText}>Cancel</Text>
+            </Pressable>
+            <Button title="Save" onPress={save} loading={busy} size="small" />
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.item}>
@@ -267,6 +374,21 @@ function EventCard({ occurrence }: { occurrence: Occurrence }) {
         {!repeat && conflicts.length > 0 ? (
           <Text style={styles.conflict}>Overlaps: {conflicts.map((c) => c.title).join(', ')}</Text>
         ) : null}
+
+        <ErrorNote message={error} />
+
+        {/* Edit and Delete act on the stored event, not a single projected
+            occurrence — same convention as the Reminders tab. */}
+        {repeat ? null : (
+          <View style={styles.itemActions}>
+            <Pressable onPress={startEdit} style={styles.action}>
+              <Text style={styles.actionText}>Edit</Text>
+            </Pressable>
+            <Pressable onPress={remove} style={styles.action} disabled={busy}>
+              <Text style={[styles.actionText, styles.actionDanger]}>{busy ? 'Deleting…' : 'Delete'}</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -311,4 +433,9 @@ const styles = StyleSheet.create({
   itemBody: { ...type.small, color: colors.text },
   conflict: { ...type.small, color: colors.warningText },
   localOnly: { ...type.small, color: colors.warningText },
+  itemActions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xs },
+  editActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xs },
+  action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.sm },
+  actionText: { ...type.small, color: colors.blue500, fontWeight: '600' },
+  actionDanger: { color: colors.danger },
 });

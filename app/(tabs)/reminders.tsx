@@ -11,6 +11,7 @@ import {
 import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
 import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
+import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
@@ -222,6 +223,12 @@ export default function Reminders() {
     }
   }
 
+  /** Lets ReminderRow's own edit form save without knowing about data.reload. */
+  async function update(reminder: Reminder, patch: Partial<Reminder>) {
+    await remindersApi.update(entityId(reminder), patch);
+    await data.reload({ silent: true });
+  }
+
   if (data.loading) return <Loading label="Loading your schedule…" />;
 
   let lastDay = '';
@@ -313,6 +320,7 @@ export default function Reminders() {
                 repeat={item.repeat}
                 onComplete={complete}
                 onDelete={remove}
+                onUpdate={update}
               />
             ) : (
               <EventRow
@@ -336,6 +344,7 @@ function ReminderRow({
   repeat,
   onComplete,
   onDelete,
+  onUpdate,
 }: {
   reminder: Reminder;
   at: Date;
@@ -343,8 +352,79 @@ function ReminderRow({
   repeat: boolean;
   onComplete: (r: Reminder) => void;
   onDelete: (r: Reminder) => void;
+  onUpdate: (r: Reminder, patch: Partial<Reminder>) => Promise<void>;
 }) {
   const done = reminder.status === 'completed';
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(reminder.title);
+  const [when, setWhen] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function startEdit() {
+    setTitle(reminder.title);
+    setWhen('');
+    setError(null);
+    setEditing(true);
+  }
+
+  async function save() {
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      setError('Title cannot be empty.');
+      return;
+    }
+    const patch: Partial<Reminder> = {};
+    if (trimmedTitle !== reminder.title) patch.title = trimmedTitle;
+    if (when.trim()) {
+      const parsed = parseLocalDateTime(when.trim());
+      if (!parsed) {
+        setError('Could not work out that time. Try something like "tomorrow at 3pm".');
+        return;
+      }
+      patch.scheduledAtUtc = parsed.date.toISOString();
+      if (parsed.recurrence !== 'none') patch.recurrenceRule = parsed.recurrence;
+    }
+    if (Object.keys(patch).length === 0) {
+      setEditing(false);
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      await onUpdate(reminder, patch);
+      setEditing(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the change.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <View style={[styles.item, styles.itemReminder]}>
+        <View style={styles.itemMain}>
+          <Field label="Title" value={title} onChangeText={setTitle} />
+          <Field
+            label="Reschedule to (leave blank to keep the current time)"
+            value={when}
+            onChangeText={setWhen}
+            placeholder="tomorrow at 3pm"
+          />
+          <Text style={styles.itemMeta}>Currently {timeLabel(at)}</Text>
+          <ErrorNote message={error} />
+          <View style={styles.editActions}>
+            <Pressable onPress={() => setEditing(false)} style={styles.action} disabled={busy}>
+              <Text style={styles.actionText}>Cancel</Text>
+            </Pressable>
+            <Button title="Save" onPress={save} loading={busy} size="small" />
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.item, styles.itemReminder]}>
       <View style={styles.itemMain}>
@@ -358,9 +438,9 @@ function ReminderRow({
         <Text style={[styles.itemTitle, done && styles.itemTitleDone]}>{reminder.title}</Text>
         <Text style={styles.itemMeta}>{timeLabel(at)}</Text>
       </View>
-      {/* Done and Delete act on the whole series, so they belong on the stored
-          occurrence only — repeating them on every projected date would imply
-          a per-occurrence action the backend does not support. */}
+      {/* Done, Edit and Delete act on the whole series, so they belong on the
+          stored occurrence only — repeating them on every projected date
+          would imply a per-occurrence action the backend does not support. */}
       {repeat ? null : (
         <View style={styles.itemActions}>
           {!done ? (
@@ -368,6 +448,9 @@ function ReminderRow({
               <Text style={styles.actionText}>Done</Text>
             </Pressable>
           ) : null}
+          <Pressable onPress={startEdit} style={styles.action}>
+            <Text style={styles.actionText}>Edit</Text>
+          </Pressable>
           <Pressable onPress={() => onDelete(reminder)} style={styles.action}>
             <Text style={[styles.actionText, styles.actionDanger]}>Delete</Text>
           </Pressable>
@@ -450,6 +533,7 @@ const styles = StyleSheet.create({
   itemBody: { ...type.small, color: colors.text },
   conflict: { ...type.small, color: colors.warningText },
   itemActions: { gap: spacing.sm, alignItems: 'flex-end' },
+  editActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xs },
   action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.sm },
   actionText: { ...type.small, color: colors.blue500, fontWeight: '600' },
   actionDanger: { color: colors.danger },
