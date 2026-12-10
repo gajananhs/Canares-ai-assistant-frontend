@@ -1,10 +1,11 @@
-import React from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
-import { API_BASE_URL } from '../../src/api/client';
+import { API_BASE_URL, ApiError } from '../../src/api/client';
 import { Link } from 'expo-router';
-import { notifications as notificationsApi, subscriptions } from '../../src/api/endpoints';
+import { notifications as notificationsApi, subscriptions, whatsappLink } from '../../src/api/endpoints';
+import type { WhatsappLink } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Button, Card, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { useApi } from '../../src/lib/useApi';
@@ -16,13 +17,15 @@ export default function Settings() {
 
   const data = useApi(
     async () => {
-      const [planRes, prefsRes] = await Promise.allSettled([
+      const [planRes, prefsRes, linkRes] = await Promise.allSettled([
         subscriptions.current(),
         notificationsApi.preferences(),
+        whatsappLink.get(),
       ]);
       return {
         plan: planRes.status === 'fulfilled' ? planRes.value : null,
         prefs: prefsRes.status === 'fulfilled' ? prefsRes.value : null,
+        waLink: linkRes.status === 'fulfilled' ? linkRes.value : null,
       };
     },
     []
@@ -88,11 +91,146 @@ export default function Settings() {
         <Row label="App version" value={Constants.expoConfig?.version ?? '0.1.0'} />
       </Card>
 
+      <WhatsappAgentCard
+        link={data.data?.waLink ?? null}
+        onChanged={(link) => data.setData(data.data ? { ...data.data, waLink: link } : data.data)}
+      />
+
       <View style={styles.signOutRow}>
         <Button title="Sign out" variant="linkDanger" onPress={handleSignOut} loading={busy} />
       </View>
       <View style={{ height: spacing.xl }} />
     </ScrollView>
+  );
+}
+
+/**
+ * Task 7: links this account to one WhatsApp number as an agent channel —
+ * separate from the shared customer-support WhatsApp inbox (that's its own
+ * tab). Verification itself only ever happens by replying to a code over
+ * WhatsApp, so this card can only request a code and show status, never
+ * complete the link itself — see backend AGENT.md, "WhatsApp as an agent
+ * channel".
+ */
+function WhatsappAgentCard({
+  link,
+  onChanged,
+}: {
+  link: WhatsappLink | null;
+  onChanged: (link: WhatsappLink | null) => void;
+}) {
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  async function handleRequest() {
+    setError(null);
+    setBusy(true);
+    try {
+      const result = await whatsappLink.request(phone.trim());
+      setSentTo(result.pendingPhone);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not send a code. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUnlink() {
+    setError(null);
+    setBusy(true);
+    try {
+      onChanged(await whatsappLink.unlink());
+      setSentTo(null);
+      setPhone('');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not unlink this number.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleToggle(key: 'notifyOnRunCompleted' | 'notifyOnApprovalRequired', value: boolean) {
+    setError(null);
+    try {
+      onChanged(await whatsappLink.updateNotifications({ [key]: value }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not update that preference.');
+    }
+  }
+
+  const isVerified = Boolean(link?.phone);
+
+  return (
+    <Card>
+      <H2>Agent on WhatsApp</H2>
+      <Body muted>
+        Message Canares AI directly on WhatsApp — same assistant, same memory and documents as
+        here in the app.
+      </Body>
+
+      <View style={{ marginTop: spacing.sm }}>
+        <Pill
+          text={isVerified ? 'Connected' : link?.status === 'pending' ? 'Code sent — reply on WhatsApp' : 'Not connected'}
+          tone={isVerified ? 'good' : link?.status === 'pending' ? 'warn' : 'neutral'}
+        />
+      </View>
+
+      {isVerified && link?.phone ? (
+        <>
+          <Row label="Number" value={`+${link.phone}`} />
+          <View style={styles.toggleRow}>
+            <Text style={styles.rowLabel}>Notify me when a task finishes</Text>
+            <Switch
+              value={link.notifyOnRunCompleted}
+              onValueChange={(v) => handleToggle('notifyOnRunCompleted', v)}
+              trackColor={{ true: colors.blue400 }}
+            />
+          </View>
+          <View style={styles.toggleRow}>
+            <Text style={styles.rowLabel}>Ask me for approval before it acts</Text>
+            <Switch
+              value={link.notifyOnApprovalRequired}
+              onValueChange={(v) => handleToggle('notifyOnApprovalRequired', v)}
+              trackColor={{ true: colors.blue400 }}
+            />
+          </View>
+          <View style={{ marginTop: spacing.md, alignItems: 'flex-end' }}>
+            <Button title="Unlink this number" variant="linkDanger" onPress={handleUnlink} loading={busy} />
+          </View>
+        </>
+      ) : (
+        <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
+          {sentTo ? (
+            <Body muted>
+              We sent a 6-digit code to +{sentTo} on WhatsApp. Reply with that code, from that
+              number, to finish connecting — this screen will update once it's confirmed.
+            </Body>
+          ) : (
+            <>
+              <Text style={styles.rowLabel}>WhatsApp number (with country code)</Text>
+              <TextInput
+                value={phone}
+                onChangeText={setPhone}
+                placeholder="e.g. 919448066046"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="phone-pad"
+                style={styles.input}
+              />
+            </>
+          )}
+          <Button
+            title={sentTo ? 'Resend code' : 'Send verification code'}
+            onPress={handleRequest}
+            loading={busy}
+            disabled={!sentTo && phone.trim().length < 8}
+          />
+        </View>
+      )}
+
+      <ErrorNote message={error} />
+    </Card>
   );
 }
 
@@ -128,4 +266,20 @@ const styles = StyleSheet.create({
   linkButtonText: { ...type.h3, color: colors.text },
   rowLabel: { ...type.small, color: colors.textMuted },
   rowValue: { ...type.small, color: colors.text, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
+  toggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  input: {
+    ...edge,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceRaised,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    color: colors.text,
+    ...type.body,
+  },
 });

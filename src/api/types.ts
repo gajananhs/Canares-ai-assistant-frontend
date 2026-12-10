@@ -150,6 +150,31 @@ export interface WhatsappStatus {
   webhookConfigured: boolean;
 }
 
+/**
+ * A verified link between this account and one WhatsApp number — a separate
+ * concept from the shared customer-inbox conversations above. Once verified
+ * (`phone` set), messages from that number reach this user's own Agent
+ * Orchestrator instead of the shared inbox. See backend AGENT.md, "WhatsApp
+ * as an agent channel".
+ */
+export interface WhatsappLink {
+  _id?: string;
+  id?: string;
+  phone: string | null;
+  pendingPhone: string | null;
+  status: 'pending' | 'verified' | 'revoked';
+  agentThreadId?: string | null;
+  linkedAt?: string | null;
+  notifyOnRunCompleted: boolean;
+  notifyOnApprovalRequired: boolean;
+}
+
+export interface WhatsappLinkRequestResult {
+  status: WhatsappLink['status'];
+  pendingPhone: string;
+  codeExpiresAt: string;
+}
+
 export interface WhatsappConversation {
   _id?: string;
   id?: string;

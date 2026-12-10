@@ -12,6 +12,8 @@ import type {
   RazorpayResult,
   SubscriptionState,
   WhatsappConversation,
+  WhatsappLink,
+  WhatsappLinkRequestResult,
   WhatsappMessage,
   WhatsappStatus,
   Call,
@@ -224,6 +226,18 @@ export const whatsapp = {
     ),
   send: (input: { to: string; body?: string; templateName?: string; languageCode?: string }) =>
     api.post<{ message: WhatsappMessage }>('/whatsapp/send', input),
+};
+
+/**
+ * The agent channel (Task 7) — a verified link between this account and one
+ * WhatsApp number, separate from the shared customer-inbox endpoints above.
+ */
+export const whatsappLink = {
+  get: () => api.get<{ link: WhatsappLink | null }>('/whatsapp/link').then((d) => d.link),
+  request: (phone: string) => api.post<WhatsappLinkRequestResult>('/whatsapp/link', { phone }),
+  unlink: () => api.del<{ link: WhatsappLink | null }>('/whatsapp/link').then((d) => d.link),
+  updateNotifications: (patch: { notifyOnRunCompleted?: boolean; notifyOnApprovalRequired?: boolean }) =>
+    api.patch<{ link: WhatsappLink | null }>('/whatsapp/link/notifications', patch).then((d) => d.link),
 };
 
 export const agent = {
