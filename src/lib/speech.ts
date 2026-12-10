@@ -112,6 +112,74 @@ export function speakableText(text: string): string {
 export const MINION_VOICE = { pitch: 2, rate: 1.3 } as const;
 
 /**
+ * The opposite end of the dial from MINION_VOICE: a calm, natural-sounding
+ * delivery for things that get read out unprompted (a notification, not a
+ * chat reply someone asked for) — pitch close to 1 (normal) and a touch
+ * slower than default, which most voices read as less flat/robotic.
+ */
+export const NATURAL_VOICE = { pitch: 1.04, rate: 0.95 } as const;
+
+/**
+ * Name substrings that, across the voice catalogs shipped by browsers,
+ * Android and iOS, reliably indicate a voice is female. Neither the Web
+ * Speech API nor expo-speech exposes an actual gender field, so this is a
+ * best-effort match on the voice's own name — every one of these is a real
+ * voice name from a mainstream platform (Chrome/Edge's "Zira"/"Hazel", macOS/
+ * iOS's "Samantha"/"Moira"/"Veena"/"Fiona", Android's "en-in-x-*-local" female
+ * variants, Amazon/Microsoft voices like "Aditi"/"Heera"/"Joanna"), not a
+ * guess.
+ */
+const FEMALE_VOICE_HINTS = [
+  'female',
+  'woman',
+  'zira',
+  'hazel',
+  'samantha',
+  'victoria',
+  'karen',
+  'moira',
+  'tessa',
+  'veena',
+  'fiona',
+  'susan',
+  'allison',
+  'ava',
+  'serena',
+  'kathy',
+  'heera',
+  'aditi',
+  'raveena',
+  'salli',
+  'joanna',
+  'kendra',
+  'ivy',
+  'kimberly',
+] as const;
+
+/**
+ * Picks a female-sounding voice for `wanted`'s language, preferring an exact
+ * locale match (so an en-IN voice is tried before a generic en-US one) over
+ * a same-language one. Returns null if nothing matches — callers should
+ * treat that as "use the platform default", not an error.
+ */
+export function pickFemaleVoice<T extends VoiceLike>(voices: readonly T[], wanted: string): T | null {
+  if (!voices || voices.length === 0) return null;
+  const want = wanted.toLowerCase();
+  const base = want.split(/[-_]/)[0];
+  const isExact = (v: T) => v.lang?.toLowerCase().replace('_', '-') === want;
+  const isSameLanguage = (v: T) => v.lang?.toLowerCase().split(/[-_]/)[0] === base;
+  const isFemaleNamed = (v: T) => FEMALE_VOICE_HINTS.some((hint) => v.name?.toLowerCase().includes(hint));
+
+  const exactFemale = voices.find((v) => isExact(v) && isFemaleNamed(v));
+  if (exactFemale) return exactFemale;
+
+  const sameLanguageFemale = voices.find((v) => isSameLanguage(v) && isFemaleNamed(v));
+  if (sameLanguageFemale) return sameLanguageFemale;
+
+  return voices.find(isFemaleNamed) ?? null;
+}
+
+/**
  * A light dusting of Minionese on what is *spoken*. Whole words only, so
  * "this" and "thinking" are never mangled, and the meaning stays intact.
  */
