@@ -58,6 +58,7 @@ export default function Documents() {
   >({});
   const [chatIds, setChatIds] = useState<Record<string, string>>({});
   const [questions, setQuestions] = useState<Record<string, string>>({});
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   /** Picks a file and posts it as multipart/form-data to /documents/upload. */
@@ -178,6 +179,33 @@ export default function Documents() {
     }
   }
 
+  /**
+   * Opens the document's own stored file in a new tab. Web only for now —
+   * there is no in-app viewer and no file-sharing dependency installed for
+   * native, so on a phone this just says so rather than failing silently.
+   */
+  async function view(doc: DocumentItem) {
+    const id = entityId(doc);
+    if (Platform.OS !== 'web') {
+      setError('Viewing a document is only available on the web app for now.');
+      return;
+    }
+    setError(null);
+    setViewingId(id);
+    try {
+      const { blob } = await documentsApi.content(id);
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      // The new tab holds its own reference to the blob; revoking straight
+      // away would blank a slow-to-load PDF before it has read the bytes.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setError(friendlyError(err, 'Could not open the document.'));
+    } finally {
+      setViewingId(null);
+    }
+  }
+
   async function remove(doc: DocumentItem) {
     setError(null);
     try {
@@ -229,6 +257,9 @@ export default function Documents() {
                   <Text style={styles.rowError}>{failureText(doc.errorMessage)}</Text>
                 ) : null}
                 <View style={styles.rowActions}>
+                  <Text style={styles.action} onPress={() => view(doc)}>
+                    {viewingId === entityId(doc) ? 'Opening…' : 'View'}
+                  </Text>
                   <Text style={styles.action} onPress={() => analyze(doc)}>
                     {analyses[entityId(doc)]?.state === 'done' ? 'Re-analyze' : 'Analyze'}
                   </Text>

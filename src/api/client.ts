@@ -183,6 +183,66 @@ export const api = {
     request<T>(path, { ...options, method: 'POST', form }),
 };
 
+export interface FetchedFile {
+  blob: Blob;
+  contentType: string | null;
+  fileName: string | null;
+}
+
+/**
+ * For endpoints that return raw bytes (a document's own file) rather than
+ * the usual JSON envelope — request()/api.* can't be reused here since they
+ * always parse the body as JSON.
+ */
+export async function fetchPrivateFile(path: string, timeoutMs = SLOW_TIMEOUT_MS): Promise<FetchedFile> {
+  async function attempt(skipRefresh: boolean): Promise<Response> {
+    const headers: Record<string, string> = {};
+    const token = await storage.get(STORAGE_KEYS.accessToken);
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, { headers, signal: controller.signal });
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') {
+        throw new ApiError(0, 'TIMEOUT', 'The server took too long to respond. Try again.');
+      }
+      throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the CanaresAI backend.');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  let response = await attempt(false);
+  if (response.status === 401) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      response = await attempt(true);
+    } else {
+      onUnauthorized?.();
+    }
+  }
+
+  if (!response.ok) {
+    let message = `Request failed with status ${response.status}`;
+    try {
+      const payload = JSON.parse(await response.text()) as BackendEnvelope<unknown>;
+      message = payload?.error?.message ?? message;
+    } catch {
+      /* body wasn't the usual JSON error envelope */
+    }
+    throw new ApiError(response.status, 'REQUEST_FAILED', message);
+  }
+
+  const blob = await response.blob();
+  return {
+    blob,
+    contentType: response.headers.get('content-type'),
+    fileName: response.headers.get('content-disposition')?.match(/filename="?([^"]+)"?/)?.[1] ?? null,
+  };
+}
+
 /**
  * The backend wraps collections under a named key inside `data`
  * (`{ reminders: [...] }`, `{ calls: [...] }`, `{ notifications: [...] }`).

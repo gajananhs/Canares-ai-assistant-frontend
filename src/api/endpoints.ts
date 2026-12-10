@@ -1,4 +1,4 @@
-import { api, SLOW_TIMEOUT_MS, unwrapList, unwrapObject } from './client';
+import { api, fetchPrivateFile, SLOW_TIMEOUT_MS, unwrapList, unwrapObject } from './client';
 import type {
   ServerNote,
   AssistReply,
@@ -135,6 +135,7 @@ export const documents = {
   status: (id: string) => api.get<{ status: string }>(`/documents/${id}/status`),
   analyze: (id: string) => api.post<Record<string, unknown>>(`/documents/${id}/analyze`),
   summary: (id: string) => api.get<Record<string, unknown>>(`/documents/${id}/summary`),
+  content: (id: string) => fetchPrivateFile(`/documents/${id}/content`),
   remove: (id: string) => api.del<{ deleted: boolean }>(`/documents/${id}`),
   upload: (form: FormData) => api.upload<DocumentItem>('/documents/upload', form),
 };
