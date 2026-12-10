@@ -1,32 +1,31 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
   type ScrollViewInstance,
-  type TextInputInstance,
 } from 'react-native';
-import { ApiError } from '../../src/api/client';
-import { calendar, callSettings, calls, health, reminders, whatsapp } from '../../src/api/endpoints';
-import type { AssistReply, ParsedReminder } from '../../src/api/types';
+import { agent as agentApi } from '../../src/api/endpoints';
+import type {
+  AgentApproval,
+  AgentMessage,
+  AgentRun,
+  AgentRunStatus,
+  AgentStep,
+  AgentStepStatus,
+} from '../../src/api/types';
+import { entityId } from '../../src/api/types';
+import { Body, Button, Card, Empty, ErrorNote, Loading, Pill } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
-import {
-  addMinutes,
-  DEFAULT_EVENT_MINUTES,
-  detectAction,
-  formatWhen,
-  type ActionKind,
-} from '../../src/lib/assistantActions';
 import { friendlyError, isTransient } from '../../src/lib/errors';
-import { parseLocalDateTime } from '../../src/lib/timeParse';
-import { parseWhatsappRequest } from '../../src/lib/whatsappIntent';
-import { describeTargetProblem, resolveWhatsappTarget } from '../../src/lib/whatsappTarget';
 import { storage, userScopedKey } from '../../src/lib/storage';
 import {
   createListener,
@@ -39,191 +38,381 @@ import {
   stopSpeaking,
   type Listener,
 } from '../../src/lib/speech';
-import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { usePoll } from '../../src/lib/usePoll';
+import { useApi } from '../../src/lib/useApi';
+import { colors, edge, radius, spacing, type } from '../../src/theme';
 
-/** A side-effecting step the assistant is offering to take. */
-interface Proposal {
-  kind: ActionKind;
-  title: string;
-  /** ISO start, when the backend's parser found one. */
-  startAtUtc?: string;
-  recurrenceRule?: ParsedReminder['recurrenceRule'];
-  /** True when the time came from local parsing rather than the backend model. */
-  parsedLocally?: boolean;
-  /** Set once carried out or dismissed, so the card stops offering it. */
-  resolved?: 'done' | 'dismissed' | 'failed';
-  resultText?: string;
-  /** WhatsApp only: the resolved recipient and the text that would go out. */
-  phone?: string;
-  displayName?: string;
-  body?: string;
-  /** Set when the message cannot be sent as asked, with the reason already in words. */
-  blockedReason?: string;
-}
-
-interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant' | 'system';
-  text: string;
-  at: number;
-  reply?: AssistReply;
-  proposal?: Proposal;
-}
-
-const HISTORY_KEY_BASE = 'canaresai.chatHistory';
-const HISTORY_LIMIT = 60;
-
-const SUGGESTIONS = [
-  'Am I free on Friday afternoon?',
-  'Remind me to call the vendor tomorrow at 4pm',
-  'Schedule a meeting with Ramji on Monday at 11am',
-];
-
-function deviceTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}
-
-function newId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-/**
- * Turns the user's words into something actionable. The date and title come
- * from the backend's own Gemini parser (/reminders/parse) so the chat and the
- * Reminders tab read times identically.
- */
-async function buildProposal(utterance: string, reply: AssistReply): Promise<Proposal | undefined> {
-  const action = detectAction(utterance, reply);
-  if (!action) return undefined;
-
-  if (action.kind === 'email') {
-    return {
-      kind: 'email',
-      title: utterance,
-      resolved: 'failed',
-      resultText:
-        'Sending email is not available — the backend has no endpoint for it. It only sends verification and password-reset mail.',
-    };
-  }
-
-  if (action.kind === 'whatsapp') {
-    return buildWhatsappProposal(utterance);
-  }
-
-  if (action.kind === 'call') {
-    return { kind: 'call', title: utterance };
-  }
-
-  // Reminder or event: both need a time. The backend's parser is better at
-  // odd phrasings, but it runs on Gemini — so when that is rate-limited or
-  // down, fall back to parsing locally rather than refusing to schedule.
-  try {
-    const parsed = await reminders.parse(utterance, deviceTimezone());
-    if (parsed?.scheduledAtUtc) {
-      return {
-        kind: action.kind,
-        title: parsed.title?.trim() || utterance,
-        startAtUtc: parsed.scheduledAtUtc,
-        recurrenceRule: parsed.recurrenceRule ?? 'none',
-      };
-    }
-  } catch {
-    // Fall through to the local parser.
-  }
-
-  return proposeFromLocalParse(utterance, action.kind);
-}
-
-/**
- * Works out who a WhatsApp request is for and whether it can actually be
- * sent, before offering the button. The recipient is matched against the
- * account's existing threads, which is also the only way to know whether
- * Meta's 24-hour window is still open — free text outside it is refused by
- * the Cloud API, so there is no point offering a button that cannot work.
- */
-async function buildWhatsappProposal(utterance: string): Promise<Proposal> {
-  const request = parseWhatsappRequest(utterance);
-
-  let conversations: Awaited<ReturnType<typeof whatsapp.conversations>> = [];
-  try {
-    conversations = await whatsapp.conversations();
-  } catch {
-    // An unreachable list is not a reason to refuse: fall through and let the
-    // resolver work with what it has. A number the user typed in full can
-    // still be checked by the server when they press send.
-  }
-
-  const target = resolveWhatsappTarget(request, conversations);
-  const problem = describeTargetProblem(target);
-
-  return {
-    kind: 'whatsapp',
-    title: request.body || utterance,
-    phone: target.phone,
-    displayName: target.displayName,
-    body: request.body,
-    blockedReason: problem,
-    resolved: problem ? 'failed' : undefined,
-    resultText: problem,
-  };
-}
-
-/** Builds a proposal from client-side parsing alone. No network, no model. */
-function proposeFromLocalParse(utterance: string, kind: ActionKind): Proposal | undefined {
-  if (kind === 'email') {
-    return {
-      kind: 'email',
-      title: utterance,
-      resolved: 'failed',
-      resultText:
-        'Sending email is not available — the backend has no endpoint for it.',
-    };
-  }
-  if (kind === 'call') return { kind: 'call', title: utterance };
-  if (kind === 'whatsapp') {
-    // Sending needs the thread list to check the 24-hour window, and this
-    // path runs precisely when the backend could not be reached.
-    return {
-      kind: 'whatsapp',
-      title: utterance,
-      resolved: 'failed',
-      resultText: 'Could not reach WhatsApp to check the thread. Try again, or send it from the WhatsApp tab.',
-    };
-  }
-
-  const local = parseLocalDateTime(utterance);
-  if (!local) return undefined;
-
-  return {
-    kind,
-    title: local.title,
-    startAtUtc: local.date.toISOString(),
-    recurrenceRule: local.recurrence,
-    parsedLocally: true,
-  };
-}
-
+const THREAD_ID_KEY_BASE = 'canaresai.agentThreadId';
 const VOICE_KEY_BASE = 'canaresai.voiceReplies';
-
 /** Matches the telephony agent's language so both sound the same. */
 const VOICE_LANG = 'en-IN';
 
+/**
+ * There is no socket client in this app (see usePoll.ts) — a WhatsApp thread
+ * or a reminder list stays current by asking on an interval, not by a push
+ * channel. This screen follows the same convention for the agent run's
+ * live status instead of adding a new socket.io-client dependency: one more
+ * polling loop, suspended exactly like every other one here when the tab
+ * isn't visible, rather than a second real-time mechanism alongside the
+ * app's existing one.
+ */
+const RUN_POLL_MS = 2000;
+
+function newClientKey(): string {
+  return `run_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+const ACTIVE_STATUSES: AgentRunStatus[] = ['queued', 'running', 'awaiting_approval'];
+
+function isActiveStatus(status: AgentRunStatus): boolean {
+  return ACTIVE_STATUSES.includes(status);
+}
+
+function runStatusTone(status: AgentRunStatus): 'neutral' | 'good' | 'warn' | 'bad' {
+  switch (status) {
+    case 'completed':
+      return 'good';
+    case 'failed':
+    case 'cancelled':
+    case 'expired':
+      return 'bad';
+    case 'queued':
+    case 'running':
+    case 'awaiting_approval':
+    case 'verifying':
+      return 'warn';
+    default:
+      return 'neutral';
+  }
+}
+
+function runStatusLabel(status: AgentRunStatus): string {
+  switch (status) {
+    case 'awaiting_approval':
+      return 'Paused — needs approval';
+    case 'queued':
+      return 'Queued';
+    case 'running':
+      return 'Running';
+    case 'verifying':
+      return 'Verifying result';
+    case 'completed':
+      return 'Completed';
+    case 'failed':
+      return 'Failed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'expired':
+      return 'Expired';
+    default:
+      return status;
+  }
+}
+
+function stepStatusTone(status: AgentStepStatus): 'neutral' | 'good' | 'warn' | 'bad' {
+  switch (status) {
+    case 'succeeded':
+      return 'good';
+    case 'failed':
+    case 'failed_verification':
+      return 'bad';
+    case 'running':
+    case 'pending':
+      return 'warn';
+    case 'outcome_unknown':
+      return 'warn';
+    default:
+      return 'neutral';
+  }
+}
+
+function riskTone(risk?: string | null): 'neutral' | 'good' | 'warn' | 'bad' {
+  if (risk === 'sensitive') return 'bad';
+  if (risk === 'write') return 'warn';
+  return 'neutral';
+}
+
+function terminationLabel(reason?: string | null): string | null {
+  if (!reason) return null;
+  const map: Record<string, string> = {
+    max_steps: 'Stopped — reached the step limit',
+    failed_verification: 'Stopped — a result could not be verified',
+    timeout: 'Stopped — timed out',
+    model_error: 'Stopped — the model failed',
+    outcome_unknown: 'Stopped — the outcome of the last action is unknown',
+    cancelled_by_user: 'Cancelled by you',
+  };
+  return map[reason] ?? reason;
+}
+
+function when(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString();
+}
+
+function argsPreview(args: Record<string, unknown> | null | undefined): string {
+  if (!args) return '';
+  try {
+    const text = JSON.stringify(args);
+    return text.length > 160 ? `${text.slice(0, 160)}…` : text;
+  } catch {
+    return '';
+  }
+}
+
+/** One planned or executed step, shown in both the live chat view and history details. */
+function StepRow({ step }: { step: AgentStep }) {
+  const isTool = step.type === 'tool_call';
+  return (
+    <View style={styles.stepRow}>
+      <View style={styles.stepHeader}>
+        <Text style={styles.stepIndex}>{step.index + 1}</Text>
+        <Text style={styles.stepName}>
+          {isTool ? (step.toolName ?? 'tool call') : step.type === 'final' ? 'Final answer' : 'Plan'}
+        </Text>
+        {step.risk ? <Pill text={step.risk} tone={riskTone(step.risk)} /> : null}
+        <Pill text={step.status.replace(/_/g, ' ')} tone={stepStatusTone(step.status)} />
+      </View>
+      {isTool && step.args ? <Text style={styles.stepMeta}>{argsPreview(step.args)}</Text> : null}
+      {step.resultSummary ? <Text style={styles.stepResult}>{step.resultSummary}</Text> : null}
+      {step.error ? <Text style={styles.stepError}>{step.error}</Text> : null}
+      {step.latencyMs != null ? <Text style={styles.stepMeta}>{step.latencyMs} ms</Text> : null}
+    </View>
+  );
+}
+
+/**
+ * The plan, the tool-by-tool execution trail, and (while active) the
+ * cancel/retry controls for one agent run. Used both inline in the live
+ * chat thread and in the history detail panel — same data, same shape.
+ */
+function RunCard({
+  run,
+  steps,
+  onCancel,
+  onRetry,
+  busy,
+  reconnecting,
+}: {
+  run: AgentRun;
+  steps: AgentStep[];
+  onCancel?: () => void;
+  onRetry?: () => void;
+  busy?: boolean;
+  reconnecting?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const cancelable = isActiveStatus(run.status);
+  const retryable = run.status === 'failed';
+  const termination = terminationLabel(run.terminationReason);
+
+  return (
+    <View style={styles.runCard}>
+      <Pressable style={styles.runHeader} onPress={() => setExpanded((v) => !v)} accessibilityRole="button">
+        <View style={styles.runHeaderLeft}>
+          <Pill text={runStatusLabel(run.status)} tone={runStatusTone(run.status)} />
+          {reconnecting ? <Text style={styles.reconnecting}>reconnecting…</Text> : null}
+        </View>
+        <Text style={styles.runToggle}>{expanded ? 'Hide details ▲' : 'Execution details ▼'}</Text>
+      </Pressable>
+
+      {expanded ? (
+        <>
+          {run.plan?.steps?.length ? (
+            <View style={styles.planBlock}>
+              <Text style={styles.planLabel}>Plan</Text>
+              {run.plan.steps.map((p, i) => (
+                <Text key={i} style={styles.planStep}>
+                  {i + 1}. {p.description}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+
+          {steps.length > 0 ? (
+            <View style={styles.stepsBlock}>
+              {steps.map((s) => (
+                <StepRow key={s._id ?? s.id ?? `${s.runId}:${s.index}`} step={s} />
+              ))}
+            </View>
+          ) : run.status === 'queued' ? (
+            <Text style={styles.stepMeta}>Waiting to start…</Text>
+          ) : null}
+
+          {termination ? <Text style={styles.terminationText}>{termination}</Text> : null}
+          {run.error ? <Text style={styles.stepError}>{run.error}</Text> : null}
+
+          <View style={styles.runMetaRow}>
+            {run.stepCount ? <Text style={styles.runMeta}>{run.stepCount} step(s)</Text> : null}
+            {run.tokensUsed ? <Text style={styles.runMeta}>{run.tokensUsed} tokens</Text> : null}
+            {run.startedAt ? <Text style={styles.runMeta}>started {when(run.startedAt)}</Text> : null}
+            {run.finishedAt ? <Text style={styles.runMeta}>finished {when(run.finishedAt)}</Text> : null}
+          </View>
+
+          {(cancelable && onCancel) || (retryable && onRetry) ? (
+            <View style={styles.runActions}>
+              {cancelable && onCancel ? (
+                <Button title="Cancel task" variant="danger" size="small" onPress={onCancel} loading={busy} />
+              ) : null}
+              {retryable && onRetry ? (
+                <Button title="Retry" variant="secondary" size="small" onPress={onRetry} loading={busy} />
+              ) : null}
+            </View>
+          ) : null}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The real pause/resume mechanism this backend has: a sensitive or
+ * (depending on autonomy) a write step halts the run in `awaiting_approval`
+ * until the person approves or rejects it here. There is no separate manual
+ * pause endpoint, so this card — not an invented pause button — is what
+ * "pause and resume" means for this agent.
+ */
+function ApprovalCard({
+  approval,
+  onDecide,
+  deciding,
+}: {
+  approval: AgentApproval;
+  onDecide: (decision: 'approve' | 'reject') => void;
+  deciding: 'approve' | 'reject' | null;
+}) {
+  return (
+    <View style={styles.approvalCard}>
+      <View style={styles.pillRow}>
+        <Pill text="Approval needed" tone="warn" />
+        <Pill text={approval.risk} tone={riskTone(approval.risk)} />
+      </View>
+      <Text style={styles.approvalTool}>{approval.toolName}</Text>
+      <Text style={styles.approvalSummary}>{approval.summary || argsPreview(approval.args)}</Text>
+      <View style={styles.runActions}>
+        <Button
+          title="Reject"
+          variant="danger"
+          size="small"
+          onPress={() => onDecide('reject')}
+          loading={deciding === 'reject'}
+          disabled={deciding !== null}
+        />
+        <Button
+          title="Approve & resume"
+          size="small"
+          onPress={() => onDecide('approve')}
+          loading={deciding === 'approve'}
+          disabled={deciding !== null}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** One turn in the conversation: the user's message, or the assistant's with its run trail. */
+function MessageBubble({
+  message,
+  run,
+  steps,
+  approval,
+  onDecide,
+  deciding,
+  onCancel,
+  onRetry,
+  busy,
+  reconnecting,
+  showDetailsToggle,
+  onShowDetails,
+}: {
+  message: AgentMessage;
+  run?: AgentRun | null;
+  steps?: AgentStep[];
+  approval?: AgentApproval | null;
+  onDecide?: (decision: 'approve' | 'reject') => void;
+  deciding?: 'approve' | 'reject' | null;
+  onCancel?: () => void;
+  onRetry?: () => void;
+  busy?: boolean;
+  reconnecting?: boolean;
+  showDetailsToggle?: boolean;
+  onShowDetails?: () => void;
+}) {
+  const mine = message.role === 'user';
+  return (
+    <View style={[styles.bubbleRow, mine ? styles.rowRight : styles.rowLeft]}>
+      <View style={[styles.bubble, mine ? styles.userBubble : styles.assistantBubble]}>
+        <Text style={[styles.bubbleText, mine && styles.userText]}>{message.content}</Text>
+
+        {!mine && approval ? (
+          <ApprovalCard approval={approval} onDecide={onDecide!} deciding={deciding ?? null} />
+        ) : null}
+
+        {!mine && run ? (
+          <RunCard run={run} steps={steps ?? []} onCancel={onCancel} onRetry={onRetry} busy={busy} reconnecting={reconnecting} />
+        ) : null}
+
+        {!mine && !run && showDetailsToggle ? (
+          <Pressable onPress={onShowDetails} accessibilityRole="button">
+            <Text style={styles.showDetails}>Show execution details</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** Up arrow with a medium head and a short tail, drawn rather than typeset. */
+function SendArrow() {
+  return (
+    <View style={styles.arrow}>
+      <View style={styles.arrowHead} />
+      <View style={styles.arrowShaft} />
+    </View>
+  );
+}
+
+/** A microphone drawn from views; the app carries no icon font. */
+function MicGlyph({ listening }: { listening: boolean }) {
+  return (
+    <View style={styles.mic}>
+      <View style={[styles.micCapsule, listening && styles.micCapsuleActive]} />
+      <View style={[styles.micBase, listening && styles.micBaseActive]} />
+      <View style={[styles.micStem, listening && styles.micBaseActive]} />
+    </View>
+  );
+}
+
 export default function Assistant() {
   const { user } = useAuth();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const threadKey = userScopedKey(THREAD_ID_KEY_BASE, user?.id ?? null);
+  const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
+
+  const [mode, setMode] = useState<'chat' | 'history'>('chat');
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [threadLoaded, setThreadLoaded] = useState(false);
+  const [messages, setMessages] = useState<AgentMessage[]>([]);
+  const [threadError, setThreadError] = useState<string | null>(null);
+
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
-  /** Set once a send has been waiting long enough to look stuck. */
-  const [slow, setSlow] = useState(false);
-  const [geminiReady, setGeminiReady] = useState<boolean | null>(null);
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  const inputRef = useRef<TextInputInstance>(null);
-  const draftRef = useRef(draft);
-  const sendRef = useRef<(text: string) => void>(() => {});
+  const [sendError, setSendError] = useState<string | null>(null);
+
+  const [activeRun, setActiveRun] = useState<AgentRun | null>(null);
+  const [activeSteps, setActiveSteps] = useState<AgentStep[]>([]);
+  const [activeApproval, setActiveApproval] = useState<AgentApproval | null>(null);
+  const [deciding, setDeciding] = useState<'approve' | 'reject' | null>(null);
+  const [runBusy, setRunBusy] = useState(false);
+  const [pollFailures, setPollFailures] = useState(0);
+
+  // Cache of past runs' plan/step detail, loaded lazily when the user opens
+  // "execution details" on an earlier assistant message, or in history.
+  const [runCache, setRunCache] = useState<Record<string, { run: AgentRun; steps: AgentStep[] }>>({});
+  const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
+
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
 
   // Voice. Capability is read from `window`, so it has to wait for the client:
   // deciding it during the static export would not match the first render.
@@ -244,151 +433,145 @@ export default function Assistant() {
   const openedAtRef = useRef(Date.now());
   /** When the sound was last switched on; earlier replies are not read out. */
   const voiceOnAtRef = useRef(Number.MAX_SAFE_INTEGER);
+  const startListeningRef = useRef<() => void>(() => {});
+  const sendRef = useRef<(text: string) => void>(() => {});
 
-  /**
-   * Keyed by account. The thread stays on the device, but one browser can be
-   * used by two people, and the second must not open the first one's chat.
-   */
-  const historyKey = userScopedKey(HISTORY_KEY_BASE, user?.id ?? null);
-  const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
-
-  // Restore the thread so switching tabs or reloading doesn't lose it.
-  // Re-runs when the account changes: signing in as someone else must clear
-  // what is on screen, not just change where the next save goes.
+  // Restore (or start) the conversation on mount.
   useEffect(() => {
     let cancelled = false;
-    setMessages([]);
     (async () => {
-      const raw = await storage.get(historyKey);
-      if (!raw || cancelled) return;
-      try {
-        const parsed = JSON.parse(raw) as ChatMessage[];
-        if (Array.isArray(parsed)) setMessages(parsed);
-      } catch {
-        /* corrupt history is simply dropped */
+      const storedId = await storage.get(threadKey);
+      if (cancelled) return;
+      if (storedId) {
+        setThreadId(storedId);
+        try {
+          const detail = await agentApi.getThread(storedId);
+          if (!cancelled) setMessages(detail.messages);
+        } catch (err) {
+          // A thread that was deleted elsewhere, or belongs to another
+          // account's leftover cache entry — start fresh rather than stay stuck.
+          if (!cancelled) {
+            await storage.remove(threadKey);
+            setThreadId(null);
+          }
+        }
       }
+      if (!cancelled) setThreadLoaded(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [historyKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadKey]);
 
-  // Surface a missing Gemini key rather than letting every send fail blankly.
-  useEffect(() => {
-    let cancelled = false;
-    health
-      .check()
-      .then((h) => {
-        if (!cancelled) setGeminiReady(Boolean(h.dependencies?.geminiConfigured));
-      })
-      .catch(() => {
-        if (!cancelled) setGeminiReady(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const refreshThread = useCallback(async () => {
+    if (!threadId) return;
+    try {
+      const detail = await agentApi.getThread(threadId);
+      setMessages(detail.messages);
+    } catch {
+      // Best-effort — the in-flight run's own state is still shown until this succeeds.
+    }
+  }, [threadId]);
 
-  useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
+  /** One poll tick: refresh the active run, its steps, and (if paused) the approval. */
+  const pollActiveRun = useCallback(async () => {
+    if (!activeRun) return;
+    const runId = entityId(activeRun);
+    try {
+      const [freshRun, freshSteps] = await Promise.all([agentApi.getRun(runId), agentApi.getRunSteps(runId)]);
+      setPollFailures(0);
+      setActiveSteps(freshSteps);
 
-  const persist = useCallback((next: ChatMessage[]) => {
-    void storage.set(historyKey, JSON.stringify(next.slice(-HISTORY_LIMIT)));
-  }, []);
-
-  const append = useCallback(
-    (message: ChatMessage) => {
-      setMessages((prev) => {
-        const next = [...prev, message];
-        persist(next);
-        return next;
-      });
-      requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
-    },
-    [persist]
-  );
-
-  /** Updates one message in place — used when a proposal is acted on. */
-  const updateMessage = useCallback(
-    (id: string, patch: Partial<ChatMessage>) => {
-      setMessages((prev) => {
-        const next = prev.map((m) => (m.id === id ? { ...m, ...patch } : m));
-        persist(next);
-        return next;
-      });
-    },
-    [persist]
-  );
-
-  const send = useCallback(
-    async (text: string) => {
-      const utterance = text.trim();
-      if (utterance.length < 2 || sending) return;
-
-      append({ id: newId(), role: 'user', text: utterance, at: Date.now() });
-      setDraft('');
-      setSending(true);
-      const slowTimer = setTimeout(() => setSlow(true), 8_000);
-
-      try {
-        let reply: AssistReply;
+      if (freshRun.status === 'awaiting_approval') {
         try {
-          reply = await callSettings.assist(utterance, deviceTimezone());
-        } catch (err) {
-          // A sleeping Render instance times out the request that wakes it,
-          // and Gemini returns 503 under load. Either is worth one retry.
-          if (isTransient(err)) {
-            await new Promise((r) => setTimeout(r, 1500));
-            reply = await callSettings.assist(utterance, deviceTimezone());
-          } else {
-            throw err;
-          }
+          const pending = await agentApi.listApprovals('pending');
+          setActiveApproval(pending.find((a) => a.runId === runId) ?? null);
+        } catch {
+          /* keep whatever approval state we last had; next tick retries */
         }
-
-        const proposal = await buildProposal(utterance, reply);
-
-        append({
-          id: newId(),
-          role: 'assistant',
-          text: reply.responseText || 'No reply came back.',
-          at: Date.now(),
-          reply,
-          proposal,
-        });
-      } catch (err) {
-        // The assistant itself is unavailable, but the request may still be a
-        // schedulable one. Parse it here so a quota-limited model does not
-        // block the user from setting a reminder.
-        const action = detectAction(utterance, null);
-        const fallback = action ? proposeFromLocalParse(utterance, action.kind) : undefined;
-
-        append({
-          id: newId(),
-          role: 'system',
-          text: friendlyError(err, 'Could not reach the assistant. Try again.'),
-          at: Date.now(),
-        });
-
-        if (fallback) {
-          append({
-            id: newId(),
-            role: 'assistant',
-            text: 'I could not reach the assistant, but I read a date and time in that. You can still schedule it:',
-            at: Date.now(),
-            proposal: fallback,
-          });
-        }
-      } finally {
-        clearTimeout(slowTimer);
-        setSlow(false);
-        setSending(false);
+      } else {
+        setActiveApproval(null);
       }
-    },
-    [append, sending]
-  );
 
-  const startListeningRef = useRef<() => void>(() => {});
+      setActiveRun(freshRun);
+
+      if (!isActiveStatus(freshRun.status) && freshRun.status !== 'verifying') {
+        // Terminal: pull the authoritative messages (the assistant's final
+        // reply now lives in the thread), but keep the run/step detail
+        // around so "execution details" and failure info stay visible.
+        setRunCache((prev) => ({ ...prev, [runId]: { run: freshRun, steps: freshSteps } }));
+        await refreshThread();
+        setActiveRun(null);
+        setActiveSteps([]);
+        setActiveApproval(null);
+      }
+    } catch (err) {
+      setPollFailures((n) => n + 1);
+      if (!isTransient(err)) {
+        // A non-transient failure (e.g. the run was deleted, or auth was lost
+        // and the global handler is about to sign us out) — stop polling it.
+        setSendError(friendlyError(err, 'Lost track of the running task.'));
+        setActiveRun(null);
+        setActiveSteps([]);
+        setActiveApproval(null);
+      }
+      // Transient (network/timeout/Gemini-busy): say nothing new, keep ticking.
+    }
+  }, [activeRun, refreshThread]);
+
+  usePoll(pollActiveRun, RUN_POLL_MS, activeRun !== null);
+
+  async function send(text: string) {
+    const message = text.trim();
+    if (message.length < 1 || sending || activeRun) return;
+    setSendError(null);
+    setSending(true);
+    // Optimistic local echo — refreshThread() replaces this with the
+    // backend's stored copy once the run finishes.
+    const optimistic: AgentMessage = {
+      id: `local-${Date.now()}`,
+      threadId: threadId ?? '',
+      role: 'user',
+      content: message,
+      createdAt: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimistic]);
+    setDraft('');
+    try {
+      const result = await agentApi.createRun({
+        message,
+        threadId: threadId ?? undefined,
+        clientKey: newClientKey(),
+      });
+      if (!threadId) {
+        setThreadId(result.threadId);
+        await storage.set(threadKey, result.threadId);
+      }
+      setActiveRun({
+        _id: result.runId,
+        threadId: result.threadId,
+        goal: message,
+        status: result.status,
+        autonomy: 'ask_sensitive',
+        stepCount: 0,
+        tokensUsed: 0,
+      });
+      setActiveSteps([]);
+      setActiveApproval(null);
+    } catch (err) {
+      setSendError(friendlyError(err, 'Could not start the agent on that.'));
+      // The optimistic bubble stays — it's what the user actually sent — but
+      // without a run attached there is nothing to retry automatically.
+      handsFreeRef.current = false;
+    } finally {
+      setSending(false);
+    }
+  }
+
+  useEffect(() => {
+    sendRef.current = send;
+  });
 
   // What the browser can do is only knowable on the client.
   useEffect(() => {
@@ -455,28 +638,30 @@ export default function Assistant() {
     startListeningRef.current = toggleListening;
   }, [toggleListening]);
 
-  // Reads each new reply aloud, then hands the microphone back when the turn
-  // started by voice — that is what makes it a conversation rather than dictation.
-  // Runs for every new reply, not only when speaking: a turn that finishes with
-  // the sound off still has to release the microphone, or the next thing the
-  // user does is be listened to without asking.
+  // Reads the agent's final answer aloud once a run completes, then hands the
+  // microphone back if the turn started by voice — that is what makes it a
+  // conversation rather than dictation. A run's progress (plan/steps) is
+  // never read aloud, only the terminal assistant message that lands in
+  // `messages` once refreshThread() pulls it in.
   useEffect(() => {
     const last = messages[messages.length - 1];
     if (!last || last.role !== 'assistant') return;
-    if (last.at <= openedAtRef.current) return;
-    if (spokenIdsRef.current.has(last.id)) return;
-    spokenIdsRef.current.add(last.id);
+    const id = last.id ?? last._id ?? '';
+    const at = last.createdAt ? new Date(last.createdAt).getTime() : 0;
+    if (at <= openedAtRef.current) return;
+    if (spokenIdsRef.current.has(id)) return;
+    spokenIdsRef.current.add(id);
 
     // Replies that predate the switch stay unspoken; turning the sound on is
     // not a request to hear the last answer again.
-    const shouldSpeak = voiceOn && canSpeak && last.at > voiceOnAtRef.current;
+    const shouldSpeak = voiceOn && canSpeak && at > voiceOnAtRef.current;
     if (!shouldSpeak) {
       handsFreeRef.current = false;
       return;
     }
 
     setSpeaking(true);
-    speak(last.text, {
+    speak(last.content, {
       lang: VOICE_LANG,
       voice: voiceRef.current,
       pitch: MINION_VOICE.pitch,
@@ -506,147 +691,56 @@ export default function Assistant() {
     });
   }, [voiceKey]);
 
-  /** Runs a confirmed proposal against the backend. */
-  const runProposal = useCallback(
-    async (messageId: string, proposal: Proposal, as: 'reminder' | 'event') => {
-      updateMessage(messageId, { proposal: { ...proposal, resultText: 'Working…' } });
-      try {
-        if (as === 'reminder') {
-          if (!proposal.startAtUtc) throw new ApiError(0, 'NO_TIME', 'No time was understood.');
-          await reminders.create({
-            title: proposal.title,
-            scheduledAtUtc: proposal.startAtUtc,
-            timezone: deviceTimezone(),
-            recurrenceRule: proposal.recurrenceRule ?? 'none',
-            rawNaturalText: proposal.title,
-          });
-          updateMessage(messageId, {
-            proposal: { ...proposal, resolved: 'done', resultText: 'Reminder created. See the Reminders tab.' },
-          });
-          return;
-        }
-
-        if (!proposal.startAtUtc) throw new ApiError(0, 'NO_TIME', 'No time was understood.');
-        const start = new Date(proposal.startAtUtc);
-        const result = await calendar.createEvent({
-          title: proposal.title,
-          startAt: start.toISOString(),
-          endAt: addMinutes(start, DEFAULT_EVENT_MINUTES).toISOString(),
-          timezone: deviceTimezone(),
-        });
-
-        // Saved locally either way; say so plainly when it did not reach
-        // Google, because the user will go looking for it on their phone.
-        const reachedGoogle = result?.pushedToGoogle === true;
-        updateMessage(messageId, {
-          proposal: {
-            ...proposal,
-            resolved: 'done',
-            resultText: reachedGoogle
-              ? 'Event added and pushed to Google Calendar.'
-              : `Event added here, but it did not reach Google Calendar${
-                  result?.pushError ? ` (${result.pushError})` : ' — no calendar connected'
-                }. It will not show on your other devices.`,
-          },
-        });
-      } catch (err) {
-        updateMessage(messageId, {
-          proposal: { ...proposal, resolved: 'failed', resultText: friendlyError(err, 'Could not save it.') },
-        });
-      }
-    },
-    [updateMessage]
-  );
-
-  /** Runs the AI call assistant against the text. Not a real outbound call. */
-  const runCallSimulation = useCallback(
-    async (messageId: string, proposal: Proposal) => {
-      updateMessage(messageId, { proposal: { ...proposal, resultText: 'Running…' } });
-      try {
-        const call = await calls.simulate({
-          callerNumber: '+10000000000',
-          utterance: proposal.title,
-        });
-        updateMessage(messageId, {
-          proposal: {
-            ...proposal,
-            resolved: 'done',
-            resultText: call.summary
-              ? `Simulated. ${call.summary}`
-              : 'Simulated. See the Calls tab for the entry.',
-          },
-        });
-      } catch (err) {
-        updateMessage(messageId, {
-          proposal: { ...proposal, resolved: 'failed', resultText: friendlyError(err, 'Simulation failed.') },
-        });
-      }
-    },
-    [updateMessage]
-  );
-
-  /** Sends a confirmed WhatsApp message through the backend's Cloud API route. */
-  const runWhatsappSend = useCallback(
-    async (messageId: string, proposal: Proposal) => {
-      if (!proposal.phone || !proposal.body) return;
-      updateMessage(messageId, { proposal: { ...proposal, resultText: 'Sending…' } });
-      try {
-        await whatsapp.send({ to: proposal.phone, body: proposal.body });
-        updateMessage(messageId, {
-          proposal: {
-            ...proposal,
-            resolved: 'done',
-            resultText: `Sent to ${proposal.displayName || proposal.phone}. See the WhatsApp tab.`,
-          },
-        });
-      } catch (err) {
-        updateMessage(messageId, {
-          proposal: {
-            ...proposal,
-            resolved: 'failed',
-            resultText: friendlyError(err, 'WhatsApp did not accept the message.'),
-          },
-        });
-      }
-    },
-    [updateMessage]
-  );
-
-  useEffect(() => {
-    sendRef.current = send;
-  }, [send]);
-
-  /**
-   * Enter sends, Shift+Enter inserts a newline. A multiline TextInput never
-   * fires onSubmitEditing on web, so this binds the DOM node directly rather
-   * than relying on React Native's synthetic key events — which is also the
-   * only way to read `isComposing` and avoid sending mid-IME, as happens with
-   * Indic, Japanese or Chinese input.
-   */
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const node = inputRef.current as unknown as HTMLTextAreaElement | null;
-    if (!node || typeof node.addEventListener !== 'function') return;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter') return;
-      // 229 is the legacy signal for "the IME is still composing".
-      if (event.isComposing || event.keyCode === 229) return;
-      if (event.shiftKey || event.altKey) return; // deliberate newline
-      event.preventDefault();
-      sendRef.current(draftRef.current);
-    };
-
-    node.addEventListener('keydown', onKeyDown);
-    return () => node.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  function clearThread() {
-    setMessages([]);
-    void storage.remove(historyKey);
+  async function decideApproval(decision: 'approve' | 'reject') {
+    if (!activeApproval) return;
+    setDeciding(decision);
+    try {
+      await agentApi.decideApproval(entityId(activeApproval), { decision });
+      setActiveApproval(null);
+      // Next poll tick picks the run back up automatically.
+    } catch (err) {
+      setSendError(friendlyError(err, 'Could not record that decision.'));
+    } finally {
+      setDeciding(null);
+    }
   }
 
-  const firstName = user?.name?.split(' ')[0] ?? 'there';
+  async function cancelActiveRun() {
+    if (!activeRun) return;
+    setRunBusy(true);
+    try {
+      const updated = await agentApi.cancelRun(entityId(activeRun));
+      setActiveRun(updated);
+    } catch (err) {
+      setSendError(friendlyError(err, 'Could not cancel the task.'));
+    } finally {
+      setRunBusy(false);
+    }
+  }
+
+  function startNewConversation() {
+    setThreadId(null);
+    setMessages([]);
+    setActiveRun(null);
+    setActiveSteps([]);
+    setActiveApproval(null);
+    setSendError(null);
+    void storage.remove(threadKey);
+  }
+
+  async function loadRunDetails(runId: string) {
+    setExpandedRunId(runId);
+    if (runCache[runId]) return;
+    try {
+      const [run, steps] = await Promise.all([agentApi.getRun(runId), agentApi.getRunSteps(runId)]);
+      setRunCache((prev) => ({ ...prev, [runId]: { run, steps } }));
+    } catch (err) {
+      setSendError(friendlyError(err, 'Could not load that run.'));
+    }
+  }
+
+  const activeRunId = activeRun ? entityId(activeRun) : null;
+  const micDisabled = sending || !!activeRun;
 
   return (
     <KeyboardAvoidingView
@@ -654,459 +748,376 @@ export default function Assistant() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={90}
     >
-      <ScrollView
-        ref={scrollRef}
-        style={styles.thread}
-        contentContainerStyle={styles.threadContent}
-        keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
-      >
-        <View style={styles.threadInner}>
-        {geminiReady === false ? (
-          <View style={styles.banner}>
-            <Text style={styles.bannerText}>
-              The backend has no Gemini API key configured, so replies will fail.
-            </Text>
-          </View>
-        ) : null}
-
-        {messages.length === 0 ? (
-          <View style={styles.intro}>
-            <Text style={styles.introTitle}>Hello, {firstName}</Text>
-            <Text style={styles.introBody}>
-              Ask about your schedule, leave a message, or set a reminder in plain words.
-            </Text>
-            <View style={styles.suggestions}>
-              {SUGGESTIONS.map((suggestion) => (
-                <Pressable
-                  key={suggestion}
-                  style={styles.suggestion}
-                  onPress={() => send(suggestion)}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.suggestionText}>{suggestion}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        ) : (
-          messages.map((message) => (
-            <Bubble
-              key={message.id}
-              message={message}
-              onConfirm={(as) => message.proposal && runProposal(message.id, message.proposal, as)}
-              onSimulateCall={() =>
-                message.proposal && runCallSimulation(message.id, message.proposal)
-              }
-              onSendWhatsapp={() =>
-                message.proposal && runWhatsappSend(message.id, message.proposal)
-              }
-              onDismiss={() =>
-                message.proposal &&
-                updateMessage(message.id, {
-                  proposal: { ...message.proposal, resolved: 'dismissed' },
-                })
-              }
-            />
-          ))
-        )}
-
-        {sending ? (
-          <View style={[styles.bubble, styles.assistantBubble, styles.typing]}>
-            <ActivityIndicator size="small" color={colors.blue500} />
-            <Text style={styles.typingText}>
-              {slow ? 'Still working — the server may be waking up…' : 'Thinking…'}
-            </Text>
-          </View>
-        ) : null}
-        </View>
-      </ScrollView>
-
-      {listening || speaking || voiceNote ? (
-        <View style={styles.voiceStatus}>
-          <Text style={styles.voiceStatusText}>
-            {listening ? 'Listening…' : speaking ? 'Speaking…' : voiceNote}
-          </Text>
-        </View>
-      ) : null}
-
-      <View style={styles.composer}>
-        <TextInput
-          ref={inputRef}
-          style={styles.input}
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="Message the assistant"
-          placeholderTextColor={colors.textMuted}
-          multiline
-          maxLength={2000}
-          onSubmitEditing={() => send(draft)}
-          blurOnSubmit={false}
-          returnKeyType="send"
-          submitBehavior="submit"
-        />
-        {speechReady && canListen ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={listening ? 'Stop listening' : 'Speak to the assistant'}
-            onPress={toggleListening}
-            disabled={sending}
-            style={({ pressed }) => [
-              styles.micButton,
-              listening && styles.micListening,
-              sending && styles.sendDisabled,
-              pressed && styles.sendPressed,
-            ]}
-          >
-            <MicGlyph listening={listening} />
-          </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Send message"
-          onPress={() => send(draft)}
-          disabled={sending || draft.trim().length < 2}
-          style={({ pressed }) => [
-            styles.sendButton,
-            (sending || draft.trim().length < 2) && styles.sendDisabled,
-            pressed && styles.sendPressed,
-          ]}
-        >
-          <SendArrow />
+      <View style={styles.modeRow}>
+        <Pressable onPress={() => setMode('chat')} style={[styles.modeTab, mode === 'chat' && styles.modeTabActive]}>
+          <Text style={[styles.modeTabText, mode === 'chat' && styles.modeTabTextActive]}>Chat</Text>
         </Pressable>
+        <Pressable
+          onPress={() => setMode('history')}
+          style={[styles.modeTab, mode === 'history' && styles.modeTabActive]}
+        >
+          <Text style={[styles.modeTabText, mode === 'history' && styles.modeTabTextActive]}>Task history</Text>
+        </Pressable>
+        {mode === 'chat' && messages.length > 0 ? (
+          <Pressable onPress={startNewConversation} style={styles.newChatButton} accessibilityRole="button">
+            <Text style={styles.newChatText}>New conversation</Text>
+          </Pressable>
+        ) : null}
       </View>
 
-      <View style={styles.footerRow}>
-        {speechReady && canSpeak ? (
-          <Pressable onPress={toggleVoice} accessibilityRole="switch" accessibilityState={{ checked: voiceOn }}>
-            <Text style={[styles.voiceToggle, voiceOn && styles.voiceToggleOn]}>
-              {voiceOn ? 'Voice replies on' : 'Voice replies off'}
-            </Text>
-          </Pressable>
-        ) : null}
-        {Platform.OS === 'web' ? (
-          <Text style={styles.hint}>Enter to send · Shift+Enter for a new line</Text>
-        ) : null}
-        {messages.length > 0 ? (
-          <Pressable onPress={clearThread} accessibilityRole="button">
-            <Text style={styles.clearText}>Clear conversation</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      {mode === 'chat' ? (
+        !threadLoaded ? (
+          <Loading label="Loading your conversation…" />
+        ) : (
+          <>
+            <ScrollView
+              ref={scrollRef}
+              style={styles.thread}
+              contentContainerStyle={styles.threadContent}
+              keyboardShouldPersistTaps="handled"
+              onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+            >
+              <View style={styles.threadInner}>
+                <ErrorNote message={threadError} />
+                {messages.length === 0 && !activeRun ? (
+                  <View style={styles.intro}>
+                    <Text style={styles.introTitle}>Canares AI Assistant</Text>
+                    <Text style={styles.introBody}>
+                      Ask about your schedule, leave a message, or give it a goal in plain words — it plans the
+                      steps, calls the tools it needs (calendar, reminders, documents, OCR, calls, WhatsApp), and
+                      pauses for your approval before any sensitive action.
+                    </Text>
+                  </View>
+                ) : (
+                  messages.map((message) => {
+                    const isLastAssistant =
+                      message.role === 'assistant' && message === messages[messages.length - 1];
+                    const linkedRunId = message.runId ?? null;
+                    const cached = linkedRunId ? runCache[linkedRunId] : null;
+                    return (
+                      <MessageBubble
+                        key={message.id ?? message._id}
+                        message={message}
+                        run={cached && expandedRunId === linkedRunId ? cached.run : null}
+                        steps={cached && expandedRunId === linkedRunId ? cached.steps : []}
+                        showDetailsToggle={!!linkedRunId && expandedRunId !== linkedRunId}
+                        onShowDetails={() => linkedRunId && loadRunDetails(linkedRunId)}
+                        reconnecting={isLastAssistant && pollFailures >= 2}
+                      />
+                    );
+                  })
+                )}
+
+                {activeRun ? (
+                  <View style={[styles.bubbleRow, styles.rowLeft]}>
+                    <View style={[styles.bubble, styles.assistantBubble]}>
+                      <Text style={styles.bubbleText}>{activeRun.goal}</Text>
+                      {activeApproval ? (
+                        <ApprovalCard approval={activeApproval} onDecide={decideApproval} deciding={deciding} />
+                      ) : null}
+                      <RunCard
+                        run={activeRun}
+                        steps={activeSteps}
+                        onCancel={cancelActiveRun}
+                        busy={runBusy}
+                        reconnecting={pollFailures >= 2}
+                      />
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            </ScrollView>
+
+            {listening || speaking || voiceNote ? (
+              <View style={styles.voiceStatus}>
+                <Text style={styles.voiceStatusText}>
+                  {listening ? 'Listening…' : speaking ? 'Speaking…' : voiceNote}
+                </Text>
+              </View>
+            ) : null}
+
+            <ErrorNote message={sendError} />
+
+            <View style={styles.composer}>
+              <TextInput
+                style={styles.input}
+                value={draft}
+                onChangeText={setDraft}
+                placeholder={activeRun ? 'Working on it…' : 'Ask me anything, or tell me what to do'}
+                placeholderTextColor={colors.textMuted}
+                multiline
+                maxLength={4000}
+                editable={!sending && !activeRun}
+                onSubmitEditing={() => send(draft)}
+                blurOnSubmit={false}
+                returnKeyType="send"
+                submitBehavior="submit"
+              />
+              {speechReady && canListen ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={listening ? 'Stop listening' : 'Speak to the assistant'}
+                  onPress={toggleListening}
+                  disabled={micDisabled}
+                  style={({ pressed }) => [
+                    styles.micButton,
+                    listening && styles.micListening,
+                    micDisabled && styles.sendDisabled,
+                    pressed && styles.sendPressed,
+                  ]}
+                >
+                  <MicGlyph listening={listening} />
+                </Pressable>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Send to assistant"
+                onPress={() => send(draft)}
+                disabled={sending || !!activeRun || draft.trim().length < 1}
+                style={({ pressed }) => [
+                  styles.sendButton,
+                  (sending || !!activeRun || draft.trim().length < 1) && styles.sendDisabled,
+                  pressed && styles.sendPressed,
+                ]}
+              >
+                {sending ? <ActivityIndicator size="small" color={colors.textOnDark} /> : <SendArrow />}
+              </Pressable>
+            </View>
+
+            {speechReady && canSpeak ? (
+              <View style={styles.footerRow}>
+                <Pressable onPress={toggleVoice} accessibilityRole="switch" accessibilityState={{ checked: voiceOn }}>
+                  <Text style={[styles.voiceToggle, voiceOn && styles.voiceToggleOn]}>
+                    {voiceOn ? 'Voice replies on' : 'Voice replies off'}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </>
+        )
+      ) : (
+        <HistoryPanel
+          runCache={runCache}
+          setRunCache={setRunCache}
+          activeRunId={activeRunId}
+          onCancel={async (id) => {
+            try {
+              await agentApi.cancelRun(id);
+            } catch (err) {
+              setSendError(friendlyError(err, 'Could not cancel that task.'));
+            }
+          }}
+          onRetry={async (id) => {
+            try {
+              await agentApi.retryRun(id);
+            } catch (err) {
+              setSendError(friendlyError(err, 'Could not retry that task.'));
+            }
+          }}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }
 
-function Bubble({
-  message,
-  onConfirm,
-  onSimulateCall,
-  onSendWhatsapp,
-  onDismiss,
+/** Completed-task history, failure detail, and per-run execution detail. */
+function HistoryPanel({
+  runCache,
+  setRunCache,
+  activeRunId,
+  onCancel,
+  onRetry,
 }: {
-  message: ChatMessage;
-  onConfirm: (as: 'reminder' | 'event') => void;
-  onSimulateCall: () => void;
-  onSendWhatsapp: () => void;
-  onDismiss: () => void;
+  runCache: Record<string, { run: AgentRun; steps: AgentStep[] }>;
+  setRunCache: React.Dispatch<React.SetStateAction<Record<string, { run: AgentRun; steps: AgentStep[] }>>>;
+  activeRunId: string | null;
+  onCancel: (runId: string) => Promise<void>;
+  onRetry: (runId: string) => Promise<void>;
 }) {
-  if (message.role === 'system') {
-    return (
-      <View style={[styles.bubble, styles.systemBubble]}>
-        <Text style={styles.systemText}>{message.text}</Text>
-      </View>
-    );
+  const data = useApi(() => agentApi.listRuns({ limit: 50 }), []);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [rowBusy, setRowBusy] = useState<string | null>(null);
+
+  async function toggle(run: AgentRun) {
+    const id = entityId(run);
+    if (openId === id) {
+      setOpenId(null);
+      return;
+    }
+    setOpenId(id);
+    if (!runCache[id]) {
+      try {
+        const steps = await agentApi.getRunSteps(id);
+        setRunCache((prev) => ({ ...prev, [id]: { run, steps } }));
+      } catch {
+        /* row still expands; steps just stay empty until a retry succeeds */
+      }
+    }
   }
 
-  const mine = message.role === 'user';
-  const reply = message.reply;
-  // Only worth showing when the model actually settled on something.
-  const showMeta = !mine && reply && (reply.intent || reply.proposedAction !== 'none');
-  // The classified intent and the chosen action are usually the same string;
-  // showing both just repeats it.
-  const actionIsDistinct =
-    !!reply &&
-    reply.proposedAction !== 'none' &&
-    reply.proposedAction !== reply.intent;
-  const policyTone =
-    reply?.policy?.status === 'executed'
-      ? ('good' as const)
-      : reply?.policy?.status === 'blocked'
-        ? ('bad' as const)
-        : ('warn' as const);
+  if (data.loading) return <Loading label="Loading task history…" />;
 
   return (
-    <View style={[styles.bubbleRow, mine ? styles.rowRight : styles.rowLeft]}>
-      <View style={[styles.bubble, mine ? styles.userBubble : styles.assistantBubble]}>
-        <Text style={[styles.bubbleText, mine && styles.userText]}>{message.text}</Text>
+    <FlatList
+      style={styles.root}
+      contentContainerStyle={styles.historyContent}
+      data={data.data ?? []}
+      keyExtractor={(item) => entityId(item)}
+      refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}
+      ListEmptyComponent={<Empty title="No tasks yet" hint="Send the assistant a goal from the chat tab." />}
+      ListHeaderComponent={<ErrorNote message={data.error} />}
+      renderItem={({ item }) => {
+        const id = entityId(item);
+        const open = openId === id;
+        const cached = runCache[id];
+        const isLive = id === activeRunId;
+        return (
+          <Card>
+            <Pressable onPress={() => toggle(item)} accessibilityRole="button">
+              <View style={styles.pillRow}>
+                <Pill text={runStatusLabel(item.status)} tone={runStatusTone(item.status)} />
+                {isLive ? <Pill text="live" tone="good" /> : null}
+              </View>
+              <Text style={styles.historyGoal} numberOfLines={open ? undefined : 2}>
+                {item.goal}
+              </Text>
+              <Body muted>{when(item.createdAt)}</Body>
+            </Pressable>
 
-        {showMeta ? (
-          <View style={styles.metaRow}>
-            {reply.intent ? (
-              <Meta
-                label={reply.intent.replace(/_/g, ' ')}
-                tone={actionIsDistinct || reply.proposedAction === 'none' ? 'neutral' : policyTone}
+            {open ? (
+              <RunCard
+                run={cached?.run ?? item}
+                steps={cached?.steps ?? []}
+                onCancel={
+                  isActiveStatus(item.status)
+                    ? async () => {
+                        setRowBusy(id);
+                        await onCancel(id);
+                        setRowBusy(null);
+                        setRunCache((prev) => {
+                          const next = { ...prev };
+                          delete next[id];
+                          return next;
+                        });
+                      }
+                    : undefined
+                }
+                onRetry={
+                  item.status === 'failed'
+                    ? async () => {
+                        setRowBusy(id);
+                        await onRetry(id);
+                        setRowBusy(null);
+                      }
+                    : undefined
+                }
+                busy={rowBusy === id}
               />
             ) : null}
-            {typeof reply.confidence === 'number' ? (
-              <Meta label={`${Math.round(reply.confidence * 100)}%`} />
-            ) : null}
-            {actionIsDistinct ? (
-              <Meta label={reply.proposedAction.replace(/_/g, ' ')} tone={policyTone} />
-            ) : null}
-          </View>
-        ) : null}
-
-        {!mine && reply?.policy && reply.policy.status !== 'none' && reply.policy.status !== 'executed' ? (
-          <Text style={styles.policyNote}>{reply.policy.reason}</Text>
-        ) : null}
-
-        {!mine && message.proposal ? (
-          <ProposalCard
-            proposal={message.proposal}
-            onConfirm={onConfirm}
-            onSimulateCall={onSimulateCall}
-            onSendWhatsapp={onSendWhatsapp}
-            onDismiss={onDismiss}
-          />
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-/**
- * Nothing is written to the backend until the user presses a button here:
- * a model's reading of "tomorrow at 4" is a suggestion, not an instruction.
- */
-function ProposalCard({
-  proposal,
-  onConfirm,
-  onSimulateCall,
-  onSendWhatsapp,
-  onDismiss,
-}: {
-  proposal: Proposal;
-  onConfirm: (as: 'reminder' | 'event') => void;
-  onSimulateCall: () => void;
-  onSendWhatsapp: () => void;
-  onDismiss: () => void;
-}) {
-  const when = proposal.startAtUtc ? new Date(proposal.startAtUtc) : null;
-  const settled = proposal.resolved === 'done' || proposal.resolved === 'dismissed';
-
-  if (proposal.kind === 'whatsapp') {
-    const sendable = Boolean(proposal.phone && proposal.body) && !proposal.blockedReason;
-    return (
-      <View style={[styles.proposal, !sendable && styles.proposalMuted]}>
-        <Text style={styles.proposalLabel}>WhatsApp</Text>
-        {proposal.phone ? (
-          <Text style={styles.proposalWhen}>
-            To {proposal.displayName ? `${proposal.displayName} · ` : ''}+{proposal.phone}
-          </Text>
-        ) : null}
-        {proposal.body ? <Text style={styles.proposalTitle}>{proposal.body}</Text> : null}
-        {proposal.resultText ? <Text style={styles.proposalNote}>{proposal.resultText}</Text> : null}
-        {sendable && !settled ? (
-          <View style={styles.proposalActions}>
-            <ProposalButton label="Send on WhatsApp" primary onPress={onSendWhatsapp} />
-            <ProposalButton label="Dismiss" onPress={onDismiss} />
-          </View>
-        ) : null}
-      </View>
-    );
-  }
-
-  if (proposal.kind === 'email') {
-    return (
-      <View style={[styles.proposal, styles.proposalMuted]}>
-        <Text style={styles.proposalLabel}>Email</Text>
-        <Text style={styles.proposalNote}>{proposal.resultText}</Text>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.proposal}>
-      <Text style={styles.proposalLabel}>
-        {proposal.kind === 'call' ? 'Call assistant' : 'Suggested'}
-      </Text>
-      <Text style={styles.proposalTitle}>{proposal.title}</Text>
-      {when && !Number.isNaN(when.getTime()) ? (
-        <Text style={styles.proposalWhen}>
-          {formatWhen(when)}
-          {proposal.recurrenceRule && proposal.recurrenceRule !== 'none'
-            ? ` · ${proposal.recurrenceRule}`
-            : ''}
-        </Text>
-      ) : null}
-
-      {proposal.parsedLocally && !settled ? (
-        <Text style={styles.proposalNote}>Time read on this device — check it before saving.</Text>
-      ) : null}
-
-      {proposal.resultText ? <Text style={styles.proposalNote}>{proposal.resultText}</Text> : null}
-
-      {settled ? null : (
-        <View style={styles.proposalActions}>
-          {proposal.kind === 'call' ? (
-            <ProposalButton label="Run simulation" onPress={onSimulateCall} primary />
-          ) : (
-            <>
-              <ProposalButton
-                label="Add reminder"
-                onPress={() => onConfirm('reminder')}
-                primary={proposal.kind === 'reminder'}
-              />
-              <ProposalButton
-                label="Add to calendar"
-                onPress={() => onConfirm('event')}
-                primary={proposal.kind === 'event'}
-              />
-            </>
-          )}
-          <ProposalButton label="Dismiss" onPress={onDismiss} />
-        </View>
-      )}
-
-      {proposal.kind === 'call' && !settled ? (
-        <Text style={styles.proposalNote}>
-          This runs the AI call assistant against your text. The backend cannot place real calls.
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-function ProposalButton({
-  label,
-  onPress,
-  primary,
-}: {
-  label: string;
-  onPress: () => void;
-  primary?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.proposalButton,
-        primary && styles.proposalButtonPrimary,
-        pressed && styles.sendPressed,
-      ]}
-    >
-      <Text style={[styles.proposalButtonText, primary && styles.proposalButtonTextPrimary]}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-/** Up arrow with a medium head and a short tail, drawn rather than typeset. */
-function SendArrow() {
-  return (
-    <View style={styles.arrow}>
-      <View style={styles.arrowHead} />
-      <View style={styles.arrowShaft} />
-    </View>
-  );
-}
-
-/** A microphone drawn from views; the app carries no icon font. */
-function MicGlyph({ listening }: { listening: boolean }) {
-  return (
-    <View style={styles.mic}>
-      <View style={[styles.micCapsule, listening && styles.micCapsuleActive]} />
-      <View style={[styles.micBase, listening && styles.micBaseActive]} />
-      <View style={[styles.micStem, listening && styles.micBaseActive]} />
-    </View>
-  );
-}
-
-function Meta({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'good' | 'warn' | 'bad' }) {
-  return (
-    <View
-      style={[
-        styles.meta,
-        tone === 'good' && styles.metaGood,
-        tone === 'warn' && styles.metaWarn,
-        tone === 'bad' && styles.metaBad,
-      ]}
-    >
-      <Text style={styles.metaText}>{label}</Text>
-    </View>
+          </Card>
+        );
+      }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
+
+  modeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+    backgroundColor: colors.surfaceSunken,
+  },
+  modeTab: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.pill },
+  modeTabActive: { backgroundColor: colors.blue100 },
+  modeTabText: { ...type.small, color: colors.textMuted, fontWeight: '600' },
+  modeTabTextActive: { color: colors.text },
+  newChatButton: { marginLeft: 'auto' },
+  newChatText: { ...type.small, color: colors.textMuted },
+
   thread: { flex: 1 },
   threadContent: { padding: spacing.lg, paddingBottom: spacing.xl },
   threadInner: { width: '100%', maxWidth: 720, alignSelf: 'center' },
 
-  banner: {
-    backgroundColor: colors.warningSoft,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  bannerText: { ...type.small, color: colors.warningText },
-
   intro: { paddingVertical: spacing.xxl, gap: spacing.sm },
   introTitle: { ...type.h1, color: colors.text },
-  introBody: { ...type.body, color: colors.textMuted, marginBottom: spacing.lg },
-  suggestions: { gap: spacing.sm },
-  suggestion: {
-    ...edge,
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  suggestionText: { ...type.body, color: colors.text },
+  introBody: { ...type.body, color: colors.textMuted },
 
   bubbleRow: { flexDirection: 'row', marginBottom: spacing.sm, width: '100%' },
   rowLeft: { justifyContent: 'flex-start' },
   rowRight: { justifyContent: 'flex-end' },
   bubble: {
-    maxWidth: '85%',
+    maxWidth: '92%',
     flexShrink: 1,
     borderRadius: radius.lg,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
   },
-  userBubble: { backgroundColor: colors.blue100, borderBottomRightRadius: radius.sm, ...edge, },
-  bubbleMeta: { ...type.label, color: colors.textMuted },
-  assistantBubble: {
-    ...edge,
-    backgroundColor: colors.surface,
-    borderBottomLeftRadius: radius.sm,
-  },
-  systemBubble: {
-    backgroundColor: colors.dangerSoft,
-    alignSelf: 'center',
-    maxWidth: '95%',
-    marginBottom: spacing.sm,
-  },
-  systemText: { ...type.small, color: colors.dangerText },
+  userBubble: { backgroundColor: colors.blue100, borderBottomRightRadius: radius.sm, ...edge },
+  assistantBubble: { ...edge, backgroundColor: colors.surface, borderBottomLeftRadius: radius.sm },
   bubbleText: { ...type.body, color: colors.text },
   userText: { color: colors.text },
+  showDetails: { ...type.small, color: colors.blue500, fontWeight: '600', marginTop: spacing.sm },
 
-  metaRow: { flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap', marginTop: spacing.sm },
-  meta: { backgroundColor: colors.blue100, borderRadius: radius.pill, paddingHorizontal: spacing.sm, paddingVertical: 2 },
-  metaGood: { backgroundColor: colors.successSoft },
-  metaWarn: { backgroundColor: colors.warningSoft },
-  metaBad: { backgroundColor: colors.dangerSoft },
-  metaText: { ...type.label, color: colors.text, textTransform: 'capitalize' },
-  policyNote: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
+  pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', marginBottom: spacing.xs },
 
-  typing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start' },
-  typingText: { ...type.small, color: colors.textMuted },
+  runCard: {
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSoft,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    gap: spacing.sm,
+  },
+  runHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  runHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  runToggle: { ...type.small, color: colors.textMuted, fontWeight: '600' },
+  reconnecting: { ...type.small, color: colors.warningText },
+
+  planBlock: { gap: 2 },
+  planLabel: { ...type.label, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6 },
+  planStep: { ...type.small, color: colors.text },
+
+  stepsBlock: { gap: spacing.sm },
+  stepRow: {
+    ...edge,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    gap: 2,
+  },
+  stepHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
+  stepIndex: { ...type.label, color: colors.textMuted },
+  stepName: { ...type.small, color: colors.text, fontWeight: '600' },
+  stepMeta: { ...type.small, color: colors.textMuted },
+  stepResult: { ...type.small, color: colors.text },
+  stepError: { ...type.small, color: colors.dangerText },
+
+  terminationText: { ...type.small, color: colors.warningText },
+  runMetaRow: { flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' },
+  runMeta: { ...type.small, color: colors.textMuted },
+  runActions: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', justifyContent: 'flex-end' },
+
+  approvalCard: {
+    backgroundColor: colors.warningSoft,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginTop: spacing.md,
+    gap: spacing.xs,
+  },
+  approvalTool: { ...type.body, color: colors.text, fontWeight: '600' },
+  approvalSummary: { ...type.small, color: colors.text },
+
+  voiceStatus: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
+  voiceStatusText: { ...type.small, color: colors.blue500 },
 
   composer: {
-    borderTopWidth: 1, borderTopColor: colors.border,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: spacing.sm,
@@ -1137,12 +1148,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sendDisabled: { opacity: 0.4 },
+  sendPressed: { opacity: 0.85 },
+  arrow: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  arrowHead: {
+    position: 'absolute',
+    top: 5,
+    width: 11,
+    height: 11,
+    borderTopWidth: 2.5,
+    borderLeftWidth: 2.5,
+    borderColor: colors.surfaceAlt,
+    borderTopLeftRadius: 2,
+    transform: [{ rotate: '45deg' }],
+  },
+  arrowShaft: {
+    position: 'absolute',
+    top: 5,
+    width: 2.5,
+    height: 10,
+    borderRadius: 2,
+    backgroundColor: colors.surfaceAlt,
+  },
+
   micButton: {
     ...edge,
     width: 38,
     height: 38,
     borderRadius: radius.lg,
-    marginRight: spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surface,
@@ -1169,64 +1201,22 @@ const styles = StyleSheet.create({
   },
   micBaseActive: { borderColor: colors.surfaceAlt, backgroundColor: 'transparent' },
   micStem: { width: 2, height: 3, backgroundColor: colors.textMuted },
-  voiceStatus: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
-  voiceStatusText: { ...type.small, color: colors.blue500 },
-  voiceToggle: { ...type.small, color: colors.textMuted },
-  voiceToggleOn: { color: colors.blue500, fontWeight: '600' },
-  sendPressed: { opacity: 0.85 },
-  arrow: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
-  arrowHead: {
-    position: 'absolute',
-    top: 5,
-    width: 11,
-    height: 11,
-    borderTopWidth: 2.5,
-    borderLeftWidth: 2.5,
-    borderColor: colors.surfaceAlt,
-    borderTopLeftRadius: 2,
-    transform: [{ rotate: '45deg' }],
-  },
-  arrowShaft: {
-    position: 'absolute',
-    top: 5,
-    width: 2.5,
-    height: 10,
-    borderRadius: 2,
-    backgroundColor: colors.surfaceAlt,
-  },
-
-  proposal: {
-    borderTopWidth: 1, borderTopColor: colors.borderSoft,
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
-    gap: spacing.xs,
-  },
-  proposalMuted: { opacity: 0.9 },
-  proposalLabel: { ...type.label, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6 },
-  proposalTitle: { ...type.body, color: colors.text, fontWeight: '600' },
-  proposalWhen: { ...type.small, color: colors.textMuted },
-  proposalNote: { ...type.small, color: colors.textMuted },
-  proposalActions: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', marginTop: spacing.sm, justifyContent: 'flex-end' },
-  proposalButton: {
-    ...edge,
-    borderRadius: radius.pill,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    backgroundColor: colors.surfaceRaised,
-  },
-  proposalButtonPrimary: { backgroundColor: colors.blue500 },
-  proposalButtonText: { ...type.small, color: colors.text, fontWeight: '600' },
-  proposalButtonTextPrimary: { color: colors.textOnDark },
 
   footerRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     alignItems: 'center',
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
     backgroundColor: colors.surfaceSunken,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
   },
-  hint: { ...type.label, color: colors.textMuted },
-  clearText: { ...type.small, color: colors.textMuted },
+  voiceToggle: { ...type.small, color: colors.textMuted },
+  voiceToggleOn: { color: colors.blue500, fontWeight: '600' },
+
+  historyContent: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  historyGoal: { ...type.body, color: colors.text, fontWeight: '600', marginBottom: 2 },
 });
