@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   RefreshControl,
@@ -163,6 +165,47 @@ function argsPreview(args: Record<string, unknown> | null | undefined): string {
   }
 }
 
+const IMAGE_URL_PATTERN = /https?:\/\/\S+?\.(?:png|jpe?g|gif|webp)(?:\?\S*)?/gi;
+
+/** The model sometimes pastes a raw image URL into its own prose (e.g. after a
+ *  web.search call) since text is the only way it has to "show" something — this
+ *  pulls any such URLs out of a free-text answer so they can be rendered as actual
+ *  pictures instead of a plain link. */
+function extractImageUrlsFromText(text: string | null | undefined): string[] {
+  if (!text) return [];
+  const matches = text.match(IMAGE_URL_PATTERN) ?? [];
+  return Array.from(new Set(matches)).slice(0, 4);
+}
+
+/** web.search's own result shape carries a structured `images` array
+ *  ({url, description}[]) independent of whatever the model's prose says — far more
+ *  reliable than scraping the model's own answer text, so this is checked first and
+ *  used whenever a step is actually a web.search call. */
+function extractImageUrlsFromResult(payload: unknown): string[] {
+  if (!payload || typeof payload !== 'object') return [];
+  const images = (payload as { images?: unknown }).images;
+  if (!Array.isArray(images)) return [];
+  return images
+    .map((img) => (img && typeof img === 'object' ? (img as { url?: unknown }).url : null))
+    .filter((url): url is string => typeof url === 'string' && url.length > 0)
+    .slice(0, 4);
+}
+
+/** A row of tappable image thumbnails — tapping one opens the full-size image in the
+ *  device's browser, since this app has no full-screen image viewer of its own. */
+function ImageThumbnails({ urls }: { urls: string[] }) {
+  if (!urls.length) return null;
+  return (
+    <View style={styles.imageRow}>
+      {urls.map((url) => (
+        <Pressable key={url} onPress={() => Linking.openURL(url)} accessibilityRole="imagebutton">
+          <Image source={{ uri: url }} style={styles.imageThumb} resizeMode="cover" />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 /** One planned or executed step, shown in both the live chat view and history details. */
 function StepRow({ step }: { step: AgentStep }) {
   const isTool = step.type === 'tool_call';
@@ -178,6 +221,9 @@ function StepRow({ step }: { step: AgentStep }) {
       </View>
       {isTool && step.args ? <Text style={styles.stepMeta}>{argsPreview(step.args)}</Text> : null}
       {step.resultSummary ? <Text style={styles.stepResult}>{step.resultSummary}</Text> : null}
+      {isTool && step.toolName === 'web.search' ? (
+        <ImageThumbnails urls={extractImageUrlsFromResult(step.resultPayload)} />
+      ) : null}
       {step.error ? <Text style={styles.stepError}>{step.error}</Text> : null}
       {step.latencyMs != null ? <Text style={styles.stepMeta}>{step.latencyMs} ms</Text> : null}
     </View>
@@ -346,6 +392,7 @@ function MessageBubble({
     <View style={[styles.bubbleRow, mine ? styles.rowRight : styles.rowLeft]}>
       <View style={[styles.bubble, mine ? styles.userBubble : styles.assistantBubble]}>
         <Text style={[styles.bubbleText, mine && styles.userText]}>{message.content}</Text>
+        {!mine ? <ImageThumbnails urls={extractImageUrlsFromText(message.content)} /> : null}
 
         {!mine && approval ? (
           <ApprovalCard approval={approval} onDecide={onDecide!} deciding={deciding ?? null} />
@@ -1140,6 +1187,9 @@ const styles = StyleSheet.create({
   stepMeta: { ...type.small, color: colors.textMuted },
   stepResult: { ...type.small, color: colors.text },
   stepError: { ...type.small, color: colors.dangerText },
+
+  imageRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
+  imageThumb: { width: 96, height: 96, borderRadius: radius.md, backgroundColor: colors.surfaceRaised },
 
   terminationText: { ...type.small, color: colors.warningText },
   runMetaRow: { flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' },
