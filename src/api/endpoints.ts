@@ -1,4 +1,4 @@
-import { api, fetchPrivateFile, postForBlob, SLOW_TIMEOUT_MS, unwrapList, unwrapObject } from './client';
+import { api, fetchPrivateFile, SLOW_TIMEOUT_MS, unwrapList, unwrapObject } from './client';
 import type {
   ServerNote,
   AssistReply,
@@ -260,13 +260,6 @@ export const whatsappLink = {
 
 export const agent = {
   tools: () => api.get<unknown>('/agent/tools').then((d) => unwrapList<AgentTool>(d, 'tools')),
-  /**
-   * The same ElevenLabs voice used on phone calls, synthesized for one chat
-   * reply. Returns the raw mp3 blob; callers fall back to the browser's
-   * speechSynthesis voice (src/lib/speech.ts) on any rejection — unset key,
-   * network error, or a non-web platform where blob audio isn't wired up.
-   */
-  speech: (text: string) => postForBlob('/agent/speech', { text }),
   /**
    * 202 on a genuinely new run, 200 when `clientKey` matched an existing one
    * (the backend returns the same runId either way) — a cold Render instance

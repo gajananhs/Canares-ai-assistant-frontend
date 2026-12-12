@@ -245,65 +245,6 @@ export async function fetchPrivateFile(path: string, timeoutMs = SLOW_TIMEOUT_MS
 }
 
 /**
- * Same idea as fetchPrivateFile but POSTs a JSON body — for endpoints that
- * take JSON in and hand raw bytes back (the chat-speech endpoint's mp3),
- * where request()/api.post() can't be reused since they always parse the
- * response body as JSON.
- */
-export async function postForBlob(path: string, body: unknown, timeoutMs = SLOW_TIMEOUT_MS): Promise<FetchedFile> {
-  async function attempt(skipRefresh: boolean): Promise<Response> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    const token = await storage.get(STORAGE_KEYS.accessToken);
-    if (token) headers.Authorization = `Bearer ${token}`;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      return await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-    } catch (err) {
-      if ((err as Error)?.name === 'AbortError') {
-        throw new ApiError(0, 'TIMEOUT', 'The server took too long to respond. Try again.');
-      }
-      throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the CanaresAI backend.');
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  let response = await attempt(false);
-  if (response.status === 401) {
-    const refreshed = await refreshAccessToken();
-    if (refreshed) {
-      response = await attempt(true);
-    } else {
-      onUnauthorized?.();
-    }
-  }
-
-  if (!response.ok) {
-    let message = `Request failed with status ${response.status}`;
-    try {
-      const payload = JSON.parse(await response.text()) as BackendEnvelope<unknown>;
-      message = payload?.error?.message ?? message;
-    } catch {
-      /* body wasn't the usual JSON error envelope */
-    }
-    throw new ApiError(response.status, 'REQUEST_FAILED', message);
-  }
-
-  return {
-    blob: await response.blob(),
-    contentType: response.headers.get('content-type'),
-    fileName: null,
-  };
-}
-
-/**
  * The backend wraps collections under a named key inside `data`
  * (`{ reminders: [...] }`, `{ calls: [...] }`, `{ notifications: [...] }`).
  * Some endpoints return a bare array instead, so accept either and always
