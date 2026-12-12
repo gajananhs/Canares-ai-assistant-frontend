@@ -6,7 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '../src/auth/AuthContext';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { NotificationAlerts } from '../src/components/NotificationAlerts';
-import { colors, themeMode } from '../src/theme';
+import { colors } from '../src/theme';
 
 export default function RootLayout() {
   return (
@@ -14,7 +14,7 @@ export default function RootLayout() {
       <ErrorBoundary>
       <AuthProvider>
         <NotificationAlerts />
-        <StatusBar style={themeMode === 'light' ? 'dark' : 'light'} />
+        <StatusBar style="dark" />
         <Stack
           screenOptions={{
             headerStyle: { backgroundColor: colors.surfaceSunken },

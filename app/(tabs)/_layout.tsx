@@ -1,118 +1,54 @@
 import React, { useEffect, useState } from 'react';
 import { Redirect, Tabs } from 'expo-router';
-import { Pressable, Text, useWindowDimensions, View, type ColorValue } from 'react-native';
+import { Text, useWindowDimensions, View, type ColorValue } from 'react-native';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  Calendar,
-  CheckSquare,
-  FileText,
-  LayoutDashboard,
-  MessageCircle,
-  Notebook,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Phone,
-  Settings as SettingsIcon,
-  Sparkles,
-  Timer,
-} from 'lucide-react-native';
 import { Logo } from '../../src/components/Logo';
 import { useAuth } from '../../src/auth/AuthContext';
-import { colors, radius, shadow, spacing, type } from '../../src/theme';
+import { colors, shadow } from '../../src/theme';
 
-const ICONS: Record<string, React.ComponentType<{ color: string; size: number }>> = {
-  index: Sparkles,
-  dashboard: LayoutDashboard,
-  calls: Phone,
-  reminders: Timer,
-  events: Calendar,
-  whatsapp: MessageCircle,
-  notes: Notebook,
-  documents: FileText,
-  settings: SettingsIcon,
-};
-
-function TabIcon({ name, color }: { name: string; color: ColorValue }) {
-  const Icon = ICONS[name] ?? CheckSquare;
-  return <Icon color={color as string} size={19} />;
+/** Emoji glyphs keep the scaffold icon-library free. */
+function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
+  return <Text style={{ fontSize: 18, color }}>{glyph}</Text>;
 }
 
 /**
  * Below this width the bottom bar stays: a side rail would eat too much of a
- * phone's screen, and nine labels will not fit across it either.
+ * phone's screen, and eight labels will not fit across it either.
  */
 const SIDEBAR_MIN_WIDTH = 900;
 
-const RAIL_EXPANDED = 216;
-const RAIL_COLLAPSED = 76;
+/** Where the tab pills sit inside the rail, so the logo centres over them. */
+const RAIL_ITEM_LEFT = 38;
+const RAIL_ITEM_WIDTH = 178;
 
 /**
- * Desktop navigation rail: the wordmark (or just the mark, collapsed) sits on
- * top, a collapse toggle beneath it, then the tab list, then the signed-in
- * person's name at the foot of the rail.
+ * Desktop navigation rail: the wordmark sits on top, the tab list beneath.
+ * The rail's background and soft shadow live on this wrapper (the tab bar
+ * itself is transparent in this mode) so the logo and the tabs read as one
+ * surface.
  */
-function SidebarTabBar(props: BottomTabBarProps & { collapsed: boolean; onToggle: () => void }) {
+function SidebarTabBar(props: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
-  const { collapsed, onToggle, ...tabBarProps } = props;
   return (
+    // No width here: the bar sizes itself (the navigator gives the rail its
+    // 360dp minimum), and the wrapper simply wraps it so the rail looks
+    // exactly as it did before the logo was added.
     <View
       style={{
-        backgroundColor: colors.bgAlt,
-        paddingTop: insets.top + 16,
-        borderRightWidth: 1,
-        borderRightColor: colors.border,
-        flex: 1,
-        justifyContent: 'space-between',
+        backgroundColor: colors.surfaceSunken,
+        paddingTop: insets.top + 20,
+        ...shadow.soft,
       }}
     >
-      <View>
-        <View style={{ paddingHorizontal: collapsed ? 0 : 20, marginBottom: 8 }}>
-          {collapsed ? (
-            <View style={{ alignItems: 'center' }}>
-              <View style={rail.mark}>
-                <Text style={rail.markText}>C</Text>
-              </View>
-            </View>
-          ) : (
-            <Logo style={{ alignItems: 'flex-start', paddingBottom: 4 }} />
-          )}
-        </View>
-        <BottomTabBar {...(tabBarProps as BottomTabBarProps)} />
-      </View>
-
-      <View style={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 14, gap: 10 }}>
-        <Pressable
-          onPress={onToggle}
-          accessibilityRole="button"
-          style={({ hovered }: any) => [rail.collapseBtn, hovered && { backgroundColor: colors.cardHover }]}
-        >
-          {collapsed ? (
-            <PanelLeftOpen color={colors.textMuted} size={17} />
-          ) : (
-            <>
-              <PanelLeftClose color={colors.textMuted} size={17} />
-              <Text style={rail.collapseText}>Collapse</Text>
-            </>
-          )}
-        </Pressable>
-        {!collapsed && user ? (
-          <View style={rail.profile}>
-            <View style={rail.avatar}>
-              <Text style={rail.avatarText}>{(user.name || user.email || '?').slice(0, 1).toUpperCase()}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={rail.profileName} numberOfLines={1}>
-                {user.name || 'Account'}
-              </Text>
-              <Text style={rail.profileEmail} numberOfLines={1}>
-                {user.email}
-              </Text>
-            </View>
-          </View>
-        ) : null}
-      </View>
+      <Logo
+        style={{
+          marginLeft: RAIL_ITEM_LEFT,
+          width: RAIL_ITEM_WIDTH,
+          paddingBottom: 12,
+        }}
+      />
+      <BottomTabBar {...props} />
     </View>
   );
 }
@@ -120,7 +56,6 @@ function SidebarTabBar(props: BottomTabBarProps & { collapsed: boolean; onToggle
 export default function TabsLayout() {
   const { user, initializing } = useAuth();
   const { width } = useWindowDimensions();
-  const [collapsed, setCollapsed] = useState(false);
   /**
    * The pages are prerendered to static HTML with no window to measure, so
    * the first client render must match that HTML exactly or React throws a
@@ -135,139 +70,106 @@ export default function TabsLayout() {
   // Recomputed as the window resizes, so dragging a desktop window narrow
   // returns the bar to the bottom rather than leaving a cramped rail.
   const sidebar = mounted && width >= SIDEBAR_MIN_WIDTH;
-  const railWidth = collapsed ? RAIL_COLLAPSED : RAIL_EXPANDED;
 
   if (!initializing && !user) return <Redirect href="/(auth)/login" />;
 
   return (
     <Tabs
-      tabBar={
-        sidebar
-          ? (tabBarProps) => <SidebarTabBar {...tabBarProps} collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
-          : undefined
-      }
+      tabBar={sidebar ? (tabBarProps) => <SidebarTabBar {...tabBarProps} /> : undefined}
       screenOptions={{
-        headerStyle: { backgroundColor: colors.bgAlt },
+        headerStyle: { backgroundColor: colors.surfaceSunken },
         headerShadowVisible: false,
         headerTintColor: colors.text,
         headerTitleStyle: { fontWeight: '600', fontSize: 15, color: colors.text },
+        // Deep blue on the pale blue pill; well past AA contrast.
+        // text on blue100 measures 10.44:1, comfortably past AA (4.5:1).
+        // blue500 on blue100 was only 3.09:1 and failed for low-vision users.
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarActiveBackgroundColor: colors.accentSoft,
+        tabBarActiveBackgroundColor: colors.blue100,
         tabBarPosition: sidebar ? 'left' : 'bottom',
+        // The material variant lays the rail out as a navigation rail, where
+        // each item spans the rail's width; the default uikit variant sizes
+        // each one to its label and ignores tabBarItemStyle here.
         tabBarVariant: sidebar ? 'material' : 'uikit',
         tabBarStyle: sidebar
           ? {
               backgroundColor: 'transparent',
               borderRightWidth: 0,
               borderTopWidth: 0,
-              width: railWidth,
+              width: 208,
             }
           : {
-              backgroundColor: colors.bgAlt,
-              borderTopWidth: 1,
-              borderTopColor: colors.border,
+              backgroundColor: colors.surfaceSunken,
+              borderTopWidth: 0,
               ...shadow.soft,
             },
+        // Down the side there is room for the label beside the glyph, which
+        // reads better than the stacked pair a bottom bar forces.
+        /**
+         * The rail sizes each tab to its label, and tabBarItemStyle is not
+         * applied in this position, so a fixed label width is what makes
+         * every tab the same breadth. 92 clears the longest label
+         * ("Documents" is about 78px at this size) without wrapping.
+         */
         tabBarLabelStyle: sidebar
-          ? collapsed
-            ? { width: 0, height: 0, opacity: 0 }
-            : { fontSize: 13.5, fontWeight: '600', marginLeft: 12, width: 130 }
+          ? { fontSize: 14, fontWeight: '600', marginLeft: 10, width: 92 }
           : undefined,
+        // Every tab gets the same breadth: the rail fills its width, and in
+        // the bottom bar equal flex stops a long label like "Reminders"
+        // claiming more room than "Calls".
         tabBarItemStyle: sidebar
           ? {
               flexDirection: 'row',
-              justifyContent: collapsed ? 'center' : 'flex-start',
-              paddingHorizontal: collapsed ? 0 : 14,
+              justifyContent: 'flex-start',
+              paddingHorizontal: 16,
               height: 44,
+              // The rail centres its children, so a percentage width is
+              // ignored; stretching is what makes every tab equally broad.
               alignSelf: 'stretch',
-              borderRadius: radius.md,
-              marginHorizontal: collapsed ? 14 : 10,
+              borderRadius: 14,
+              marginHorizontal: 10,
               marginVertical: 2,
             }
-          : { flex: 1, borderRadius: radius.md, marginHorizontal: 3, marginVertical: 5 },
-        sceneStyle: { backgroundColor: colors.bg },
+          : { flex: 1, borderRadius: 14, marginHorizontal: 3, marginVertical: 5 },
+        sceneStyle: { backgroundColor: colors.surfaceAlt },
       }}
     >
       <Tabs.Screen
         name="index"
-        options={{ title: 'Assistant', tabBarIcon: ({ color }) => <TabIcon name="index" color={color} /> }}
-      />
-      <Tabs.Screen
-        name="dashboard"
-        options={{ title: 'Dashboard', tabBarIcon: ({ color }) => <TabIcon name="dashboard" color={color} /> }}
+        options={{
+          title: 'Assistant',
+          tabBarIcon: ({ color }) => <TabIcon glyph="✦" color={color} />,
+        }}
       />
       <Tabs.Screen
         name="calls"
-        options={{ title: 'Calls', tabBarIcon: ({ color }) => <TabIcon name="calls" color={color} /> }}
+        options={{ title: 'Calls', tabBarIcon: ({ color }) => <TabIcon glyph="☎" color={color} /> }}
       />
       <Tabs.Screen
         name="reminders"
-        options={{ title: 'Reminders', tabBarIcon: ({ color }) => <TabIcon name="reminders" color={color} /> }}
+        options={{ title: 'Reminders', tabBarIcon: ({ color }) => <TabIcon glyph="◷" color={color} /> }}
       />
       <Tabs.Screen
         name="events"
-        options={{ title: 'Events', tabBarIcon: ({ color }) => <TabIcon name="events" color={color} /> }}
+        options={{ title: 'Events', tabBarIcon: ({ color }) => <TabIcon glyph="▦" color={color} /> }}
       />
       <Tabs.Screen
         name="whatsapp"
-        options={{ title: 'WhatsApp', tabBarIcon: ({ color }) => <TabIcon name="whatsapp" color={color} /> }}
+        options={{ title: 'WhatsApp', tabBarIcon: ({ color }) => <TabIcon glyph="✆" color={color} /> }}
       />
       <Tabs.Screen
         name="notes"
-        options={{ title: 'Notes', tabBarIcon: ({ color }) => <TabIcon name="notes" color={color} /> }}
+        options={{ title: 'Notes', tabBarIcon: ({ color }) => <TabIcon glyph="✎" color={color} /> }}
       />
       <Tabs.Screen
         name="documents"
-        options={{ title: 'Documents', tabBarIcon: ({ color }) => <TabIcon name="documents" color={color} /> }}
+        options={{ title: 'Documents', tabBarIcon: ({ color }) => <TabIcon glyph="▤" color={color} /> }}
       />
       <Tabs.Screen
         name="settings"
-        options={{ title: 'Settings', tabBarIcon: ({ color }) => <TabIcon name="settings" color={color} /> }}
+        options={{ title: 'Settings', tabBarIcon: ({ color }) => <TabIcon glyph="⚙" color={color} /> }}
       />
     </Tabs>
   );
 }
-
-const rail = {
-  mark: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.md,
-    backgroundColor: colors.accent,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  markText: { ...type.h2, color: colors.onAccent, fontWeight: '700' as const },
-  collapseBtn: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: spacing.sm,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    borderRadius: radius.md,
-  },
-  collapseText: { ...type.small, color: colors.textMuted, fontWeight: '600' as const },
-  profile: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: 10,
-    borderRadius: radius.md,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  avatar: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.sm,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-  },
-  avatarText: { ...type.small, color: colors.accent, fontWeight: '700' as const },
-  profileName: { ...type.small, color: colors.text, fontWeight: '600' as const },
-  profileEmail: { ...type.label, color: colors.textFaint, textTransform: 'none' as const },
-};

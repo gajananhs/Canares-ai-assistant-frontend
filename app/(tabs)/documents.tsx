@@ -19,11 +19,10 @@ import {
 } from '../../src/lib/documentAnalysis';
 import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, H2, IconHeading, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
-import { UploadCloud, FileText } from 'lucide-react-native';
 
 /**
  * The backend stores whatever the provider said, which for Gemini is a raw
@@ -228,7 +227,7 @@ export default function Documents() {
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => list.reload({ silent: true })} />}
     >
       <Card>
-        <IconHeading icon={<UploadCloud size={15} color={colors.accent} />}>Upload a document</IconHeading>
+        <H2>Upload a document</H2>
         <Body muted>PDFs, images and Office files go to the backend for OCR and AI analysis.</Body>
         <View style={{ height: spacing.md }} />
         <ErrorNote message={error ?? list.error} />
@@ -236,7 +235,7 @@ export default function Documents() {
       </Card>
 
       <Card>
-        <IconHeading icon={<FileText size={15} color={colors.accent} />}>Library</IconHeading>
+        <H2>Library</H2>
         {docs.length === 0 ? (
           <Empty title="No documents yet" hint="Upload one to get started." />
         ) : (

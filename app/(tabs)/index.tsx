@@ -16,20 +16,7 @@ import {
   type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
-import {
-  CalendarDays,
-  Clock3,
-  FileSearch,
-  Mic,
-  MessageCircle,
-  Paperclip,
-  Plus,
-  Send,
-  Sparkles,
-  Square,
-} from 'lucide-react-native';
-import { agent as agentApi, documents as documentsApi } from '../../src/api/endpoints';
+import { agent as agentApi } from '../../src/api/endpoints';
 import type {
   AgentApproval,
   AgentMessage,
@@ -40,7 +27,6 @@ import type {
 } from '../../src/api/types';
 import { entityId } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, Loading, Pill } from '../../src/components/ui';
-import { Markdown } from '../../src/components/Markdown';
 import { useAuth } from '../../src/auth/AuthContext';
 import { friendlyError, isTransient } from '../../src/lib/errors';
 import { storage, userScopedKey } from '../../src/lib/storage';
@@ -405,11 +391,7 @@ function MessageBubble({
   return (
     <View style={[styles.bubbleRow, mine ? styles.rowRight : styles.rowLeft]}>
       <View style={[styles.bubble, mine ? styles.userBubble : styles.assistantBubble]}>
-        {mine ? (
-          <Text style={[styles.bubbleText, styles.userText]}>{message.content}</Text>
-        ) : (
-          <Markdown text={message.content} />
-        )}
+        <Text style={[styles.bubbleText, mine && styles.userText]}>{message.content}</Text>
         {!mine ? <ImageThumbnails urls={extractImageUrlsFromText(message.content)} /> : null}
 
         {!mine && approval ? (
@@ -430,52 +412,23 @@ function MessageBubble({
   );
 }
 
-/** Three beating dots — shown while a run is queued/running with no step detail yet. */
-function ThinkingDots() {
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setTick((t) => (t + 1) % 3), 420);
-    return () => clearInterval(id);
-  }, []);
+/** Up arrow with a medium head and a short tail, drawn rather than typeset. */
+function SendArrow() {
   return (
-    <View style={styles.thinkingRow}>
-      {[0, 1, 2].map((d) => (
-        <View key={d} style={[styles.thinkingDot, tick === d && styles.thinkingDotActive]} />
-      ))}
+    <View style={styles.arrow}>
+      <View style={styles.arrowHead} />
+      <View style={styles.arrowShaft} />
     </View>
   );
 }
 
-const SUGGESTED_PROMPTS = [
-  { icon: CalendarDays, label: 'Schedule something', prompt: 'Schedule a meeting for tomorrow at 10am' },
-  { icon: Clock3, label: 'Set a reminder', prompt: 'Remind me to call the vendor this afternoon' },
-  { icon: FileSearch, label: 'Ask about a document', prompt: 'Summarize the document I uploaded' },
-  { icon: Sparkles, label: "What's new today", prompt: 'Give me a quick summary of today — calls, reminders and events' },
-] as const;
-
-function WelcomeScreen({ name, onPick }: { name?: string | null; onPick: (prompt: string) => void }) {
+/** A microphone drawn from views; the app carries no icon font. */
+function MicGlyph({ listening }: { listening: boolean }) {
   return (
-    <View style={styles.welcome}>
-      <View style={styles.welcomeMark}>
-        <Sparkles color={colors.accent} size={26} />
-      </View>
-      <Text style={styles.welcomeTitle}>{name ? `Hi ${name.split(' ')[0]}, what can I do?` : 'What can I do for you?'}</Text>
-      <Text style={styles.welcomeBody}>
-        Ask about your schedule, leave a message, or give it a goal in plain words — it plans the steps, calls the
-        tools it needs, and pauses for your approval before anything sensitive.
-      </Text>
-      <View style={styles.promptGrid}>
-        {SUGGESTED_PROMPTS.map((p) => (
-          <Pressable
-            key={p.label}
-            onPress={() => onPick(p.prompt)}
-            style={({ pressed, hovered }: any) => [styles.promptCard, (pressed || hovered) && styles.promptCardHover]}
-          >
-            <p.icon color={colors.accent} size={17} />
-            <Text style={styles.promptLabel}>{p.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+    <View style={styles.mic}>
+      <View style={[styles.micCapsule, listening && styles.micCapsuleActive]} />
+      <View style={[styles.micBase, listening && styles.micBaseActive]} />
+      <View style={[styles.micStem, listening && styles.micBaseActive]} />
     </View>
   );
 }
@@ -869,42 +822,6 @@ export default function Assistant() {
     }
   }
 
-  const [attaching, setAttaching] = useState(false);
-
-  /** Picks a file, uploads it to the document library, then drops a reference
-   *  into the draft so the next message can ask the documents specialist
-   *  about it by name — there is no separate "attach to this message" API. */
-  async function attachFile() {
-    try {
-      const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
-      if (picked.canceled || !picked.assets?.length) return;
-      const asset = picked.assets[0];
-      const form = new FormData();
-      if (Platform.OS === 'web') {
-        const file = (asset as unknown as { file?: File }).file;
-        if (!file) {
-          setSendError('Could not read the selected file.');
-          return;
-        }
-        form.append('file', file, asset.name);
-      } else {
-        form.append('file', {
-          uri: asset.uri,
-          name: asset.name,
-          type: asset.mimeType ?? 'application/octet-stream',
-        } as unknown as Blob);
-      }
-      setAttaching(true);
-      await documentsApi.upload(form);
-      setDraft((d) => (d ? `${d}\n` : '') + `About the document I just uploaded, "${asset.name}": `);
-      inputRef.current?.focus();
-    } catch (err) {
-      setSendError(friendlyError(err, 'Could not upload that file.'));
-    } finally {
-      setAttaching(false);
-    }
-  }
-
   const activeRunId = activeRun ? entityId(activeRun) : null;
   const micDisabled = sending || !!activeRun;
 
@@ -916,19 +833,16 @@ export default function Assistant() {
     >
       <View style={styles.modeRow}>
         <Pressable onPress={() => setMode('chat')} style={[styles.modeTab, mode === 'chat' && styles.modeTabActive]}>
-          <MessageCircle size={15} color={mode === 'chat' ? colors.accent : colors.textMuted} />
           <Text style={[styles.modeTabText, mode === 'chat' && styles.modeTabTextActive]}>Chat</Text>
         </Pressable>
         <Pressable
           onPress={() => setMode('history')}
           style={[styles.modeTab, mode === 'history' && styles.modeTabActive]}
         >
-          <Clock3 size={15} color={mode === 'history' ? colors.accent : colors.textMuted} />
           <Text style={[styles.modeTabText, mode === 'history' && styles.modeTabTextActive]}>Task history</Text>
         </Pressable>
         {mode === 'chat' && messages.length > 0 ? (
           <Pressable onPress={startNewConversation} style={styles.newChatButton} accessibilityRole="button">
-            <Plus size={14} color={colors.textMuted} />
             <Text style={styles.newChatText}>New conversation</Text>
           </Pressable>
         ) : null}
@@ -949,13 +863,14 @@ export default function Assistant() {
               <View style={styles.threadInner}>
                 <ErrorNote message={threadError} />
                 {messages.length === 0 && !activeRun ? (
-                  <WelcomeScreen
-                    name={user?.name}
-                    onPick={(prompt) => {
-                      setDraft(prompt);
-                      send(prompt);
-                    }}
-                  />
+                  <View style={styles.intro}>
+                    <Text style={styles.introTitle}>Canares AI Assistant</Text>
+                    <Text style={styles.introBody}>
+                      Ask about your schedule, leave a message, or give it a goal in plain words — it plans the
+                      steps, calls the tools it needs (calendar, reminders, documents, OCR, calls, WhatsApp), and
+                      pauses for your approval before any sensitive action.
+                    </Text>
+                  </View>
                 ) : (
                   messages.map((message) => {
                     const isLastAssistant =
@@ -979,7 +894,7 @@ export default function Assistant() {
                 {activeRun ? (
                   <View style={[styles.bubbleRow, styles.rowLeft]}>
                     <View style={[styles.bubble, styles.assistantBubble]}>
-                      {activeSteps.length === 0 && !activeApproval ? <ThinkingDots /> : null}
+                      <Text style={styles.bubbleText}>{activeRun.goal}</Text>
                       {activeApproval ? (
                         <ApprovalCard approval={activeApproval} onDecide={decideApproval} deciding={deciding} />
                       ) : null}
@@ -1007,26 +922,13 @@ export default function Assistant() {
             <ErrorNote message={sendError} />
 
             <View style={styles.composer}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Attach a document"
-                onPress={attachFile}
-                disabled={attaching || sending || !!activeRun}
-                style={({ pressed }) => [
-                  styles.micButton,
-                  (attaching || sending || !!activeRun) && styles.sendDisabled,
-                  pressed && styles.sendPressed,
-                ]}
-              >
-                {attaching ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Paperclip size={17} color={colors.textMuted} />}
-              </Pressable>
               <TextInput
                 ref={inputRef}
                 style={styles.input}
                 value={draft}
                 onChangeText={setDraft}
                 placeholder={activeRun ? 'Working on it…' : 'Ask me anything, or tell me what to do'}
-                placeholderTextColor={colors.textFaint}
+                placeholderTextColor={colors.textMuted}
                 multiline
                 maxLength={4000}
                 editable={!sending && !activeRun}
@@ -1048,7 +950,7 @@ export default function Assistant() {
                     pressed && styles.sendPressed,
                   ]}
                 >
-                  {listening ? <Square size={15} color={colors.onAccent} fill={colors.onAccent} /> : <Mic size={17} color={colors.textMuted} />}
+                  <MicGlyph listening={listening} />
                 </Pressable>
               ) : null}
               <Pressable
@@ -1062,7 +964,7 @@ export default function Assistant() {
                   pressed && styles.sendPressed,
                 ]}
               >
-                {sending ? <ActivityIndicator size="small" color={colors.onAccent} /> : <Send size={16} color={colors.onAccent} />}
+                {sending ? <ActivityIndicator size="small" color={colors.textOnDark} /> : <SendArrow />}
               </Pressable>
             </View>
 
@@ -1237,37 +1139,6 @@ const styles = StyleSheet.create({
   introTitle: { ...type.h1, color: colors.text },
   introBody: { ...type.body, color: colors.textMuted },
 
-  welcome: { paddingVertical: spacing.xxl, alignItems: 'center', gap: spacing.sm },
-  welcomeMark: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.lg,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xs,
-  },
-  welcomeTitle: { ...type.h1, color: colors.text, textAlign: 'center' },
-  welcomeBody: { ...type.body, color: colors.textMuted, textAlign: 'center', maxWidth: 480 },
-  promptGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'center', marginTop: spacing.md },
-  promptCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.md,
-  },
-  promptCardHover: { backgroundColor: colors.cardHover, borderColor: colors.borderStrong },
-  promptLabel: { ...type.small, color: colors.text, fontWeight: '600' },
-
-  thinkingRow: { flexDirection: 'row', gap: 5, paddingVertical: 4 },
-  thinkingDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.borderStrong },
-  thinkingDotActive: { backgroundColor: colors.accent },
-
   bubbleRow: { flexDirection: 'row', marginBottom: spacing.sm, width: '100%' },
   rowLeft: { justifyContent: 'flex-start' },
   rowRight: { justifyContent: 'flex-end' },
@@ -1278,10 +1149,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
   },
-  userBubble: { backgroundColor: colors.accent, borderBottomRightRadius: radius.sm },
-  assistantBubble: { ...edge, backgroundColor: colors.card, borderBottomLeftRadius: radius.sm },
+  userBubble: { backgroundColor: colors.blue100, borderBottomRightRadius: radius.sm, ...edge },
+  assistantBubble: { ...edge, backgroundColor: colors.surface, borderBottomLeftRadius: radius.sm },
   bubbleText: { ...type.body, color: colors.text },
-  userText: { color: colors.onAccent },
+  userText: { color: colors.text },
   showDetails: { ...type.small, color: colors.blue500, fontWeight: '600', marginTop: spacing.sm },
 
   pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', marginBottom: spacing.xs },

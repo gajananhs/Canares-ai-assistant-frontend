@@ -3,10 +3,9 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconHeading, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
-import { Phone, Users } from 'lucide-react-native';
 
 export default function Calls() {
   const data = useApi(
@@ -68,7 +67,7 @@ export default function Calls() {
       <ErrorNote message={data.error} />
 
       <Card>
-        <IconHeading icon={<Phone size={15} color={colors.accent} />}>Try the call assistant</IconHeading>
+        <H2>Try the call assistant</H2>
         <Body muted>Type what a caller would say and the backend handles it as a real call.</Body>
         <View style={{ height: spacing.md }} />
         <ErrorNote message={simError} />
@@ -99,7 +98,7 @@ export default function Calls() {
       </Card>
 
       <Card>
-        <IconHeading icon={<Phone size={15} color={colors.accent} />}>Call log</IconHeading>
+        <H2>Call log</H2>
         {callLog.length === 0 ? (
           <Empty title="No calls yet" hint="Run a simulation above to see one here." />
         ) : (
@@ -120,7 +119,7 @@ export default function Calls() {
       </Card>
 
       <Card>
-        <IconHeading icon={<Users size={15} color={colors.accent} />}>Contacts</IconHeading>
+        <H2>Contacts</H2>
         {contacts.length === 0 ? (
           <Body muted>No VIP contacts configured.</Body>
         ) : (
