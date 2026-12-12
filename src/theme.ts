@@ -1,9 +1,11 @@
 /**
- * Canares design system — flat / soft UI.
+ * Canares design system — clean enterprise SaaS.
  *
- * A pale, cool-tinted canvas with surfaces that are the same hue as the
- * page and separated from it by soft, diffuse shadows instead of borders.
- * Generous radii, pastel tone pairs, and a single blue accent.
+ * A pale, cool-tinted canvas with crisp white surfaces, separated by thin
+ * 1px borders rather than decoration. Elevation is a single restrained
+ * shadow used sparingly (the nav rail, nothing else) — never the paired
+ * dark/light counter-shadow of soft-UI/neumorphism, which reads as a dated
+ * design trend rather than considered enterprise software.
  */
 import { Platform, type ViewStyle } from 'react-native';
 
@@ -14,13 +16,7 @@ export const colors = {
   surfaceRaised: '#F4F6FA', // inputs, pressed states, chips
   surfaceSunken: '#EEF1F7', // headers, tab bar (same as canvas: flat)
 
-  // Legacy navy tokens, kept so existing screens stay consistent.
-  navy900: '#1F2A44',
-  navy800: '#2A3654',
-  navy700: '#FFFFFF',
-  navy600: '#F4F6FA',
-
-  // Content area uses 1px hairlines; the navigation rail keeps soft shadows.
+  // Content area uses 1px hairlines; the navigation rail keeps a single soft shadow.
   border: '#D5DBE8',
   borderSoft: '#E2E7F0',
 
@@ -57,10 +53,12 @@ export const spacing = {
 } as const;
 
 export const radius = {
-  sm: 3,
-  md: 4,
-  lg: 6,
-  pill: 4,
+  sm: 6,
+  md: 8,
+  lg: 10,
+  // Fully rounded regardless of the chip's height — was 4 (barely rounded, so every
+  // status badge rendered as a slightly-softened rectangle instead of an actual pill).
+  pill: 999,
 } as const;
 
 export const font = {
@@ -90,47 +88,36 @@ export const type = {
 } as const;
 
 /**
- * Soft-UI elevation. Each level pairs a dark, low-opacity drop shadow with
- * (on web) a white highlight from the opposite corner, which is what gives
- * the surface its "extruded from the page" look. Native has one shadow per
- * view, so it gets the drop shadow plus Android elevation.
+ * A single, restrained drop shadow — one direction, one soft edge, no
+ * counter-highlight. This is the Stripe/Linear elevation model: a surface
+ * reads as "above" the page from one subtle shadow, not from being carved
+ * out of it. Native has one shadow per view, so it gets the drop shadow
+ * plus Android elevation.
  */
-const SHADOW_DARK = 'rgba(122, 138, 178, 0.35)';
-const SHADOW_LIGHT = 'rgba(255, 255, 255, 0.95)';
+const SHADOW_COLOR = 'rgba(31, 42, 68, 0.12)';
 
-function raised(offset: number, blur: number, native: number): ViewStyle {
+function raised(offsetY: number, blur: number, native: number): ViewStyle {
   if (Platform.OS === 'web') {
     return {
-      boxShadow: `${offset}px ${offset}px ${blur}px ${SHADOW_DARK}, -${offset}px -${offset}px ${blur}px ${SHADOW_LIGHT}`,
+      boxShadow: `0px ${offsetY}px ${blur}px ${SHADOW_COLOR}`,
     } as ViewStyle;
   }
   return {
-    shadowColor: '#7A8AB2',
-    shadowOffset: { width: offset, height: offset },
-    shadowOpacity: 0.35,
+    shadowColor: '#1F2A44',
+    shadowOffset: { width: 0, height: offsetY },
+    shadowOpacity: 0.12,
     shadowRadius: blur / 2,
     elevation: native,
   };
 }
 
-function inset(): ViewStyle {
-  if (Platform.OS === 'web') {
-    return {
-      boxShadow: `inset 2px 2px 5px ${SHADOW_DARK}, inset -2px -2px 5px ${SHADOW_LIGHT}`,
-    } as ViewStyle;
-  }
-  return {};
-}
-
 export const shadow = {
-  /** Cards, list rows, bubbles. */
-  soft: raised(5, 14, 3),
-  /** Buttons, the active tab, floating controls. */
-  lifted: raised(7, 18, 5),
   /** Small chips and pills. */
-  tiny: raised(2, 6, 1),
-  /** Text inputs and pressed controls: pushed into the page. */
-  inset: inset(),
+  tiny: raised(1, 3, 1),
+  /** Cards, list rows, bubbles, the nav rail. */
+  soft: raised(2, 8, 3),
+  /** Buttons, the active tab, floating controls, modals. */
+  lifted: raised(4, 16, 6),
 } as const;
 
 /** Content-area surfaces: a crisp 1px outline, no shadow. */
