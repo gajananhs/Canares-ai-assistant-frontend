@@ -303,6 +303,22 @@ export function speak(text: string, options: SpeakOptions = {}): void {
   }
 }
 
+/** The currently-playing ElevenLabs clip, if any — tracked so stopSpeaking() can interrupt it too. */
+let activeClip: { pause(): void } | null = null;
+let activeClipUrl: string | null = null;
+
+function releaseActiveClip() {
+  activeClip = null;
+  if (activeClipUrl) {
+    try {
+      (globalWindow()?.URL as { revokeObjectURL(u: string): void } | undefined)?.revokeObjectURL(activeClipUrl);
+    } catch {
+      /* already revoked or unsupported */
+    }
+    activeClipUrl = null;
+  }
+}
+
 export function stopSpeaking(): void {
   const win = globalWindow();
   const synth = win?.speechSynthesis as { cancel(): void } | undefined;
@@ -310,6 +326,55 @@ export function stopSpeaking(): void {
     synth?.cancel();
   } catch {
     /* nothing was speaking */
+  }
+  try {
+    activeClip?.pause();
+  } catch {
+    /* already stopped */
+  }
+  releaseActiveClip();
+}
+
+/**
+ * Plays a synthesized voice clip (the ElevenLabs mp3 the backend returns for
+ * a chat reply) in the browser. Web only, like the rest of this file —
+ * native has no entry point here yet, so callers should check the platform
+ * (or just rely on this becoming a no-op) and fall back to speak() when this
+ * fails for any reason: no ElevenLabs configured, a network error, or a
+ * platform where blob audio isn't available.
+ */
+export function speakBlob(blob: Blob, options: { onEnd?: () => void } = {}): void {
+  const win = globalWindow();
+  const AudioCtor = win?.Audio as (new (src?: string) => {
+    play(): Promise<void>;
+    pause(): void;
+    onended: (() => void) | null;
+    onerror: (() => void) | null;
+  }) | undefined;
+  const URLCtor = win?.URL as { createObjectURL(b: Blob): string; revokeObjectURL(u: string): void } | undefined;
+
+  if (typeof AudioCtor !== 'function' || !URLCtor) {
+    options.onEnd?.();
+    return;
+  }
+
+  try {
+    stopSpeaking(); // only one voice plays at a time
+    const url = URLCtor.createObjectURL(blob);
+    const audio = new AudioCtor(url);
+    activeClip = audio;
+    activeClipUrl = url;
+
+    const finish = () => {
+      releaseActiveClip();
+      options.onEnd?.();
+    };
+    audio.onended = finish;
+    audio.onerror = finish;
+    void audio.play().catch(finish);
+  } catch {
+    releaseActiveClip();
+    options.onEnd?.();
   }
 }
 

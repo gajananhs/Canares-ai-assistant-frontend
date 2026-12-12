@@ -38,6 +38,8 @@ import {
   VOICE_TONE,
   pickFemaleVoice,
   speak,
+  speakBlob,
+  speakableText,
   stopSpeaking,
   type Listener,
 } from '../../src/lib/speech';
@@ -485,6 +487,12 @@ export default function Assistant() {
   const voiceOnAtRef = useRef(Number.MAX_SAFE_INTEGER);
   const startListeningRef = useRef<() => void>(() => {});
   const sendRef = useRef<(text: string) => void>(() => {});
+  /**
+   * Set after the ElevenLabs voice fails once (unset key, network error).
+   * Avoids retrying a slow failing fetch on every single reply for the rest
+   * of the session — the browser voice takes over silently instead.
+   */
+  const elevenLabsDownRef = useRef(false);
 
   // Restore (or start) the conversation on mount.
   useEffect(() => {
@@ -745,19 +753,45 @@ export default function Assistant() {
     }
 
     setSpeaking(true);
-    speak(last.content, {
-      lang: VOICE_LANG,
-      voice: voiceRef.current,
-      pitch: VOICE_TONE.pitch,
-      rate: VOICE_TONE.rate,
-      onEnd: () => {
-        setSpeaking(false);
-        if (handsFreeRef.current) {
-          handsFreeRef.current = false;
-          startListeningRef.current();
-        }
-      },
-    });
+    const onEnd = () => {
+      setSpeaking(false);
+      if (handsFreeRef.current) {
+        handsFreeRef.current = false;
+        startListeningRef.current();
+      }
+    };
+    const fallbackToBrowserVoice = () => {
+      speak(last.content, {
+        lang: VOICE_LANG,
+        voice: voiceRef.current,
+        pitch: VOICE_TONE.pitch,
+        rate: VOICE_TONE.rate,
+        onEnd,
+      });
+    };
+
+    if (elevenLabsDownRef.current) {
+      fallbackToBrowserVoice();
+      return;
+    }
+
+    // Same voice as the phone agent. Capped length: a long reply (a document
+    // summary, say) would be slow and costly to synthesize in full, and
+    // nobody is reading along with a voice note that long anyway.
+    const spoken = speakableText(last.content).slice(0, 1200);
+    if (!spoken) {
+      onEnd();
+      return;
+    }
+    agentApi
+      .speech(spoken)
+      .then(({ blob }) => {
+        speakBlob(blob, { onEnd });
+      })
+      .catch(() => {
+        elevenLabsDownRef.current = true;
+        fallbackToBrowserVoice();
+      });
   }, [messages, voiceOn, canSpeak]);
 
   const toggleVoice = useCallback(() => {
