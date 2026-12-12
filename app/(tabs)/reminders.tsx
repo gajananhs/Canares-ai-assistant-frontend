@@ -8,12 +8,13 @@ import {
   type CalendarEvent,
   type Reminder,
 } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconHeading, Loading, Pill } from '../../src/components/ui';
 import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { Timer, Calendar } from 'lucide-react-native';
 
 /**
  * One timeline from two sources: reminders the user sets (parsed by Gemini on
@@ -245,7 +246,7 @@ export default function Reminders() {
       ListHeaderComponent={
         <>
           <Card>
-            <H2>New reminder</H2>
+            <IconHeading icon={<Timer size={15} color={colors.accent} />}>New reminder</IconHeading>
             <Body muted>Write it the way you&apos;d say it — the assistant works out the time.</Body>
             <View style={{ height: spacing.md }} />
             <ErrorNote message={formError} />
@@ -261,7 +262,7 @@ export default function Reminders() {
           </Card>
 
           <Card>
-            <H2>Google Calendar</H2>
+            <IconHeading icon={<Calendar size={15} color={colors.accent} />}>Google Calendar</IconHeading>
             {!data.data?.googleConfigured ? (
               <Body muted>
                 Not available — the backend has no Google OAuth credentials set

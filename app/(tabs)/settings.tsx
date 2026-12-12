@@ -7,11 +7,13 @@ import { Link } from 'expo-router';
 import { notifications as notificationsApi, subscriptions, whatsappLink } from '../../src/api/endpoints';
 import type { WhatsappLink } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
-import { Body, Button, Card, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, ErrorNote, H2, IconHeading, Loading, Pill } from '../../src/components/ui';
 import { registerForPushNotifications } from '../../src/lib/pushNotifications';
 import { registerForWebPush } from '../../src/lib/webPush';
 import { useApi } from '../../src/lib/useApi';
-import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { Moon, Sun } from 'lucide-react-native';
+import { colors, radius, spacing, type, edge, setThemeMode, themeMode } from '../../src/theme';
+import { UserCircle, CreditCard, Wifi, Bell, MessageCircle } from 'lucide-react-native';
 
 export default function Settings() {
   const { user, signOut, busy } = useAuth();
@@ -49,7 +51,7 @@ export default function Settings() {
       <ErrorNote message={data.error} />
 
       <Card>
-        <H2>Account</H2>
+        <IconHeading icon={<UserCircle size={15} color={colors.accent} />}>Account</IconHeading>
         <Row label="Name" value={user?.name ?? '—'} />
         <Row label="Email" value={user?.email ?? '—'} />
         <Row label="Role" value={user?.role ?? '—'} />
@@ -63,7 +65,7 @@ export default function Settings() {
       </Card>
 
       <Card>
-        <H2>Subscription</H2>
+        <IconHeading icon={<CreditCard size={15} color={colors.accent} />}>Subscription</IconHeading>
         {data.data?.plan ? (
           <>
             <Row label="Plan" value={data.data.plan.plan?.name ?? data.data.plan.subscription.planId} />
@@ -90,7 +92,32 @@ export default function Settings() {
       <NotificationsCard pushEnabled={Boolean((data.data?.prefs as { pushEnabled?: boolean })?.pushEnabled)} />
 
       <Card>
-        <H2>Connection</H2>
+        <H2>Appearance</H2>
+        <View style={styles.themeRow}>
+          <Pressable
+            onPress={() => themeMode !== 'dark' && setThemeMode('dark')}
+            style={[styles.themeOption, themeMode === 'dark' && styles.themeOptionActive]}
+          >
+            <Moon size={16} color={themeMode === 'dark' ? colors.accent : colors.textMuted} />
+            <Text style={[styles.themeOptionText, themeMode === 'dark' && styles.themeOptionTextActive]}>Dark</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => themeMode !== 'light' && setThemeMode('light')}
+            style={[styles.themeOption, themeMode === 'light' && styles.themeOptionActive]}
+          >
+            <Sun size={16} color={themeMode === 'light' ? colors.accent : colors.textMuted} />
+            <Text style={[styles.themeOptionText, themeMode === 'light' && styles.themeOptionTextActive]}>Light</Text>
+          </Pressable>
+        </View>
+        {Platform.OS === 'web' ? (
+          <Body muted>Switching reloads the page.</Body>
+        ) : (
+          <Body muted>Switching applies the next time you open the app.</Body>
+        )}
+      </Card>
+
+      <Card>
+        <IconHeading icon={<Wifi size={15} color={colors.accent} />}>Connection</IconHeading>
         <Row label="API" value={API_BASE_URL} />
         <Row label="App version" value={Constants.expoConfig?.version ?? '0.1.0'} />
       </Card>
@@ -155,7 +182,7 @@ function NotificationsCard({ pushEnabled }: { pushEnabled: boolean }) {
 
   return (
     <Card>
-      <H2>Notifications</H2>
+      <IconHeading icon={<Bell size={15} color={colors.accent} />}>Notifications</IconHeading>
       <View style={{ marginBottom: spacing.sm }}>
         <Body muted>
           New WhatsApp messages, due reminders and upcoming events can alert you here. Turn on "Voice replies" in the
@@ -235,7 +262,7 @@ function WhatsappAgentCard({
 
   return (
     <Card>
-      <H2>Agent on WhatsApp</H2>
+      <IconHeading icon={<MessageCircle size={15} color={colors.accent} />}>Agent on WhatsApp</IconHeading>
       <Body muted>
         Message Canares AI directly on WhatsApp — same assistant, same memory and documents as
         here in the app.
@@ -327,6 +354,21 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   signOutRow: { alignItems: 'flex-end' },
+  themeRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
+  themeOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.cardRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  themeOptionActive: { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+  themeOptionText: { ...type.small, color: colors.textMuted, fontWeight: '600' },
+  themeOptionTextActive: { color: colors.accent },
   linkButton: {
     ...edge,
     borderRadius: radius.md,

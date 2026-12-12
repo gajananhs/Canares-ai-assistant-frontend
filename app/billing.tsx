@@ -5,7 +5,7 @@ import { ApiError } from '../src/api/client';
 import { subscriptions } from '../src/api/endpoints';
 import { entityId, type PaymentRecord, type Plan } from '../src/api/types';
 import { useAuth } from '../src/auth/AuthContext';
-import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, H2, IconHeading, Loading, Pill } from '../src/components/ui';
 import { friendlyError } from '../src/lib/errors';
 import {
   CheckoutDismissedError,
@@ -15,6 +15,7 @@ import {
 } from '../src/lib/razorpay';
 import { useApi } from '../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../src/theme';
+import { CreditCard, Gauge, Layers, Receipt } from 'lucide-react-native';
 
 function formatInr(rupees: number): string {
   return `₹${rupees.toLocaleString('en-IN')}`;
@@ -125,7 +126,7 @@ export default function Billing() {
         {note ? <Text style={styles.note}>{note}</Text> : null}
 
         <Card>
-          <H2>Current plan</H2>
+          <IconHeading icon={<CreditCard size={15} color={colors.accent} />}>Current plan</IconHeading>
           {current ? (
             <>
               <View style={styles.pillRow}>
@@ -148,7 +149,7 @@ export default function Billing() {
 
         {usage && limits ? (
           <Card>
-            <H2>Usage this period</H2>
+            <IconHeading icon={<Gauge size={15} color={colors.accent} />}>Usage this period</IconHeading>
             <Meter label="Documents" used={usage.documentsCount} limit={limits.maxDocuments} />
             <Meter label="OCR jobs" used={usage.ocrJobsCount} limit={limits.maxOcrJobsPerMonth} />
             <Meter label="Reminders" used={usage.remindersCount} limit={limits.maxReminders} />
@@ -156,7 +157,7 @@ export default function Billing() {
           </Card>
         ) : null}
 
-        <H2>Plans</H2>
+        <IconHeading icon={<Layers size={15} color={colors.accent} />}>Plans</IconHeading>
         {(data.data?.plans ?? []).map((plan) => {
           const isCurrent = plan.id === currentPlanId;
           const inr = typeof plan.monthlyPriceInr === 'number' ? plan.monthlyPriceInr : null;
@@ -220,7 +221,7 @@ export default function Billing() {
         ) : null}
 
         <Card>
-          <H2>Payment history</H2>
+          <IconHeading icon={<Receipt size={15} color={colors.accent} />}>Payment history</IconHeading>
           {(data.data?.payments ?? []).length === 0 ? (
             <Empty title="No payments yet" hint="Upgrades you make will be listed here." />
           ) : (

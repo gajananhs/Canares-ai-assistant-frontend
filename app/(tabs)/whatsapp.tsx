@@ -16,12 +16,13 @@ import { ApiError } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, H2, IconHeading, Loading, Pill } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
 import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
 import { usePoll } from '../../src/lib/usePoll';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { MessageCircle, MessagesSquare } from 'lucide-react-native';
 
 /** Meta only allows free-form text within 24h of the customer's last message. */
 function windowLabel(conversation: WhatsappConversation): string {
@@ -184,7 +185,7 @@ export default function Whatsapp() {
       <ErrorNote message={data.error} />
 
       <Card>
-        <H2>WhatsApp Business</H2>
+        <IconHeading icon={<MessageCircle size={15} color={colors.accent} />}>WhatsApp Business</IconHeading>
         {!status ? (
           <Body muted>Status unavailable.</Body>
         ) : !status.configured ? (
@@ -220,7 +221,7 @@ export default function Whatsapp() {
         <StartConversation onStarted={() => data.reload({ silent: true })} />
       ) : null}
 
-      <H2>Conversations</H2>
+      <IconHeading icon={<MessagesSquare size={15} color={colors.accent} />}>Conversations</IconHeading>
       {conversations.length === 0 ? (
         <Empty
           title="No conversations yet"

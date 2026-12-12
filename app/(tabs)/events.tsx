@@ -3,12 +3,13 @@ import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } 
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi } from '../../src/api/endpoints';
 import { entityId, type CalendarConnection, type CalendarEvent } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconHeading, Loading, Pill } from '../../src/components/ui';
 import { dayKey, describeWhen, isAllDay } from '../../src/lib/datetime';
 import { expandEventOccurrences } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { Calendar } from 'lucide-react-native';
 
 /** One occurrence of a calendar event, ready to render. */
 interface Occurrence {
@@ -159,7 +160,7 @@ export default function Events() {
       ListHeaderComponent={
         <>
           <Card>
-            <H2>Google Calendar</H2>
+            <IconHeading icon={<Calendar size={15} color={colors.accent} />}>Google Calendar</IconHeading>
             {!data.data?.googleConfigured ? (
               <Body muted>
                 Not available — the backend has no Google OAuth credentials set.
