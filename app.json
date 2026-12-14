@@ -43,7 +43,14 @@
           "backgroundColor": "#EEF1F7"
         }
       ],
-      "./plugins/withAndroidSoftInputPan.js"
+      "./plugins/withAndroidSoftInputPan.js",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Canares AI Assistant to use the microphone so you can talk to it instead of typing.",
+          "speechRecognitionPermission": "Allow Canares AI Assistant to recognize your speech."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

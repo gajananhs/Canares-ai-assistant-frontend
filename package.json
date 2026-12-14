@@ -5,8 +5,8 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
     "build:web": "expo export --platform web --output-dir dist && node scripts/postexport.mjs",
     "typecheck": "tsc --noEmit",
@@ -25,6 +25,7 @@
     "expo-router": "~58.1.0",
     "expo-secure-store": "~58.0.4",
     "expo-speech": "~58.0.4",
+    "expo-speech-recognition": "^58.2.0",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",

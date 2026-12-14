@@ -41,6 +41,7 @@ import {
   stopSpeaking,
   type Listener,
 } from '../../src/lib/speech';
+import { createNativeListener, nativeListenErrorText, nativeSpeak, nativeStopSpeaking } from '../../src/lib/nativeVoice';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
 import { colors, edge, radius, spacing, type } from '../../src/theme';
@@ -60,6 +61,12 @@ const VOICE_LANG = 'en-IN';
  * app's existing one.
  */
 const RUN_POLL_MS = 2000;
+
+/** Cancels whichever of the two speech engines might be mid-utterance — each is a no-op on the other platform, so calling both is always safe. */
+function stopAllSpeaking(): void {
+  stopSpeaking();
+  nativeStopSpeaking();
+}
 
 function newClientKey(): string {
   return `run_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -658,15 +665,23 @@ export default function Assistant() {
     return () => node.removeEventListener('keydown', onKeyDown);
   }, [threadLoaded, mode]);
 
-  // What the browser can do is only knowable on the client.
+  // What the platform can do: feature-detected from the browser on web, but
+  // always present on native once expo-speech-recognition/expo-speech are
+  // built in — there is nothing there to probe, unlike a browser.
   useEffect(() => {
-    const support = detectSpeech();
-    setCanListen(support.canListen);
-    setCanSpeak(support.canSpeak);
+    let unsubscribeVoices = () => {};
+    if (Platform.OS === 'web') {
+      const support = detectSpeech();
+      setCanListen(support.canListen);
+      setCanSpeak(support.canSpeak);
+      unsubscribeVoices = loadVoices((voices) => {
+        voiceRef.current = pickFemaleVoice(voices, VOICE_LANG);
+      });
+    } else {
+      setCanListen(true);
+      setCanSpeak(true);
+    }
     setSpeechReady(true);
-    const unsubscribe = loadVoices((voices) => {
-      voiceRef.current = pickFemaleVoice(voices, VOICE_LANG);
-    });
 
     // Restore the sound preference, but treat it as switched on *now* so an
     // old reply sitting in the restored thread is never read out on load.
@@ -677,8 +692,8 @@ export default function Assistant() {
       }
     });
     return () => {
-      unsubscribe();
-      stopSpeaking();
+      unsubscribeVoices();
+      stopAllSpeaking();
       listenerRef.current?.abort();
     };
   }, [voiceKey]);
@@ -690,24 +705,25 @@ export default function Assistant() {
       return;
     }
     // The microphone would otherwise pick up the assistant's own voice.
-    stopSpeaking();
+    stopAllSpeaking();
     setSpeaking(false);
     setVoiceNote('');
 
-    const listener = createListener({
+    const handlers = {
       lang: VOICE_LANG,
-      onResult: (transcript) => {
+      onResult: (transcript: string) => {
         handsFreeRef.current = true;
         setDraft('');
         sendRef.current(transcript);
       },
-      onError: (code) => {
+      onError: (code: string) => {
         handsFreeRef.current = false;
-        const text = listenErrorText(code);
+        const text = Platform.OS === 'web' ? listenErrorText(code) : nativeListenErrorText(code);
         if (text) setVoiceNote(text);
       },
       onEnd: () => setListening(false),
-    });
+    };
+    const listener = Platform.OS === 'web' ? createListener(handlers) : createNativeListener(handlers);
 
     if (!listener) {
       setVoiceNote('This browser cannot listen. Chrome or Edge can.');
@@ -745,25 +761,24 @@ export default function Assistant() {
     }
 
     setSpeaking(true);
-    speak(last.content, {
-      lang: VOICE_LANG,
-      voice: voiceRef.current,
-      pitch: VOICE_TONE.pitch,
-      rate: VOICE_TONE.rate,
-      onEnd: () => {
-        setSpeaking(false);
-        if (handsFreeRef.current) {
-          handsFreeRef.current = false;
-          startListeningRef.current();
-        }
-      },
-    });
+    const onEnd = () => {
+      setSpeaking(false);
+      if (handsFreeRef.current) {
+        handsFreeRef.current = false;
+        startListeningRef.current();
+      }
+    };
+    if (Platform.OS === 'web') {
+      speak(last.content, { lang: VOICE_LANG, voice: voiceRef.current, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate, onEnd });
+    } else {
+      nativeSpeak(last.content, { lang: VOICE_LANG, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate, onEnd });
+    }
   }, [messages, voiceOn, canSpeak]);
 
   const toggleVoice = useCallback(() => {
     setVoiceOn((on) => {
       if (on) {
-        stopSpeaking();
+        stopAllSpeaking();
         setSpeaking(false);
         handsFreeRef.current = false;
       } else {
