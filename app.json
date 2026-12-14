@@ -7,11 +7,6 @@
     "scheme": "canaresai",
     "userInterfaceStyle": "light",
     "backgroundColor": "#EEF1F7",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#EEF1F7"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.canares.aiassistant"
@@ -38,7 +33,15 @@
           "color": "#EEF1F7"
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#EEF1F7"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
