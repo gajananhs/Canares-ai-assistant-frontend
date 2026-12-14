@@ -4,6 +4,7 @@ import { Link, useRouter } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Button, Card, ErrorNote, Field } from '../../src/components/ui';
+import { routeAfterSignIn } from '../permissions-onboarding';
 import { colors, spacing, type } from '../../src/theme';
 
 export default function Register() {
@@ -26,7 +27,7 @@ export default function Register() {
     }
     try {
       await signUp({ name, email, password });
-      router.replace('/(tabs)');
+      router.replace(await routeAfterSignIn());
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not create the account.');
     }

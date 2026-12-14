@@ -4,6 +4,7 @@ import { Link, useRouter } from 'expo-router';
 import { ApiError, API_BASE_URL } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Button, Card, ErrorNote, Field } from '../../src/components/ui';
+import { routeAfterSignIn } from '../permissions-onboarding';
 import { colors, spacing, type } from '../../src/theme';
 
 export default function Login() {
@@ -21,7 +22,7 @@ export default function Login() {
     }
     try {
       await signIn(email, password);
-      router.replace('/(tabs)');
+      router.replace(await routeAfterSignIn());
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Sign in failed. Try again.');
     }

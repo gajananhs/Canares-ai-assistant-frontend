@@ -4,6 +4,7 @@ import { notifications as notificationsApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { registerForPushNotifications } from '../lib/pushNotifications';
 import { registerForWebPush } from '../lib/webPush';
+import { hasCompletedPermissionsOnboarding } from '../../app/permissions-onboarding';
 import { speakNotification } from '../lib/notificationSpeech';
 import { storage, userScopedKey } from '../lib/storage';
 import { usePoll } from '../lib/usePoll';
@@ -90,7 +91,15 @@ export function NotificationAlerts() {
     }
     let subscription: { remove(): void } | null = null;
 
-    void registerForPushNotifications();
+    // On a first native launch, permissions-onboarding.tsx is the one place
+    // that should trigger the actual OS permission dialog — if this fired
+    // unconditionally too, the dialog could appear before the onboarding
+    // screen's own explanation ever shows (a race between this mounting and
+    // that screen's "Allow notifications" button). Once onboarding has run
+    // once, this resumes registering on every launch as before.
+    void hasCompletedPermissionsOnboarding().then((done) => {
+      if (done) void registerForPushNotifications();
+    });
 
     void import('expo-notifications').then((Notifications) => {
       Notifications.setNotificationHandler({

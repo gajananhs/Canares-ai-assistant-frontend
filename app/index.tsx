@@ -1,14 +1,29 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Redirect } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../src/auth/AuthContext';
+import { hasCompletedPermissionsOnboarding } from './permissions-onboarding';
 import { colors, spacing, type } from '../src/theme';
 
-/** Entry gate: wait for the stored session, then route to tabs or login. */
+/** Entry gate: wait for the stored session, then route to tabs, login, or —
+ *  for a signed-in user on a native install that hasn't seen it yet — the
+ *  permissions onboarding screen first. */
 export default function Index() {
   const { user, initializing } = useAuth();
+  const [onboardingDone, setOnboardingDone] = useState<boolean | null>(null);
 
-  if (initializing) {
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void hasCompletedPermissionsOnboarding().then((done) => {
+      if (!cancelled) setOnboardingDone(done);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  if (initializing || (user && onboardingDone === null)) {
     return (
       <View style={styles.splash}>
         <Text style={styles.brand}>CANARES</Text>
@@ -18,7 +33,9 @@ export default function Index() {
     );
   }
 
-  return <Redirect href={user ? '/(tabs)' : '/(auth)/login'} />;
+  if (!user) return <Redirect href="/(auth)/login" />;
+  if (!onboardingDone) return <Redirect href="/permissions-onboarding" />;
+  return <Redirect href="/(tabs)" />;
 }
 
 const styles = StyleSheet.create({
