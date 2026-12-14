@@ -6,7 +6,6 @@
     "orientation": "portrait",
     "scheme": "canaresai",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
     "backgroundColor": "#EEF1F7",
     "splash": {
       "image": "./assets/splash-icon.png",
