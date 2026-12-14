@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { notifications as notificationsApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
-import { registerForPushNotifications } from '../lib/pushNotifications';
+import { refreshPushRegistrationIfGranted } from '../lib/pushNotifications';
 import { registerForWebPush } from '../lib/webPush';
 import { hasCompletedPermissionsOnboarding } from '../../app/permissions-onboarding';
 import { speakNotification } from '../lib/notificationSpeech';
@@ -91,14 +91,15 @@ export function NotificationAlerts() {
     }
     let subscription: { remove(): void } | null = null;
 
-    // On a first native launch, permissions-onboarding.tsx is the one place
-    // that should trigger the actual OS permission dialog — if this fired
-    // unconditionally too, the dialog could appear before the onboarding
-    // screen's own explanation ever shows (a race between this mounting and
-    // that screen's "Allow notifications" button). Once onboarding has run
-    // once, this resumes registering on every launch as before.
+    // permissions-onboarding.tsx (first launch) and the Settings "Enable
+    // push notifications" button are the only two places that should ever
+    // show the real OS permission dialog — a deliberate tap, not something
+    // that happens in the background. This effect only refreshes the push
+    // token for someone already granted (Expo tokens can rotate), and does
+    // nothing at all otherwise: never prompts, and never re-prompts on a
+    // later launch just because the user hasn't decided, or declined, before.
     void hasCompletedPermissionsOnboarding().then((done) => {
-      if (done) void registerForPushNotifications();
+      if (done) void refreshPushRegistrationIfGranted();
     });
 
     void import('expo-notifications').then((Notifications) => {

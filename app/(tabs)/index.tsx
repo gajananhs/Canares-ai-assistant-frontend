@@ -41,7 +41,14 @@ import {
   stopSpeaking,
   type Listener,
 } from '../../src/lib/speech';
-import { createNativeListener, nativeListenErrorText, nativeSpeak, nativeStopSpeaking } from '../../src/lib/nativeVoice';
+import {
+  createNativeListener,
+  isPermissionBlockedError,
+  nativeListenErrorText,
+  nativeSpeak,
+  nativeStopSpeaking,
+} from '../../src/lib/nativeVoice';
+import { openPermissionSettings } from '../../src/lib/permissions';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
 import { colors, edge, radius, spacing, type } from '../../src/theme';
@@ -481,6 +488,7 @@ export default function Assistant() {
   /** Reads replies aloud. Off by default: nobody wants a surprise voice. */
   const [voiceOn, setVoiceOn] = useState(false);
   const [voiceNote, setVoiceNote] = useState('');
+  const [voiceNoteBlocked, setVoiceNoteBlocked] = useState(false);
   const listenerRef = useRef<Listener | null>(null);
   const voiceRef = useRef<{ name: string; lang: string } | null>(null);
   /** True while a turn that began with the microphone is in flight. */
@@ -708,6 +716,7 @@ export default function Assistant() {
     stopAllSpeaking();
     setSpeaking(false);
     setVoiceNote('');
+    setVoiceNoteBlocked(false);
 
     const handlers = {
       lang: VOICE_LANG,
@@ -719,6 +728,7 @@ export default function Assistant() {
       onError: (code: string) => {
         handsFreeRef.current = false;
         const text = Platform.OS === 'web' ? listenErrorText(code) : nativeListenErrorText(code);
+        setVoiceNoteBlocked(Platform.OS !== 'web' && isPermissionBlockedError(code));
         if (text) setVoiceNote(text);
       },
       onEnd: () => setListening(false),
@@ -928,9 +938,14 @@ export default function Assistant() {
 
             {listening || speaking || voiceNote ? (
               <View style={styles.voiceStatus}>
-                <Text style={styles.voiceStatusText}>
+                <Text style={[styles.voiceStatusText, { flexShrink: 1 }]}>
                   {listening ? 'Listening…' : speaking ? 'Speaking…' : voiceNote}
                 </Text>
+                {!listening && !speaking && voiceNoteBlocked ? (
+                  <Pressable onPress={() => void openPermissionSettings()} hitSlop={8}>
+                    <Text style={[styles.voiceStatusText, styles.voiceStatusLink]}>Open Settings</Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
 
@@ -1221,7 +1236,14 @@ const styles = StyleSheet.create({
   approvalTool: { ...type.body, color: colors.text, fontWeight: '600' },
   approvalSummary: { ...type.small, color: colors.text },
 
-  voiceStatus: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
+  voiceStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xs,
+  },
+  voiceStatusLink: { textDecorationLine: 'underline', fontWeight: '600' },
   voiceStatusText: { ...type.small, color: colors.blue500 },
 
   composer: {

@@ -48,7 +48,12 @@ export function createNativeListener(handlers: ListenHandlers): Listener {
           const permission = await requestPermission('microphone');
           if (permission.status !== 'granted') {
             active = false;
-            handlers.onError?.('permission_denied');
+            // 'blocked' means Android won't show the system dialog again (the
+            // user permanently denied it, or denied it once before and ticked
+            // "don't ask again") — only then is "open Settings" the right
+            // next step. A plain 'denied' means tapping the mic again will
+            // show the real OS dialog, same as the first time.
+            handlers.onError?.(permission.status === 'blocked' ? 'permission_blocked' : 'permission_denied');
             handlers.onEnd?.();
             return;
           }
@@ -107,12 +112,20 @@ export function createNativeListener(handlers: ListenHandlers): Listener {
 
 /** Human-readable text for a native recognition error code, for the same voiceNote banner speech.ts's listenErrorText feeds on web. */
 export function nativeListenErrorText(code: string): string {
+  if (code === 'permission_blocked') {
+    return 'Microphone access is off for this app.';
+  }
   if (code === 'permission_denied' || code === 'not-allowed') {
-    return 'Microphone access is off for this app. Enable it in your phone’s app settings.';
+    return 'Microphone access is needed to listen — tap the mic again to allow it.';
   }
   if (code === 'no-speech') return ''; // nothing said — not worth a banner
   if (code === 'network') return 'No connection for voice input right now.';
   return 'Could not hear that.';
+}
+
+/** Whether a native recognition error code means the permission is permanently denied — i.e. Settings, not another tap, is the only way forward. */
+export function isPermissionBlockedError(code: string): boolean {
+  return code === 'permission_blocked';
 }
 
 export function nativeSpeak(text: string, options: SpeakOptions = {}): void {

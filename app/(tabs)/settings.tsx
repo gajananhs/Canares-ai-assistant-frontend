@@ -9,6 +9,7 @@ import type { WhatsappLink } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Button, Card, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { registerForPushNotifications } from '../../src/lib/pushNotifications';
+import { openPermissionSettings } from '../../src/lib/permissions';
 import { registerForWebPush } from '../../src/lib/webPush';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
@@ -111,7 +112,8 @@ export default function Settings() {
 const PUSH_STATUS_TEXT: Record<string, string> = {
   web: 'Not available in a browser — install the mobile app for push notifications.',
   simulator: 'Push notifications only work on a real device, not a simulator.',
-  permission_denied: 'Notification permission was denied. Allow it in your device settings, then try again.',
+  permission_denied: 'Notification permission is needed — tap again to allow it.',
+  permission_blocked: 'Notification permission is off for this app.',
   no_project_id: "This build isn't linked to an Expo project yet (run `eas init`), so push can't be set up yet.",
   error: 'Could not register this device just now. Try again in a moment.',
 };
@@ -132,10 +134,12 @@ const WEB_PUSH_STATUS_TEXT: Record<string, string> = {
 function NotificationsCard({ pushEnabled }: { pushEnabled: boolean }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [statusBlocked, setStatusBlocked] = useState(false);
 
   async function handleEnable() {
     setBusy(true);
     setStatus(null);
+    setStatusBlocked(false);
     try {
       if (Platform.OS === 'web') {
         const result = await registerForWebPush();
@@ -148,6 +152,7 @@ function NotificationsCard({ pushEnabled }: { pushEnabled: boolean }) {
       }
       const result = await registerForPushNotifications();
       setStatus(result.token ? 'Push notifications are on for this device.' : PUSH_STATUS_TEXT[result.reason ?? 'error']);
+      setStatusBlocked(result.reason === 'permission_blocked');
     } finally {
       setBusy(false);
     }
@@ -167,8 +172,11 @@ function NotificationsCard({ pushEnabled }: { pushEnabled: boolean }) {
         <Button title="Enable push notifications" onPress={handleEnable} loading={busy} />
       </View>
       {status ? (
-        <View style={{ marginTop: spacing.sm }}>
+        <View style={{ marginTop: spacing.sm, gap: spacing.xs }}>
           <Body muted>{status}</Body>
+          {statusBlocked ? (
+            <Button title="Open Settings" variant="secondary" size="small" onPress={() => void openPermissionSettings()} />
+          ) : null}
         </View>
       ) : null}
     </Card>
