@@ -828,8 +828,8 @@ export default function Assistant() {
   return (
     <KeyboardAvoidingView
       style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={90}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
       <View style={styles.modeRow}>
         <Pressable onPress={() => setMode('chat')} style={[styles.modeTab, mode === 'chat' && styles.modeTabActive]}>
