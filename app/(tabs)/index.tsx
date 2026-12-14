@@ -38,9 +38,12 @@ import {
   VOICE_TONE,
   pickFemaleVoice,
   speak,
+  speakBlob,
+  speakableText,
   stopSpeaking,
   type Listener,
 } from '../../src/lib/speech';
+import { prewarmKokoro, synthesizeWithKokoro } from '../../src/lib/kokoroSpeech';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
 import { colors, edge, radius, spacing, type } from '../../src/theme';
@@ -485,6 +488,12 @@ export default function Assistant() {
   const voiceOnAtRef = useRef(Number.MAX_SAFE_INTEGER);
   const startListeningRef = useRef<() => void>(() => {});
   const sendRef = useRef<(text: string) => void>(() => {});
+  /**
+   * Set after Kokoro fails once (model download blocked, WASM unsupported).
+   * Avoids retrying a slow failing model load on every single reply for the
+   * rest of the session — the browser voice takes over silently instead.
+   */
+  const kokoroDownRef = useRef(false);
 
   // Restore (or start) the conversation on mount.
   useEffect(() => {
@@ -674,6 +683,7 @@ export default function Assistant() {
       if (saved === '1') {
         voiceOnAtRef.current = Date.now();
         setVoiceOn(true);
+        prewarmKokoro(); // start the (~100MB) model download now, not when the first reply needs it
       }
     });
     return () => {
@@ -745,19 +755,45 @@ export default function Assistant() {
     }
 
     setSpeaking(true);
-    speak(last.content, {
-      lang: VOICE_LANG,
-      voice: voiceRef.current,
-      pitch: VOICE_TONE.pitch,
-      rate: VOICE_TONE.rate,
-      onEnd: () => {
-        setSpeaking(false);
-        if (handsFreeRef.current) {
-          handsFreeRef.current = false;
-          startListeningRef.current();
-        }
-      },
-    });
+    const onEnd = () => {
+      setSpeaking(false);
+      if (handsFreeRef.current) {
+        handsFreeRef.current = false;
+        startListeningRef.current();
+      }
+    };
+    const fallbackToBrowserVoice = () => {
+      speak(last.content, {
+        lang: VOICE_LANG,
+        voice: voiceRef.current,
+        pitch: VOICE_TONE.pitch,
+        rate: VOICE_TONE.rate,
+        onEnd,
+      });
+    };
+
+    if (kokoroDownRef.current) {
+      fallbackToBrowserVoice();
+      return;
+    }
+
+    // Kokoro (self-hosted, runs in-browser) instead of the system voice.
+    // Capped length: a long reply (a document summary, say) would take a
+    // while to synthesize, and nobody is reading along with a voice note
+    // that long anyway.
+    const spoken = speakableText(last.content).slice(0, 1200);
+    if (!spoken) {
+      onEnd();
+      return;
+    }
+    synthesizeWithKokoro(spoken)
+      .then((blob) => {
+        speakBlob(blob, { onEnd });
+      })
+      .catch(() => {
+        kokoroDownRef.current = true; // don't retry a failing model load on every reply this session
+        fallbackToBrowserVoice();
+      });
   }, [messages, voiceOn, canSpeak]);
 
   const toggleVoice = useCallback(() => {
@@ -768,6 +804,7 @@ export default function Assistant() {
         handsFreeRef.current = false;
       } else {
         voiceOnAtRef.current = Date.now();
+        prewarmKokoro();
       }
       void storage.set(voiceKey, on ? '0' : '1');
       return !on;
