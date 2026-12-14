@@ -1,0 +1,238 @@
+/**
+ * Centralized permission management — the single place that checks or
+ * requests an OS/browser permission, on either platform.
+ *
+ * This app only ever needs two real permissions:
+ *  - 'notifications' (POST_NOTIFICATIONS on Android 13+, Notification API on
+ *    web) — used by pushNotifications.ts / webPush.ts.
+ *  - 'microphone' (RECORD_AUDIO on Android, the Web Speech API's implicit
+ *    mic prompt on web) — used by nativeVoice.ts / speech.ts.
+ *
+ * `PermissionKind` is deliberately a closed union of just those two: per the
+ * Phase 1/2 audit, nothing else this app does (document picking, storage,
+ * camera — there is no camera use anywhere in the app) needs a runtime
+ * permission at all, and Android's "normal" permissions (INTERNET, VIBRATE)
+ * can never show a dialog for any app, by OS design — so there is nothing
+ * to add here for them. Adding a kind this service doesn't know about is a
+ * type error, not a runtime surprise.
+ *
+ * Every function here is safe to call on web — each one degrades to the
+ * right web-equivalent (or 'unsupported') rather than throwing, so callers
+ * (including code shared between platforms) never need their own
+ * Platform.OS branch just to ask "do I have this permission".
+ */
+import { Platform } from 'react-native';
+import * as Linking from 'expo-linking';
+import { detectSpeech } from './speech';
+
+export type PermissionKind = 'notifications' | 'microphone';
+
+export type PermissionStatus =
+  /** Usable right now. */
+  | 'granted'
+  /** Not granted yet, but requesting it can still show a dialog. */
+  | 'denied'
+  /** Not granted, and the OS/browser will no longer show a dialog — only
+   *  Settings (or, on web, the browser's own site settings) can change it. */
+  | 'blocked'
+  /** This platform/browser has no such permission at all (e.g. Safari has
+   *  no Web Speech API, so 'microphone' there is simply unsupported). */
+  | 'unsupported'
+  /** Status couldn't be determined without actually requesting (some
+   *  browsers expose no way to read permission state ahead of time). Treat
+   *  this the same as 'denied' for UI purposes — it's safe to request. */
+  | 'unknown';
+
+export interface PermissionCheckResult {
+  kind: PermissionKind;
+  status: PermissionStatus;
+  /** True when calling requestPermission() could still show a dialog. */
+  canAskAgain: boolean;
+}
+
+interface ExpoLikePermissionResponse {
+  granted: boolean;
+  canAskAgain: boolean;
+  status: string;
+}
+
+function fromExpoResponse(kind: PermissionKind, response: ExpoLikePermissionResponse): PermissionCheckResult {
+  if (response.granted) return { kind, status: 'granted', canAskAgain: true };
+  if (!response.canAskAgain) return { kind, status: 'blocked', canAskAgain: false };
+  return { kind, status: 'denied', canAskAgain: true };
+}
+
+function unsupported(kind: PermissionKind): PermissionCheckResult {
+  return { kind, status: 'unsupported', canAskAgain: false };
+}
+
+function unknown(kind: PermissionKind): PermissionCheckResult {
+  return { kind, status: 'unknown', canAskAgain: true };
+}
+
+// ---------------------------------------------------------------- notifications
+
+async function checkNotifications(): Promise<PermissionCheckResult> {
+  if (Platform.OS === 'web') {
+    if (typeof Notification === 'undefined') return unsupported('notifications');
+    if (Notification.permission === 'granted') return { kind: 'notifications', status: 'granted', canAskAgain: true };
+    if (Notification.permission === 'default') return { kind: 'notifications', status: 'denied', canAskAgain: true };
+    // 'denied': re-calling requestPermission() silently returns 'denied' again
+    // with no dialog — from the page's point of view that's permanent until
+    // the person changes it in the browser's own site settings.
+    return { kind: 'notifications', status: 'blocked', canAskAgain: false };
+  }
+
+  try {
+    const Notifications = await import('expo-notifications');
+    return fromExpoResponse('notifications', await Notifications.getPermissionsAsync());
+  } catch {
+    return unknown('notifications');
+  }
+}
+
+async function requestNotifications(): Promise<PermissionCheckResult> {
+  const current = await checkNotifications();
+  if (current.status !== 'denied' && current.status !== 'unknown') return current;
+
+  if (Platform.OS === 'web') {
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission === 'granted') return { kind: 'notifications', status: 'granted', canAskAgain: true };
+      return { kind: 'notifications', status: 'blocked', canAskAgain: false };
+    } catch {
+      return unknown('notifications');
+    }
+  }
+
+  try {
+    const Notifications = await import('expo-notifications');
+    // Android needs a channel before a notification can actually show, even
+    // though it isn't part of the permission dance itself.
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'default',
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: 'default',
+      });
+    }
+    return fromExpoResponse('notifications', await Notifications.requestPermissionsAsync());
+  } catch {
+    return unknown('notifications');
+  }
+}
+
+// ------------------------------------------------------------------ microphone
+
+/** Best-effort only: the Permissions API (and the 'microphone' name specifically)
+ *  isn't available in every browser (notably Safari), so a failure here just
+ *  means "ask when the user tries to use it" rather than a real error. */
+async function webMicrophoneQueryState(): Promise<'granted' | 'denied' | 'prompt' | null> {
+  try {
+    const nav = navigator as Navigator & {
+      permissions?: { query(opts: { name: string }): Promise<{ state: 'granted' | 'denied' | 'prompt' }> };
+    };
+    if (!nav.permissions?.query) return null;
+    const result = await nav.permissions.query({ name: 'microphone' });
+    return result.state;
+  } catch {
+    return null;
+  }
+}
+
+async function checkMicrophone(): Promise<PermissionCheckResult> {
+  if (Platform.OS === 'web') {
+    if (!detectSpeech().canListen) return unsupported('microphone');
+    const state = await webMicrophoneQueryState();
+    if (state === 'granted') return { kind: 'microphone', status: 'granted', canAskAgain: true };
+    if (state === 'denied') return { kind: 'microphone', status: 'blocked', canAskAgain: false };
+    if (state === 'prompt') return { kind: 'microphone', status: 'denied', canAskAgain: true };
+    return unknown('microphone'); // Permissions API unavailable (e.g. Safari)
+  }
+
+  try {
+    // Combined mic + (on iOS) speech-recognizer permission — matches what
+    // nativeVoice.ts already requests, so checking and requesting always
+    // agree on what "granted" means.
+    const { ExpoSpeechRecognitionModule } = await import('expo-speech-recognition');
+    return fromExpoResponse('microphone', await ExpoSpeechRecognitionModule.getPermissionsAsync());
+  } catch {
+    return unknown('microphone');
+  }
+}
+
+async function requestMicrophone(): Promise<PermissionCheckResult> {
+  const current = await checkMicrophone();
+  if (current.status !== 'denied' && current.status !== 'unknown') return current;
+
+  if (Platform.OS === 'web') {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      // No pre-flight possible on this browser — it will prompt the moment
+      // speech.ts actually starts listening instead. Nothing to do here.
+      return unknown('microphone');
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      return { kind: 'microphone', status: 'granted', canAskAgain: true };
+    } catch (err) {
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        return { kind: 'microphone', status: 'blocked', canAskAgain: false };
+      }
+      return unknown('microphone');
+    }
+  }
+
+  try {
+    const { ExpoSpeechRecognitionModule } = await import('expo-speech-recognition');
+    return fromExpoResponse('microphone', await ExpoSpeechRecognitionModule.requestPermissionsAsync());
+  } catch {
+    return unknown('microphone');
+  }
+}
+
+// --------------------------------------------------------------------- public
+
+const CHECKERS: Record<PermissionKind, () => Promise<PermissionCheckResult>> = {
+  notifications: checkNotifications,
+  microphone: checkMicrophone,
+};
+
+const REQUESTERS: Record<PermissionKind, () => Promise<PermissionCheckResult>> = {
+  notifications: requestNotifications,
+  microphone: requestMicrophone,
+};
+
+/** Reads current status without ever showing a dialog. */
+export async function checkPermission(kind: PermissionKind): Promise<PermissionCheckResult> {
+  return CHECKERS[kind]();
+}
+
+/** Checks every permission this app uses — e.g. for a Settings screen that
+ *  lists them all at once. */
+export async function checkAllPermissions(): Promise<PermissionCheckResult[]> {
+  return Promise.all((Object.keys(CHECKERS) as PermissionKind[]).map((kind) => CHECKERS[kind]()));
+}
+
+/**
+ * Requests a permission, but only actually shows a dialog when there's a
+ * dialog to show: already-granted and already-blocked are both returned
+ * as-is. A 'blocked' permission can only change via openPermissionSettings()
+ * — re-requesting it does nothing (or, on some Android OEMs, something
+ * confusing), so this never tries.
+ */
+export async function requestPermission(kind: PermissionKind): Promise<PermissionCheckResult> {
+  return REQUESTERS[kind]();
+}
+
+export function needsSettings(result: PermissionCheckResult): boolean {
+  return result.status === 'blocked';
+}
+
+/** Opens the OS Settings screen for this app. No-op on web — there is no
+ *  such screen; the person manages site permissions in the browser itself. */
+export async function openPermissionSettings(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  await Linking.openSettings();
+}

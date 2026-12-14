@@ -7,6 +7,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { notifications as notificationsApi } from '../api/endpoints';
+import { requestPermission } from './permissions';
 
 export interface PushRegistrationResult {
   token: string | null;
@@ -15,7 +16,8 @@ export interface PushRegistrationResult {
 }
 
 /**
- * Requests notification permission and registers this device's Expo push
+ * Requests notification permission (via permissions.ts, the one place that
+ * decides granted/denied/blocked) and registers this device's Expo push
  * token with the backend. Safe to call every time the app starts — Expo
  * returns the same token for the same install, and the backend registration
  * endpoint is an upsert.
@@ -23,30 +25,14 @@ export interface PushRegistrationResult {
 export async function registerForPushNotifications(): Promise<PushRegistrationResult> {
   if (Platform.OS === 'web') return { token: null, reason: 'web' };
 
-  // Both are native-only packages; importing them at module scope would
-  // break the web bundle, so they are loaded lazily here instead.
-  const [{ default: Device }, Notifications] = await Promise.all([
-    import('expo-device'),
-    import('expo-notifications'),
-  ]);
-
+  // Native-only package; importing it at module scope would break the web
+  // bundle, so it's loaded lazily here instead.
+  const { default: Device } = await import('expo-device');
   if (!Device.isDevice) return { token: null, reason: 'simulator' };
 
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'default',
-      importance: Notifications.AndroidImportance.HIGH,
-      sound: 'default',
-    });
-  }
-
-  const existing = await Notifications.getPermissionsAsync();
-  let status = existing.status;
-  if (status !== 'granted') {
-    const requested = await Notifications.requestPermissionsAsync();
-    status = requested.status;
-  }
-  if (status !== 'granted') return { token: null, reason: 'permission_denied' };
+  const Notifications = await import('expo-notifications');
+  const result = await requestPermission('notifications');
+  if (result.status !== 'granted') return { token: null, reason: 'permission_denied' };
 
   // Requires `eas init` to have set this; there is no way to mint one from
   // here, since it is tied to the developer's own Expo account.

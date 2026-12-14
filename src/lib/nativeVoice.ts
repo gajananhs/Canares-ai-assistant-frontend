@@ -13,6 +13,7 @@
  * module on web.
  */
 import { Platform } from 'react-native';
+import { requestPermission } from './permissions';
 import { pickFemaleVoice, speakableText, VOICE_TONE, type Listener, type ListenHandlers, type SpeakOptions } from './speech';
 
 let recognitionModulePromise: Promise<typeof import('expo-speech-recognition')> | null = null;
@@ -44,8 +45,8 @@ export function createNativeListener(handlers: ListenHandlers): Listener {
       void (async () => {
         try {
           const { ExpoSpeechRecognitionModule } = await loadRecognitionModule();
-          const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-          if (!permission.granted) {
+          const permission = await requestPermission('microphone');
+          if (permission.status !== 'granted') {
             active = false;
             handlers.onError?.('permission_denied');
             handlers.onEnd?.();
