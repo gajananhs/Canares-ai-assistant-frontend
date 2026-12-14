@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "com.canares.aiassistant",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#EEF1F7"
