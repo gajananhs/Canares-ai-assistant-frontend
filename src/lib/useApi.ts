@@ -27,7 +27,18 @@ export function useApi<T>(fetcher: () => Promise<T>, deps: unknown[] = []): ApiH
       try {
         setData(await run());
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : 'Something went wrong.');
+        // err.message for a NETWORK_ERROR is always the same hardcoded string
+        // ("Cannot reach the CanaresAI backend.") set in client.ts's catch-all —
+        // it never carries the real native fetch failure. That failure is
+        // captured as err.details.underlying but was never read here, so every
+        // screen built on this hook (list loads included) has been showing the
+        // same generic text no matter what actually went wrong underneath.
+        const underlying =
+          err instanceof ApiError && err.details && typeof err.details === 'object' && 'underlying' in err.details
+            ? String((err.details as { underlying?: unknown }).underlying)
+            : null;
+        const base = err instanceof ApiError ? err.message : 'Something went wrong.';
+        setError(underlying ? `${base} (${underlying})` : base);
       } finally {
         setLoading(false);
         setRefreshing(false);
