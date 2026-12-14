@@ -137,7 +137,10 @@ export const documents = {
   summary: (id: string) => api.get<Record<string, unknown>>(`/documents/${id}/summary`),
   content: (id: string) => fetchPrivateFile(`/documents/${id}/content`),
   remove: (id: string) => api.del<{ deleted: boolean }>(`/documents/${id}`),
-  upload: (form: FormData) => api.upload<DocumentItem>('/documents/upload', form),
+  // SLOW_TIMEOUT_MS, not the default: this is the one request that can stack
+  // a Render cold-start wait (up to ~a minute) on top of real file-transfer
+  // time, unlike every other request here which only waits on the former.
+  upload: (form: FormData) => api.upload<DocumentItem>('/documents/upload', form, { timeoutMs: SLOW_TIMEOUT_MS }),
 };
 
 export const documentChats = {
@@ -159,7 +162,8 @@ export const documentChats = {
 export const ocr = {
   list: () => api.get<unknown>('/ocr').then((d) => unwrapList<Record<string, unknown>>(d, 'jobs')),
   get: (id: string) => api.get<Record<string, unknown>>(`/ocr/${id}`),
-  upload: (form: FormData) => api.upload<Record<string, unknown>>('/ocr/upload', form),
+  upload: (form: FormData) =>
+    api.upload<Record<string, unknown>>('/ocr/upload', form, { timeoutMs: SLOW_TIMEOUT_MS }),
   reprocess: (id: string) => api.post<Record<string, unknown>>(`/ocr/${id}/reprocess`),
   remove: (id: string) => api.del<{ deleted: boolean }>(`/ocr/${id}`),
 };

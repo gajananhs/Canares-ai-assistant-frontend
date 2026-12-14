@@ -136,7 +136,16 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
         'The server took too long to respond. It may have been asleep — try again.'
       );
     }
-    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the CanaresAI backend.');
+    // The generic message above is all a user needs, but on its own it's
+    // indistinguishable from a real DNS/connectivity failure — which made a
+    // very different native-only cause (a FormData upload whose native fetch
+    // throws for a reason that has nothing to do with reachability) look
+    // identical to "no internet". Logging the underlying error here costs
+    // nothing and is the one thing that makes the next occurrence
+    // diagnosable from a Metro/logcat capture instead of a guess.
+    const underlying = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    if (__DEV__) console.warn('[api] fetch failed', { path, method, form: Boolean(form), underlying });
+    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the CanaresAI backend.', { underlying });
   }
   clearTimeout(timer);
 
