@@ -95,7 +95,17 @@ export default function Documents() {
       await documentsApi.upload(form);
       await list.reload({ silent: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Upload failed.');
+      // The generic "Cannot reach..." message alone has never been enough to
+      // diagnose this on a release build, where __DEV__ is false and the
+      // console.warn in client.ts never fires — this is the one place a
+      // person actually sees the result, so the real native error (when we
+      // have one) needs to ride along in the visible text, not just a log.
+      const underlying =
+        err instanceof ApiError && err.details && typeof err.details === 'object' && 'underlying' in err.details
+          ? String((err.details as { underlying?: unknown }).underlying)
+          : null;
+      const base = err instanceof ApiError ? err.message : 'Upload failed.';
+      setError(underlying ? `${base} (${underlying})` : base);
     } finally {
       setUploading(false);
     }
