@@ -9,7 +9,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { colors, edge, radius, spacing, type } from '../theme';
+import { colors, edge, radius, shadow, spacing, type } from '../theme';
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   return <View style={[styles.screen, style]}>{children}</View>;
@@ -114,10 +114,12 @@ export function Button({
 }
 
 export function Pill({ text, tone = 'neutral' }: { text: string; tone?: 'neutral' | 'good' | 'warn' | 'bad' }) {
-  const toneStyle =
-    tone === 'good' ? styles.pillGood : tone === 'warn' ? styles.pillWarn : tone === 'bad' ? styles.pillBad : null;
+  const dotStyle =
+    tone === 'good' ? styles.dotGood : tone === 'warn' ? styles.dotWarn : tone === 'bad' ? styles.dotBad : styles.dotNeutral;
   return (
-    <View style={[styles.pill, toneStyle]}>
+    <View style={styles.pill}>
+      {/* A small diamond marker, not a filled badge — a status indicator, not a sticker. */}
+      <View style={[styles.dot, dotStyle]} />
       <Text style={styles.pillText}>{text}</Text>
     </View>
   );
@@ -163,7 +165,7 @@ const styles = StyleSheet.create({
   h2: { ...type.h2, color: colors.text, marginBottom: spacing.sm },
   body: { ...type.body, color: colors.text },
   muted: { color: colors.textMuted },
-  label: { ...type.label, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6 },
+  label: { ...type.label, color: colors.textMuted },
   field: { marginBottom: spacing.md, gap: spacing.xs },
   input: {
     ...edge,
@@ -191,7 +193,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     minWidth: 72,
   },
-  buttonPrimary: { backgroundColor: colors.blue500 },
+  buttonPrimary: { backgroundColor: colors.blue500, ...shadow.lifted },
   buttonSecondary: { backgroundColor: colors.blue100 },
   buttonGhost: { backgroundColor: colors.surface, ...edge },
   buttonDanger: { backgroundColor: colors.danger },
@@ -214,15 +216,25 @@ const styles = StyleSheet.create({
   buttonTextLinkDanger: { color: colors.dangerText },
   buttonTextDark: { color: colors.text },
   pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     alignSelf: 'flex-start',
-    backgroundColor: colors.blue100,
-    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.sm,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
+    paddingVertical: 4,
+    ...edge,
   },
-  pillGood: { backgroundColor: colors.successSoft },
-  pillWarn: { backgroundColor: colors.warningSoft },
-  pillBad: { backgroundColor: colors.dangerSoft },
+  dot: {
+    width: 6,
+    height: 6,
+    transform: [{ rotate: '45deg' }],
+  },
+  dotNeutral: { backgroundColor: colors.textMuted },
+  dotGood: { backgroundColor: colors.success },
+  dotWarn: { backgroundColor: colors.warning },
+  dotBad: { backgroundColor: colors.danger },
   pillText: { ...type.label, color: colors.text },
   pillTextMuted: { ...type.label, color: colors.textMuted },
   errorNote: {
