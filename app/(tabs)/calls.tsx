@@ -3,7 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
@@ -104,6 +104,7 @@ export default function Calls() {
         ) : (
           callLog.map((call, i) => (
             <View key={entityId(call) || String(i)} style={styles.row}>
+              <IconTile icon="📞" />
               <View style={styles.rowMain}>
                 <Text style={styles.rowTitle}>{call.callerNumber}</Text>
                 <Text style={styles.rowMeta}>
@@ -125,6 +126,7 @@ export default function Calls() {
         ) : (
           contacts.map((contact, i) => (
             <View key={entityId(contact) || String(i)} style={styles.row}>
+              <IconTile icon="👤" />
               <View style={styles.rowMain}>
                 <Text style={styles.rowTitle}>{contact.name}</Text>
                 <Text style={styles.rowMeta}>{contact.phoneNumber}</Text>

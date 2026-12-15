@@ -3,7 +3,7 @@ import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } 
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi } from '../../src/api/endpoints';
 import { entityId, type CalendarConnection, type CalendarEvent } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { dayKey, describeWhen, isAllDay } from '../../src/lib/datetime';
 import { expandEventOccurrences } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
@@ -343,6 +343,7 @@ function EventCard({
 
   return (
     <View style={styles.item}>
+      <IconTile icon="📅" tone={event.source === 'google' ? 'good' : 'warn'} />
       <View style={styles.itemMain}>
         <View style={styles.pillRow}>
           <Pill
@@ -425,8 +426,11 @@ const styles = StyleSheet.create({
     borderLeftColor: colors.success,
     padding: spacing.lg,
     marginBottom: spacing.sm,
+    flexDirection: 'row',
+    gap: spacing.md,
+    alignItems: 'flex-start',
   },
-  itemMain: { gap: spacing.xs },
+  itemMain: { flex: 1, gap: spacing.xs },
   pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
   itemTitle: { ...type.body, color: colors.text, fontWeight: '600' },
   itemMeta: { ...type.small, color: colors.textMuted },

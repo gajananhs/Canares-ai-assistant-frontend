@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Redirect } from 'expo-router';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../src/auth/AuthContext';
+import { Logo } from '../src/components/Logo';
 import { hasCompletedPermissionsOnboarding } from './permissions-onboarding';
-import { colors, spacing, type } from '../src/theme';
+import { colors, spacing } from '../src/theme';
 
 /** Entry gate: wait for the stored session, then route to tabs, login, or —
  *  for a signed-in user on a native install that hasn't seen it yet — the
@@ -26,8 +27,7 @@ export default function Index() {
   if (initializing || (user && onboardingDone === null)) {
     return (
       <View style={styles.splash}>
-        <Text style={styles.brand}>CANARES</Text>
-        <Text style={styles.sub}>AI Assistant</Text>
+        <Logo />
         <ActivityIndicator color={colors.blue400} style={{ marginTop: spacing.xl }} />
       </View>
     );
@@ -40,6 +40,4 @@ export default function Index() {
 
 const styles = StyleSheet.create({
   splash: { flex: 1, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  brand: { ...type.h1, color: colors.text, letterSpacing: 4 },
-  sub: { ...type.body, color: colors.textMuted, letterSpacing: 2, marginTop: spacing.xs },
 });
