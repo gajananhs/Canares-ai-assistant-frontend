@@ -91,16 +91,30 @@ export async function hasLocallyRegisteredPushToken(): Promise<boolean> {
 export async function registerForPushNotifications(): Promise<PushRegistrationResult> {
   if (Platform.OS === 'web') return { token: null, reason: 'web' };
 
-  // Native-only package; importing it at module scope would break the web
-  // bundle, so it's loaded lazily here instead.
-  const { default: Device } = await import('expo-device');
-  if (!Device.isDevice) return { token: null, reason: 'simulator' };
+  try {
+    // Native-only package; importing it at module scope would break the web
+    // bundle, so it's loaded lazily here instead.
+    const { default: Device } = await import('expo-device');
+    if (!Device.isDevice) return { token: null, reason: 'simulator' };
 
-  const Notifications = await import('expo-notifications');
-  const result = await requestPermission('notifications');
-  if (result.status !== 'granted') return { token: null, reason: reasonForStatus(result.status) };
+    const Notifications = await import('expo-notifications');
+    const result = await requestPermission('notifications');
+    if (result.status !== 'granted') return { token: null, reason: reasonForStatus(result.status) };
 
-  return fetchAndRegisterToken(Notifications);
+    return await fetchAndRegisterToken(Notifications);
+  } catch {
+    // Previously nothing here caught a failure from the dynamic imports or
+    // requestPermission() itself (fetchAndRegisterToken already guards its
+    // own work, but this function didn't guard the steps before it) — so a
+    // native-level throw (e.g. expo-notifications' Android init failing,
+    // which can happen if Firebase isn't wired up correctly) propagated all
+    // the way out of the Settings screen's button handler with nothing to
+    // catch it. In a release build that meant the button appeared to do
+    // nothing at all: no status text, no crash, no visible sign of failure.
+    // Converting it to a known reason restores the one thing the UI relies
+    // on — that this always resolves to a result, never throws.
+    return { token: null, reason: 'error' };
+  }
 }
 
 /**
@@ -114,12 +128,20 @@ export async function registerForPushNotifications(): Promise<PushRegistrationRe
 export async function refreshPushRegistrationIfGranted(): Promise<PushRegistrationResult> {
   if (Platform.OS === 'web') return { token: null, reason: 'web' };
 
-  const { default: Device } = await import('expo-device');
-  if (!Device.isDevice) return { token: null, reason: 'simulator' };
+  try {
+    const { default: Device } = await import('expo-device');
+    if (!Device.isDevice) return { token: null, reason: 'simulator' };
 
-  const current = await checkPermission('notifications');
-  if (current.status !== 'granted') return { token: null, reason: reasonForStatus(current.status) };
+    const current = await checkPermission('notifications');
+    if (current.status !== 'granted') return { token: null, reason: reasonForStatus(current.status) };
 
-  const Notifications = await import('expo-notifications');
-  return fetchAndRegisterToken(Notifications);
+    const Notifications = await import('expo-notifications');
+    return await fetchAndRegisterToken(Notifications);
+  } catch {
+    // Same guard as registerForPushNotifications above — this one runs
+    // automatically on every app launch with nothing watching for a thrown
+    // exception at the call site, so a native-level failure here must not
+    // propagate any further than this function.
+    return { token: null, reason: 'error' };
+  }
 }
