@@ -18,6 +18,46 @@ export const API_PREFIX = '/api/v1';
 export const DEFAULT_TIMEOUT_MS = 75_000;
 export const SLOW_TIMEOUT_MS = 120_000;
 
+/**
+ * Best-effort classification of a native fetch failure into something more
+ * useful than "network error". Important limitation, stated plainly rather
+ * than glossed over: React Native's `fetch` on Android collapses almost
+ * every underlying native cause (DNS failure, TLS/certificate failure, the
+ * connection being refused, the device being offline) into the *same*
+ * `TypeError: Network request failed`, with no machine-readable code — this
+ * is a known limitation of RN's networking layer, not something this app can
+ * fix from JS. So this function pattern-matches substrings that occasionally
+ * DO come through (a Java exception class name, when the bridge happens to
+ * forward one) and labels those; anything that doesn't match a known
+ * pattern keeps the real message, verbatim, in `detail` — it is never
+ * replaced with a guess, and it's always available even when `label` can't
+ * be more specific than "Connection problem".
+ */
+function classifyNativeFetchError(err: unknown): { label: string; detail: string } {
+  const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+  const text = detail.toLowerCase();
+
+  if (/unknownhostexception|unable to resolve host|enotfound/.test(text)) {
+    return { label: 'Could not resolve the server address (DNS)', detail };
+  }
+  if (/sslhandshake|ssl|certpathvalidator|certificateexception|trust anchor/.test(text)) {
+    return { label: 'Secure connection (TLS) failed', detail };
+  }
+  if (/connect_rejected|econnrefused|connection refused/.test(text)) {
+    return { label: 'The server refused the connection', detail };
+  }
+  if (/enoent|no such file|filenotfoundexception|eisdir|eacces|permission denied/.test(text)) {
+    return { label: 'The selected file could not be read', detail };
+  }
+  if (/formdata|serializ/.test(text)) {
+    return { label: 'Could not prepare the file for upload', detail };
+  }
+  if (/network request failed|einval|socket|econnreset|network is unreachable|enetunreach/.test(text)) {
+    return { label: 'Connection problem', detail };
+  }
+  return { label: 'Connection problem', detail };
+}
+
 /** Error carrying the backend's own code and HTTP status. */
 export class ApiError extends Error {
   status: number;
@@ -143,9 +183,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     // identical to "no internet". Logging the underlying error here costs
     // nothing and is the one thing that makes the next occurrence
     // diagnosable from a Metro/logcat capture instead of a guess.
-    const underlying = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    const { label, detail: underlying } = classifyNativeFetchError(err);
     if (__DEV__) console.warn('[api] fetch failed', { path, method, form: Boolean(form), underlying });
-    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the CanaresAI backend.', { underlying });
+    throw new ApiError(0, 'NETWORK_ERROR', `${label}.`, { underlying });
   }
   clearTimeout(timer);
 

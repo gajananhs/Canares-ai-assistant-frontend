@@ -22,7 +22,11 @@ export function describeError(code: string, message: string, fallback: string): 
     return 'The server took too long to respond. It may have been asleep — try again.';
   }
   if (code === 'NETWORK_ERROR') {
-    return 'Cannot reach the backend. Check your connection and try again.';
+    // `message` here is already classifyNativeFetchError's own label
+    // (client.ts) — e.g. "Connection problem." or "Could not resolve the
+    // server address (DNS)." — specific to this failure, not a generic
+    // fallback string that would throw that classification away.
+    return raw || 'Cannot reach the backend. Check your connection and try again.';
   }
 
   // Strip an embedded JSON blob from anything else rather than printing it.

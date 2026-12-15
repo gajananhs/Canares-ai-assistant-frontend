@@ -61,17 +61,42 @@ export default function Documents() {
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  /** Must match the backend's multer limit (documents.routes.js: 25 * 1024 * 1024) —
+   *  checked here so a too-large file fails fast with a plain explanation
+   *  instead of after a slow upload attempt, ending in the backend's own 413. */
+  const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
   /** Picks a file and posts it as multipart/form-data to /documents/upload. */
   async function pickAndUpload() {
     setError(null);
+    let picked: DocumentPicker.DocumentPickerResult;
     try {
-      const picked = await DocumentPicker.getDocumentAsync({
+      // No `type` filter: every format this screen is meant to support (PDF,
+      // DOCX, DOC, TXT, CSV, Markdown, images) is already reachable through
+      // Android's own "Browse" / provider chooser when nothing restricts it;
+      // adding one would only narrow what shows, never fix an upload issue.
+      picked = await DocumentPicker.getDocumentAsync({
         copyToCacheDirectory: true,
         multiple: false,
       });
-      if (picked.canceled || !picked.assets?.length) return;
+    } catch (err) {
+      // A real failure from the native picker/SAF layer itself (provider
+      // crashed, storage permission revoked at the OS level mid-pick, etc.)
+      // — distinct from the person just cancelling, which never throws.
+      setError(err instanceof Error ? `Could not open the file picker. (${err.name}: ${err.message})` : 'Could not open the file picker.');
+      return;
+    }
+    if (picked.canceled || !picked.assets?.length) return;
 
-      const asset = picked.assets[0];
+    const asset = picked.assets[0];
+    if (typeof asset.size === 'number' && asset.size > MAX_UPLOAD_BYTES) {
+      setError(
+        `"${asset.name}" is ${humanSize(asset.size)}, which is over the ${humanSize(MAX_UPLOAD_BYTES)} limit. Choose a smaller file.`
+      );
+      return;
+    }
+
+    try {
       const form = new FormData();
 
       if (Platform.OS === 'web') {
