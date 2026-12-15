@@ -4,7 +4,7 @@
  * Grounded in what this app actually is: an operations assistant for a
  * precision-manufacturing and automation company, not a consumer utility.
  * The reference point is an instrument panel, not a greeting-card app —
- * dark graphite canvas, flat hairline surfaces (no drop shadows, no
+ * a crisp light canvas, flat hairline surfaces (no drop shadows, no
  * neumorphic counter-shadows), one precise accent, and square-cornered
  * status tags instead of soft pill badges. Field labels are sentence case
  * with light tracking rather than shouted uppercase, which is the default
@@ -13,37 +13,37 @@
 import { Platform, type ViewStyle } from 'react-native';
 
 export const colors = {
-  // Canvas and surfaces — cool graphite, not pure black.
-  surfaceAlt: '#12151B', // page background
-  surface: '#1A1F27', // cards
-  surfaceRaised: '#222834', // inputs, chips, pressed states
-  surfaceSunken: '#0D0F13', // header, tab bar — darkest layer
+  // Canvas and surfaces — cool off-white, not stark white-on-white.
+  surfaceAlt: '#F3F5F9', // page background
+  surface: '#FFFFFF', // cards
+  surfaceRaised: '#EEF1F7', // inputs, chips, pressed states, icon tiles
+  surfaceSunken: '#FFFFFF', // header, tab bar — same white, separated by a hairline
 
   // Hairlines, not shadows, do the separating.
-  border: 'rgba(255, 255, 255, 0.09)',
-  borderSoft: 'rgba(255, 255, 255, 0.05)',
+  border: '#DEE2EC',
+  borderSoft: '#EAEDF4',
 
   // One accent: a precise steel blue, echoing the Canares "Union" mark.
-  blue500: '#5C8DF2',
-  blue400: '#86AAF5',
-  blue100: 'rgba(92, 141, 242, 0.16)',
+  blue500: '#3E6FE0',
+  blue400: '#6A90EB',
+  blue100: '#E2E9FC',
 
-  text: '#E7EAF1',
-  textMuted: '#8991A6',
-  textOnDark: '#F3F5FA',
-  textOnDarkMuted: '#8991A6',
+  text: '#1C2333',
+  textMuted: '#6C7690',
+  textOnDark: '#FFFFFF',
+  textOnDarkMuted: '#A7AFC4',
 
-  success: '#3FD79A',
-  successSoft: 'rgba(63, 215, 154, 0.14)',
-  successText: '#3FD79A',
+  success: '#1F9A6B',
+  successSoft: '#DFF6EC',
+  successText: '#157A55',
 
-  warning: '#E8B454',
-  warningSoft: 'rgba(232, 180, 84, 0.14)',
-  warningText: '#E8B454',
+  warning: '#B5790C',
+  warningSoft: '#FBF0D8',
+  warningText: '#8F5D04',
 
-  danger: '#F2707B',
-  dangerSoft: 'rgba(242, 112, 123, 0.14)',
-  dangerText: '#F2707B',
+  danger: '#D14854',
+  dangerSoft: '#FBE2E4',
+  dangerText: '#B13642',
 } as const;
 
 export const spacing = {
@@ -99,15 +99,15 @@ export const edge = {
   borderColor: colors.border,
 } as const;
 
-/** Plain black elevation, for the one surface that still needs to float: the nav rail. */
+/** Plain dark elevation, for the one surface that still needs to float: the nav rail. */
 function raised(offsetY: number, blur: number, native: number): ViewStyle {
   if (Platform.OS === 'web') {
-    return { boxShadow: `0px ${offsetY}px ${blur}px rgba(0, 0, 0, 0.45)` } as ViewStyle;
+    return { boxShadow: `0px ${offsetY}px ${blur}px rgba(28, 35, 51, 0.12)` } as ViewStyle;
   }
   return {
-    shadowColor: '#000000',
+    shadowColor: '#1C2333',
     shadowOffset: { width: 0, height: offsetY },
-    shadowOpacity: 0.45,
+    shadowOpacity: 0.12,
     shadowRadius: blur / 2,
     elevation: native,
   };
@@ -119,12 +119,12 @@ function raised(offsetY: number, blur: number, native: number): ViewStyle {
  */
 function glow(): ViewStyle {
   if (Platform.OS === 'web') {
-    return { boxShadow: `0px 2px 14px rgba(92, 141, 242, 0.35)` } as ViewStyle;
+    return { boxShadow: `0px 4px 14px rgba(62, 111, 224, 0.28)` } as ViewStyle;
   }
   return {
     shadowColor: colors.blue500,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.28,
     shadowRadius: 7,
     elevation: 4,
   };
