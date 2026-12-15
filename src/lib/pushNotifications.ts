@@ -14,6 +14,17 @@ export interface PushRegistrationResult {
   token: string | null;
   /** Why it didn't happen, for a one-line status rather than a silent no-op. */
   reason?: 'web' | 'simulator' | 'permission_denied' | 'permission_blocked' | 'no_project_id' | 'error';
+  /**
+   * The real error message when reason is 'error', surfaced so a failure here
+   * is diagnosable from the device itself instead of requiring adb logcat (a
+   * release build strips console/JS logging, but this travels through normal
+   * React state same as any other UI text).
+   */
+  detail?: string;
+}
+
+function describeError(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 function reasonForStatus(status: PermissionCheckResult['status']): PushRegistrationResult['reason'] {
@@ -38,8 +49,8 @@ async function fetchAndRegisterToken(Notifications: typeof import('expo-notifica
     // backend's own copy would otherwise outlive the session that created it.
     await storage.set(STORAGE_KEYS.pushToken, token);
     return { token };
-  } catch {
-    return { token: null, reason: 'error' };
+  } catch (err) {
+    return { token: null, reason: 'error', detail: describeError(err) };
   }
 }
 
@@ -102,7 +113,7 @@ export async function registerForPushNotifications(): Promise<PushRegistrationRe
     if (result.status !== 'granted') return { token: null, reason: reasonForStatus(result.status) };
 
     return await fetchAndRegisterToken(Notifications);
-  } catch {
+  } catch (err) {
     // Previously nothing here caught a failure from the dynamic imports or
     // requestPermission() itself (fetchAndRegisterToken already guards its
     // own work, but this function didn't guard the steps before it) — so a
@@ -113,7 +124,7 @@ export async function registerForPushNotifications(): Promise<PushRegistrationRe
     // nothing at all: no status text, no crash, no visible sign of failure.
     // Converting it to a known reason restores the one thing the UI relies
     // on — that this always resolves to a result, never throws.
-    return { token: null, reason: 'error' };
+    return { token: null, reason: 'error', detail: describeError(err) };
   }
 }
 
@@ -137,11 +148,11 @@ export async function refreshPushRegistrationIfGranted(): Promise<PushRegistrati
 
     const Notifications = await import('expo-notifications');
     return await fetchAndRegisterToken(Notifications);
-  } catch {
+  } catch (err) {
     // Same guard as registerForPushNotifications above — this one runs
     // automatically on every app launch with nothing watching for a thrown
     // exception at the call site, so a native-level failure here must not
     // propagate any further than this function.
-    return { token: null, reason: 'error' };
+    return { token: null, reason: 'error', detail: describeError(err) };
   }
 }

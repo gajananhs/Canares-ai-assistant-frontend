@@ -240,7 +240,16 @@ function NotificationsCard({
         return;
       }
       const result = await registerForPushNotifications();
-      setStatus(result.token ? 'Push notifications are on for this device.' : PUSH_STATUS_TEXT[result.reason ?? 'error']);
+      const baseText = result.token
+        ? 'Push notifications are on for this device.'
+        : PUSH_STATUS_TEXT[result.reason ?? 'error'];
+      // Temporary diagnostic: when registration fails with no more specific
+      // reason, show the actual thrown error message alongside the generic
+      // text instead of hiding it — this is the only way to see what's
+      // really failing on a release build, since those strip console output
+      // but this travels through normal UI state. Safe to remove once push
+      // registration is confirmed working end to end.
+      setStatus(result.reason === 'error' && result.detail ? `${baseText}\n(${result.detail})` : baseText);
       setStatusBlocked(result.reason === 'permission_blocked');
     } finally {
       setBusy(false);
