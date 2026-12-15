@@ -2,19 +2,29 @@
  * Centralized permission management — the single place that checks or
  * requests an OS/browser permission, on either platform.
  *
- * This app only ever needs two real permissions:
+ * This app needs three real permissions:
  *  - 'notifications' (POST_NOTIFICATIONS on Android 13+, Notification API on
  *    web) — used by pushNotifications.ts / webPush.ts.
  *  - 'microphone' (RECORD_AUDIO on Android, the Web Speech API's implicit
  *    mic prompt on web) — used by nativeVoice.ts / speech.ts.
+ *  - 'contacts' (READ_CONTACTS on Android, unsupported on web — there is no
+ *    browser contacts API worth relying on) — used to pick who to call from
+ *    the device's own address book on the Calls tab.
  *
- * `PermissionKind` is deliberately a closed union of just those two: per the
- * Phase 1/2 audit, nothing else this app does (document picking, storage,
- * camera — there is no camera use anywhere in the app) needs a runtime
- * permission at all, and Android's "normal" permissions (INTERNET, VIBRATE)
- * can never show a dialog for any app, by OS design — so there is nothing
- * to add here for them. Adding a kind this service doesn't know about is a
- * type error, not a runtime surprise.
+ * Deliberately NOT here: CALL_PHONE / READ_PHONE_STATE. Outbound calling in
+ * this app goes through the backend's Twilio integration (POST
+ * /calls/outbound) — the phone never places a native call or touches the
+ * Android telecom APIs, so those permissions would do nothing and Play
+ * Store review flags unused dangerous permissions. If the app ever adds a
+ * native dial-from-the-phone feature, add a 'callPhone' kind here then.
+ *
+ * `PermissionKind` is deliberately a closed union: per the Phase 1/2 audit,
+ * nothing else this app does (document picking, storage, camera — there is
+ * no camera use anywhere in the app) needs a runtime permission at all, and
+ * Android's "normal" permissions (INTERNET, VIBRATE) can never show a
+ * dialog for any app, by OS design — so there is nothing to add here for
+ * them. Adding a kind this service doesn't know about is a type error, not
+ * a runtime surprise.
  *
  * Every function here is safe to call on web — each one degrades to the
  * right web-equivalent (or 'unsupported') rather than throwing, so callers
@@ -25,7 +35,7 @@ import { Platform } from 'react-native';
 import * as Linking from 'expo-linking';
 import { detectSpeech } from './speech';
 
-export type PermissionKind = 'notifications' | 'microphone';
+export type PermissionKind = 'notifications' | 'microphone' | 'contacts';
 
 /**
  * One Android notification channel per category, so a person can mute/tune
@@ -226,16 +236,41 @@ async function requestMicrophone(): Promise<PermissionCheckResult> {
   }
 }
 
+// --------------------------------------------------------------------- contacts
+
+async function checkContacts(): Promise<PermissionCheckResult> {
+  if (Platform.OS === 'web') return unsupported('contacts');
+  try {
+    const Contacts = await import('expo-contacts');
+    return fromExpoResponse('contacts', await Contacts.getPermissionsAsync());
+  } catch {
+    return unknown('contacts');
+  }
+}
+
+async function requestContacts(): Promise<PermissionCheckResult> {
+  const current = await checkContacts();
+  if (current.status !== 'denied' && current.status !== 'unknown') return current;
+  try {
+    const Contacts = await import('expo-contacts');
+    return fromExpoResponse('contacts', await Contacts.requestPermissionsAsync());
+  } catch {
+    return unknown('contacts');
+  }
+}
+
 // --------------------------------------------------------------------- public
 
 const CHECKERS: Record<PermissionKind, () => Promise<PermissionCheckResult>> = {
   notifications: checkNotifications,
   microphone: checkMicrophone,
+  contacts: checkContacts,
 };
 
 const REQUESTERS: Record<PermissionKind, () => Promise<PermissionCheckResult>> = {
   notifications: requestNotifications,
   microphone: requestMicrophone,
+  contacts: requestContacts,
 };
 
 /** Reads current status without ever showing a dialog. */

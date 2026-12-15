@@ -18,6 +18,7 @@ import type {
   WhatsappStatus,
   Call,
   Contact,
+  SmsMessage,
   DocumentItem,
   HealthStatus,
   NotificationItem,
@@ -99,6 +100,9 @@ export const calls = {
     receiverNumber?: string;
     durationSeconds?: number;
   }) => api.post<Call>('/calls/simulate', input),
+  /** Places a real outbound call via Twilio — the callee hears the same AI assistant. */
+  placeCall: (input: { contactId?: string; phoneNumber?: string }) =>
+    api.post<{ call: Call }>('/calls/outbound', input).then((d) => d.call),
   contacts: () => api.get<unknown>('/calls/contacts').then((d) => unwrapList<Contact>(d, 'contacts')),
   createContact: (input: {
     name: string;
@@ -127,6 +131,21 @@ export const callSettings = {
       // A cold instance plus a model round-trip is the slowest call in the app.
       { timeoutMs: SLOW_TIMEOUT_MS }
     ),
+};
+
+export const sms = {
+  list: () => api.get<unknown>('/sms').then((d) => unwrapList<SmsMessage>(d, 'messages')),
+  send: (input: { to: string; body: string }) =>
+    api.post<{ message: SmsMessage }>('/sms/send', input).then((d) => d.message),
+};
+
+export const verify = {
+  /** Starts a phone-number OTP challenge (SMS or voice call). */
+  start: (phoneNumber: string, channel: 'sms' | 'call' = 'sms') =>
+    api.post<{ status: string }>('/verify/start', { phoneNumber, channel }),
+  /** Checks the code the person read back. */
+  check: (phoneNumber: string, code: string) =>
+    api.post<{ valid: boolean; status: string }>('/verify/check', { phoneNumber, code }),
 };
 
 export const documents = {

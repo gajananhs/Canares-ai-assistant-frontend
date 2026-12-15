@@ -62,6 +62,13 @@ const ITEMS: PermissionItem[] = [
     why: 'Speak to the assistant instead of typing, and have its replies read back to you. Everything still works by typing if you skip this.',
     essential: false,
   },
+  {
+    kind: 'contacts',
+    glyph: '👤',
+    title: 'Contacts',
+    why: 'Pick who to call straight from your phone’s address book on the Calls tab. You can still type a number by hand if you skip this.',
+    essential: false,
+  },
 ];
 
 function statusPill(result: PermissionCheckResult | null) {
@@ -76,6 +83,7 @@ export default function PermissionsOnboarding() {
   const [results, setResults] = useState<Record<PermissionKind, PermissionCheckResult | null>>({
     notifications: null,
     microphone: null,
+    contacts: null,
   });
   const [busyKind, setBusyKind] = useState<PermissionKind | null>(null);
 
@@ -84,7 +92,13 @@ export default function PermissionsOnboarding() {
   // re-installing), both start out "Granted" and Continue is live right away.
   const refresh = useCallback(() => {
     void Promise.all(ITEMS.map((item) => checkPermission(item.kind))).then((checked) => {
-      setResults({ notifications: checked[0], microphone: checked[1] });
+      setResults((prev) => {
+        const next = { ...prev };
+        ITEMS.forEach((item, i) => {
+          next[item.kind] = checked[i];
+        });
+        return next;
+      });
     });
   }, []);
 

@@ -82,6 +82,17 @@ export interface Contact {
   vipRouting: 'ai_handle' | 'forward' | 'block';
 }
 
+export interface SmsMessage {
+  id?: string;
+  _id?: string;
+  direction: 'inbound' | 'outbound';
+  fromNumber: string;
+  toNumber: string;
+  body: string;
+  status?: string;
+  createdAt?: string;
+}
+
 export interface DocumentItem {
   id?: string;
   _id?: string;

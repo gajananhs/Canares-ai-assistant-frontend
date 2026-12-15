@@ -62,6 +62,12 @@ export default {
           speechRecognitionPermission: 'Allow Canares AI Assistant to recognize your speech.',
         },
       ],
+      [
+        'expo-contacts',
+        {
+          contactsPermission: 'Allow Canares AI Assistant to read your contacts so you can pick who to call.',
+        },
+      ],
     ],
     experiments: {
       typedRoutes: true,
