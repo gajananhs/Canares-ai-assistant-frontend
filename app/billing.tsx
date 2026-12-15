@@ -5,7 +5,7 @@ import { ApiError } from '../src/api/client';
 import { subscriptions } from '../src/api/endpoints';
 import { entityId, type PaymentRecord, type Plan } from '../src/api/types';
 import { useAuth } from '../src/auth/AuthContext';
-import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill } from '../src/components/ui';
 import { friendlyError } from '../src/lib/errors';
 import {
   CheckoutDismissedError,
@@ -226,6 +226,10 @@ export default function Billing() {
           ) : (
             (data.data?.payments ?? []).map((payment: PaymentRecord, i) => (
               <View key={entityId(payment) || String(i)} style={styles.payment}>
+                <IconTile
+                  icon="🧾"
+                  tone={payment.status === 'succeeded' ? 'good' : payment.status === 'failed' ? 'bad' : 'warn'}
+                />
                 <View style={styles.paymentMain}>
                   <Text style={styles.paymentTitle}>
                     {formatMinor(payment.amountMinor, payment.currency)}

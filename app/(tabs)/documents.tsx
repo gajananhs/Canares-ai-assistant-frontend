@@ -19,7 +19,7 @@ import {
 } from '../../src/lib/documentAnalysis';
 import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill, StatStrip } from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
@@ -36,6 +36,17 @@ function failureText(message?: string | null): string | null {
     return 'The uploaded file is no longer on the server — it was lost when the backend restarted. Upload it again.';
   }
   return describeError('DOCUMENT_FAILED', message, 'Processing failed. Try Analyze again.');
+}
+
+/** Purely cosmetic: picks a leading glyph for the file-type icon tile. Never affects upload/processing logic. */
+function fileEmoji(doc: DocumentItem): string {
+  const mime = doc.mimeType ?? '';
+  const name = doc.originalName ?? doc.name ?? doc.fileName ?? '';
+  if (mime.startsWith('image/')) return '🖼';
+  if (mime.includes('zip') || /\.(zip|rar|7z)$/i.test(name)) return '🗜';
+  if (mime.includes('word') || /\.(docx?|rtf)$/i.test(name)) return '📝';
+  if (mime.includes('sheet') || mime.includes('csv') || /\.(xlsx?|csv)$/i.test(name)) return '📊';
+  return '📄';
 }
 
 function humanSize(bytes?: number): string {
@@ -332,11 +343,24 @@ export default function Documents() {
 
       <Card>
         <H2>Library</H2>
+        {docs.length > 0 ? (
+          <StatStrip
+            stats={[
+              { value: docs.filter((d) => d.status === 'completed').length, label: 'Processed' },
+              { value: docs.filter((d) => d.status === 'queued' || d.status === 'processing').length, label: 'Processing' },
+              { value: docs.filter((d) => d.status === 'failed').length, label: 'Needs review' },
+            ]}
+          />
+        ) : null}
         {docs.length === 0 ? (
           <Empty title="No documents yet" hint="Upload one to get started." />
         ) : (
           docs.map((doc, i) => (
             <View key={entityId(doc) || String(i)} style={styles.row}>
+              <IconTile
+                icon={fileEmoji(doc)}
+                tone={doc.status === 'completed' ? 'good' : doc.status === 'failed' ? 'bad' : 'warn'}
+              />
               <View style={styles.rowMain}>
                 <Text style={styles.rowTitle}>
                   {doc.originalName ?? doc.name ?? doc.fileName ?? 'Untitled'}

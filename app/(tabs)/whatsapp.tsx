@@ -16,7 +16,7 @@ import { ApiError } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
 import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
@@ -234,6 +234,7 @@ export default function Whatsapp() {
             onPress={() => setOpenPhone(conversation.customerPhone)}
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
           >
+            <IconTile icon="💬" tone={conversation.withinWindow ? 'good' : 'neutral'} />
             <View style={styles.rowMain}>
               <View style={styles.rowHead}>
                 <Text style={styles.rowTitle}>{displayName(conversation)}</Text>
@@ -448,9 +449,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: spacing.lg,
     marginBottom: spacing.sm,
+    flexDirection: 'row',
+    gap: spacing.md,
+    alignItems: 'flex-start',
   },
   rowPressed: { opacity: 0.85 },
-  rowMain: { gap: spacing.xs },
+  rowMain: { flex: 1, gap: spacing.xs },
   rowHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rowTitle: { ...type.body, color: colors.text, fontWeight: '600' },
   rowPreview: { ...type.small, color: colors.textMuted },

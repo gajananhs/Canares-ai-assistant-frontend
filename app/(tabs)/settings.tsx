@@ -7,7 +7,7 @@ import { Link } from 'expo-router';
 import { notifications as notificationsApi, subscriptions, whatsappLink } from '../../src/api/endpoints';
 import type { WhatsappLink } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
-import { Body, Button, Card, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, ErrorNote, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { hasLocallyRegisteredPushToken, registerForPushNotifications } from '../../src/lib/pushNotifications';
 import {
   checkPermission,
@@ -376,46 +376,36 @@ function NotificationsCard({
 
       <View style={styles.divider} />
 
-      <View style={styles.toggleRow}>
-        <Text style={styles.rowLabel}>Reminder notifications</Text>
-        <Switch
-          value={prefs?.reminderEnabled !== false}
-          onValueChange={(v) => handleToggle('reminderEnabled', v)}
-          trackColor={{ true: colors.blue400 }}
-        />
-      </View>
-      <View style={styles.toggleRow}>
-        <Text style={styles.rowLabel}>Calendar event notifications</Text>
-        <Switch
-          value={prefs?.calendarEnabled !== false}
-          onValueChange={(v) => handleToggle('calendarEnabled', v)}
-          trackColor={{ true: colors.blue400 }}
-        />
-      </View>
-      <View style={styles.toggleRow}>
-        <Text style={styles.rowLabel}>Call notifications</Text>
-        <Switch
-          value={prefs?.callEnabled !== false}
-          onValueChange={(v) => handleToggle('callEnabled', v)}
-          trackColor={{ true: colors.blue400 }}
-        />
-      </View>
-      <View style={styles.toggleRow}>
-        <Text style={styles.rowLabel}>Sound</Text>
-        <Switch
-          value={prefs?.soundEnabled !== false}
-          onValueChange={(v) => handleToggle('soundEnabled', v)}
-          trackColor={{ true: colors.blue400 }}
-        />
-      </View>
-      <View style={styles.toggleRow}>
-        <Text style={styles.rowLabel}>Vibration</Text>
-        <Switch
-          value={prefs?.vibrationEnabled !== false}
-          onValueChange={(v) => handleToggle('vibrationEnabled', v)}
-          trackColor={{ true: colors.blue400 }}
-        />
-      </View>
+      <SettingsToggle
+        icon="⏰"
+        label="Reminder notifications"
+        value={prefs?.reminderEnabled !== false}
+        onValueChange={(v) => handleToggle('reminderEnabled', v)}
+      />
+      <SettingsToggle
+        icon="📅"
+        label="Calendar event notifications"
+        value={prefs?.calendarEnabled !== false}
+        onValueChange={(v) => handleToggle('calendarEnabled', v)}
+      />
+      <SettingsToggle
+        icon="📞"
+        label="Call notifications"
+        value={prefs?.callEnabled !== false}
+        onValueChange={(v) => handleToggle('callEnabled', v)}
+      />
+      <SettingsToggle
+        icon="🔊"
+        label="Sound"
+        value={prefs?.soundEnabled !== false}
+        onValueChange={(v) => handleToggle('soundEnabled', v)}
+      />
+      <SettingsToggle
+        icon="📳"
+        label="Vibration"
+        value={prefs?.vibrationEnabled !== false}
+        onValueChange={(v) => handleToggle('vibrationEnabled', v)}
+      />
       <Body muted>
         Sound only applies to an alert shown while the app is open. Android fixes each notification category's own
         sound and vibration once it's created — to change those for background alerts, use "Open Android App
@@ -448,6 +438,35 @@ function NotificationsCard({
 
       <ErrorNote message={prefError} />
     </Card>
+  );
+}
+
+/**
+ * Presentational wrapper around the real Switch used by every toggle row on
+ * this screen — adds the icon tile and themed track color, nothing else.
+ * value/onValueChange are passed straight through unchanged, so every
+ * toggle's actual behaviour (optimistic update, rollback on error, the
+ * backend call it fires) is exactly what it was before.
+ */
+function SettingsToggle({
+  icon,
+  label,
+  value,
+  onValueChange,
+}: {
+  icon: string;
+  label: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
+    <View style={styles.toggleRow}>
+      <View style={styles.toggleRowLeft}>
+        <IconTile icon={icon} />
+        <Text style={styles.rowLabel}>{label}</Text>
+      </View>
+      <Switch value={value} onValueChange={onValueChange} trackColor={{ false: colors.border, true: colors.blue500 }} />
+    </View>
   );
 }
 
@@ -606,22 +625,18 @@ function WhatsappAgentCard({
       {isVerified && link?.phone ? (
         <>
           <Row label="Number" value={`+${link.phone}`} />
-          <View style={styles.toggleRow}>
-            <Text style={styles.rowLabel}>Notify me when a task finishes</Text>
-            <Switch
-              value={link.notifyOnRunCompleted}
-              onValueChange={(v) => handleToggle('notifyOnRunCompleted', v)}
-              trackColor={{ true: colors.blue400 }}
-            />
-          </View>
-          <View style={styles.toggleRow}>
-            <Text style={styles.rowLabel}>Ask me for approval before it acts</Text>
-            <Switch
-              value={link.notifyOnApprovalRequired}
-              onValueChange={(v) => handleToggle('notifyOnApprovalRequired', v)}
-              trackColor={{ true: colors.blue400 }}
-            />
-          </View>
+          <SettingsToggle
+            icon="✅"
+            label="Notify me when a task finishes"
+            value={link.notifyOnRunCompleted}
+            onValueChange={(v) => handleToggle('notifyOnRunCompleted', v)}
+          />
+          <SettingsToggle
+            icon="🛎"
+            label="Ask me for approval before it acts"
+            value={link.notifyOnApprovalRequired}
+            onValueChange={(v) => handleToggle('notifyOnApprovalRequired', v)}
+          />
           <View style={{ marginTop: spacing.md, alignItems: 'flex-end' }}>
             <Button title="Unlink this number" variant="linkDanger" onPress={handleUnlink} loading={busy} />
           </View>
@@ -700,6 +715,7 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     paddingVertical: spacing.sm,
   },
+  toggleRowLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },
   input: {
     ...edge,
     borderRadius: radius.md,

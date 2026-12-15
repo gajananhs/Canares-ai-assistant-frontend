@@ -4,6 +4,7 @@ import { Link, useRouter } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Button, Card, ErrorNote, Field } from '../../src/components/ui';
+import { Logo } from '../../src/components/Logo';
 import { routeAfterSignIn } from '../permissions-onboarding';
 import { colors, spacing, type } from '../../src/theme';
 
@@ -36,10 +37,7 @@ export default function Register() {
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.header}>
-          <Text style={styles.brand}>CANARES</Text>
-          <Text style={styles.sub}>AI Assistant</Text>
-        </View>
+        <Logo style={styles.header} />
 
         <Card>
           <Text style={styles.title}>Create account</Text>
@@ -81,9 +79,7 @@ export default function Register() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl, maxWidth: 480, width: '100%', alignSelf: 'center' },
-  header: { alignItems: 'center', marginBottom: spacing.xl },
-  brand: { ...type.h1, color: colors.text, letterSpacing: 4 },
-  sub: { ...type.body, color: colors.textMuted, letterSpacing: 2 },
+  header: { marginBottom: spacing.xl },
   title: { ...type.h2, color: colors.text, marginBottom: spacing.md },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.lg },
   footerText: { ...type.small, color: colors.textMuted },

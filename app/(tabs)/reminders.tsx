@@ -8,7 +8,7 @@ import {
   type CalendarEvent,
   type Reminder,
 } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Field, H2, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
@@ -427,6 +427,7 @@ function ReminderRow({
 
   return (
     <View style={[styles.item, styles.itemReminder]}>
+      <IconTile icon="⏰" tone={done ? 'good' : 'neutral'} />
       <View style={styles.itemMain}>
         <View style={styles.pillRow}>
           <Pill text="Reminder" />
@@ -476,6 +477,7 @@ function EventRow({
   const conflicts = event.conflicts ?? [];
   return (
     <View style={[styles.item, styles.itemEvent]}>
+      <IconTile icon="📅" tone="good" />
       <View style={styles.itemMain}>
         <View style={styles.pillRow}>
           <Pill text={event.source === 'google' ? 'Google Calendar' : 'Event'} tone="good" />

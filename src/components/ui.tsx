@@ -125,6 +125,31 @@ export function Pill({ text, tone = 'neutral' }: { text: string; tone?: 'neutral
   );
 }
 
+/** A small rounded icon badge — a file-type glyph, a settings-row icon, etc. */
+export function IconTile({ icon, tone = 'neutral' }: { icon: string; tone?: 'neutral' | 'good' | 'warn' | 'bad' }) {
+  const bg =
+    tone === 'good' ? colors.successSoft : tone === 'warn' ? colors.warningSoft : tone === 'bad' ? colors.dangerSoft : colors.surfaceRaised;
+  return (
+    <View style={[styles.iconTile, { backgroundColor: bg }]}>
+      <Text style={styles.iconTileGlyph}>{icon}</Text>
+    </View>
+  );
+}
+
+/** A row of small stat tiles — a count and its label, e.g. "128 Processed". */
+export function StatStrip({ stats }: { stats: { value: string | number; label: string }[] }) {
+  return (
+    <View style={styles.statStrip}>
+      {stats.map((s) => (
+        <View key={s.label} style={styles.statTile}>
+          <Text style={styles.statValue}>{s.value}</Text>
+          <Text style={styles.statLabel}>{s.label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function ErrorNote({ message }: { message: string | null }) {
   if (!message) return null;
   return (
@@ -248,4 +273,23 @@ const styles = StyleSheet.create({
   emptyTitle: { ...type.h3, color: colors.text },
   emptyHint: { ...type.small, color: colors.textMuted, textAlign: 'center' },
   loading: { paddingVertical: spacing.xxl, alignItems: 'center', gap: spacing.sm },
+  iconTile: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconTileGlyph: { fontSize: 17 },
+  statStrip: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  statTile: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+    ...edge,
+  },
+  statValue: { ...type.h2, color: colors.text, marginBottom: 2 },
+  statLabel: { ...type.small, color: colors.textMuted, fontSize: 10.5 },
 });
