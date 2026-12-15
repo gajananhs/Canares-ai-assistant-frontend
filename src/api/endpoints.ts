@@ -202,6 +202,18 @@ export const notifications = {
   registerPushToken: (input: { token: string; platform: 'ios' | 'android' | 'web' }) =>
     api.post<Record<string, unknown>>('/notifications/push-token', input),
   unregisterPushToken: (token: string) => api.del<{ removed: boolean }>('/notifications/push-token', { token }),
+  /** Real, queryable evidence — not inferred from the OS permission — of
+   *  whether this account is opted in, how many devices are actually
+   *  registered, and what happened the last time a push was attempted. */
+  pushStatus: () =>
+    api.get<{
+      pushEnabledPreference: boolean;
+      deviceTokenCount: number;
+      lastPushDelivery: { status: 'queued' | 'delivered' | 'failed'; createdAt: string; deliveredAt: string | null } | null;
+    }>('/notifications/push-status'),
+  /** Dispatches one real notification end-to-end so a person can confirm
+   *  push actually reaches this device right now. */
+  sendTestPush: () => api.post<{ sent: boolean }>('/notifications/test-push'),
   /** The VAPID public key to pass into PushManager.subscribe — not secret, safe to fetch unauthenticated-ly in spirit, but this still goes through the normal authed client. */
   webPushPublicKey: () => api.get<{ publicKey: string | null }>('/notifications/web-push-public-key'),
   registerWebPushSubscription: (input: {

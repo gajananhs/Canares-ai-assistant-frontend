@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { notifications as notificationsApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
@@ -68,6 +68,20 @@ export function NotificationAlerts() {
   const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
   const lastSeenIdRef = useRef<Set<string>>(new Set());
   const seededRef = useRef(false);
+  // Read by the foreground notification handler below (a ref, not state, so
+  // changing it never needs to re-register the handler). Defaults true —
+  // same default as the backend's own soundEnabled preference — so a device
+  // that hasn't fetched the real value yet behaves like today, not silently.
+  const soundEnabledRef = useRef(true);
+
+  const refreshSoundPreference = async () => {
+    try {
+      const prefs = await notificationsApi.preferences();
+      soundEnabledRef.current = (prefs as { soundEnabled?: boolean }).soundEnabled !== false;
+    } catch {
+      /* best-effort — keep whatever was last known */
+    }
+  };
 
   async function voiceIsOn(): Promise<boolean> {
     return (await storage.get(voiceKey)) === '1';
@@ -107,6 +121,14 @@ export function NotificationAlerts() {
     lastSeenIdRef.current = new Set();
     if (!user) return;
     void checkForNew();
+    void refreshSoundPreference();
+    // Settings' "Enable sound" toggle has no push of its own to this
+    // listener, so pick up a change made while backgrounded the same way
+    // MicrophoneCard re-checks its own permission: on returning to the app.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshSoundPreference();
+    });
+    return () => sub.remove();
   }, [user?.id]);
 
   usePoll(checkForNew, POLL_MS, Boolean(user));
@@ -133,9 +155,15 @@ export function NotificationAlerts() {
 
     void import('expo-notifications').then((Notifications) => {
       Notifications.setNotificationHandler({
+        // Only governs the alert shown while the app is actually in the
+        // foreground. Android fixes a channel's own sound/vibration at
+        // creation time (ANDROID_NOTIFICATION_CHANNELS, permissions.ts), so
+        // this can't affect a notification delivered while the app is
+        // backgrounded or closed — that's Android's own per-channel
+        // settings, reachable from Settings' "Open Android App Settings".
         handleNotification: async () => ({
           shouldShowAlert: true,
-          shouldPlaySound: true,
+          shouldPlaySound: soundEnabledRef.current,
           shouldSetBadge: false,
           shouldShowBanner: true,
           shouldShowList: true,

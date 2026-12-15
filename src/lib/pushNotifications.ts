@@ -65,6 +65,18 @@ export async function unregisterCurrentPushToken(): Promise<void> {
 }
 
 /**
+ * Whether this device currently holds a push token it believes is
+ * registered with the backend — set only after a successful
+ * registerPushToken() call (see fetchAndRegisterToken), cleared on
+ * sign-out. This is "device registration status" for the Settings screen:
+ * distinct from, and not inferred from, the OS permission being granted.
+ */
+export async function hasLocallyRegisteredPushToken(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  return Boolean(await storage.get(STORAGE_KEYS.pushToken));
+}
+
+/**
  * Requests notification permission (via permissions.ts, the one place that
  * decides granted/denied/blocked) and registers this device's Expo push
  * token with the backend. This is the one path that can show the real OS
