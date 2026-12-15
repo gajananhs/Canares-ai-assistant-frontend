@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AppState, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { API_BASE_URL, ApiError } from '../../src/api/client';
@@ -9,7 +9,13 @@ import type { WhatsappLink } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Button, Card, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { registerForPushNotifications } from '../../src/lib/pushNotifications';
-import { openPermissionSettings } from '../../src/lib/permissions';
+import {
+  checkPermission,
+  needsSettings,
+  openPermissionSettings,
+  requestPermission,
+  type PermissionCheckResult,
+} from '../../src/lib/permissions';
 import { registerForWebPush } from '../../src/lib/webPush';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
@@ -89,6 +95,8 @@ export default function Settings() {
       </Card>
 
       <NotificationsCard pushEnabled={Boolean((data.data?.prefs as { pushEnabled?: boolean })?.pushEnabled)} />
+
+      <MicrophoneCard />
 
       <Card>
         <H2>Connection</H2>
@@ -177,6 +185,68 @@ function NotificationsCard({ pushEnabled }: { pushEnabled: boolean }) {
           {statusBlocked ? (
             <Button title="Open Settings" variant="secondary" size="small" onPress={() => void openPermissionSettings()} />
           ) : null}
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+/**
+ * Mirrors the same reusable permission state (src/lib/permissions.ts) shown
+ * on first-launch onboarding (app/permissions-onboarding.tsx), so the status
+ * stays visible afterwards too — onboarding only ever runs once per install,
+ * but a person can revoke mic access from Android Settings at any later
+ * point, with no other in-app signal that voice input quietly stopped
+ * working. Microphone is optional (typing always works), so this never
+ * blocks anything — it's purely status plus a way to fix it.
+ */
+function MicrophoneCard() {
+  const [result, setResult] = useState<PermissionCheckResult | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(() => {
+    void checkPermission('microphone').then(setResult);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    // Returning from "Open Settings" backgrounds and resumes the app with no
+    // callback of its own — becoming active again is the only signal that
+    // the person may have changed the OS permission.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => subscription.remove();
+  }, [refresh]);
+
+  if (result?.status === 'unsupported') return null;
+
+  const granted = result?.status === 'granted';
+  const blocked = result ? needsSettings(result) : false;
+
+  async function handleRequest() {
+    setBusy(true);
+    setResult(await requestPermission('microphone'));
+    setBusy(false);
+  }
+
+  return (
+    <Card>
+      <H2>Microphone</H2>
+      <View style={{ marginBottom: spacing.sm }}>
+        <Body muted>Lets you speak to the assistant instead of typing. Typing always works without this.</Body>
+      </View>
+      <Pill
+        text={granted ? 'Microphone access on' : blocked ? 'Microphone access off' : 'Not set up yet'}
+        tone={granted ? 'good' : blocked ? 'bad' : 'neutral'}
+      />
+      {!granted ? (
+        <View style={{ marginTop: spacing.sm }}>
+          {blocked ? (
+            <Button title="Open Settings" variant="secondary" size="small" onPress={() => void openPermissionSettings()} />
+          ) : (
+            <Button title="Allow microphone" onPress={handleRequest} loading={busy} />
+          )}
         </View>
       ) : null}
     </Card>
