@@ -105,7 +105,7 @@ export async function registerForPushNotifications(): Promise<PushRegistrationRe
   try {
     // Native-only package; importing it at module scope would break the web
     // bundle, so it's loaded lazily here instead.
-    const { default: Device } = await import('expo-device');
+    const Device = await import('expo-device');
     if (!Device.isDevice) return { token: null, reason: 'simulator' };
 
     const Notifications = await import('expo-notifications');
@@ -140,7 +140,7 @@ export async function refreshPushRegistrationIfGranted(): Promise<PushRegistrati
   if (Platform.OS === 'web') return { token: null, reason: 'web' };
 
   try {
-    const { default: Device } = await import('expo-device');
+    const Device = await import('expo-device');
     if (!Device.isDevice) return { token: null, reason: 'simulator' };
 
     const current = await checkPermission('notifications');
