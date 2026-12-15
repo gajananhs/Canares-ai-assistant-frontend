@@ -8,6 +8,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { notifications as notificationsApi } from '../api/endpoints';
 import { checkPermission, requestPermission, type PermissionCheckResult } from './permissions';
+import { STORAGE_KEYS, storage } from './storage';
 
 export interface PushRegistrationResult {
   token: string | null;
@@ -31,9 +32,35 @@ async function fetchAndRegisterToken(Notifications: typeof import('expo-notifica
     const tokenResponse = await Notifications.getExpoPushTokenAsync({ projectId });
     const token = tokenResponse.data;
     await notificationsApi.registerPushToken({ token, platform: Platform.OS as 'ios' | 'android' });
+    // Remembered so sign-out can unregister this exact token (see
+    // unregisterCurrentPushToken) without having to mint a fresh one just to
+    // learn its value — Expo tokens don't rotate on every call, but the
+    // backend's own copy would otherwise outlive the session that created it.
+    await storage.set(STORAGE_KEYS.pushToken, token);
     return { token };
   } catch {
     return { token: null, reason: 'error' };
+  }
+}
+
+/**
+ * Deactivates this device's push token on the backend and forgets it
+ * locally. Call on sign-out (and anywhere else a device should stop
+ * receiving this account's pushes) — never on every launch, since an
+ * account the person is still signed into should keep receiving pushes.
+ * Best-effort: if the backend call fails (offline, token already gone),
+ * the local record is still cleared so a future sign-in starts clean.
+ */
+export async function unregisterCurrentPushToken(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  const token = await storage.get(STORAGE_KEYS.pushToken);
+  if (!token) return;
+  try {
+    await notificationsApi.unregisterPushToken(token);
+  } catch {
+    /* best-effort — still clear locally below */
+  } finally {
+    await storage.remove(STORAGE_KEYS.pushToken);
   }
 }
 

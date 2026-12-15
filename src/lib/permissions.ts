@@ -27,6 +27,44 @@ import { detectSpeech } from './speech';
 
 export type PermissionKind = 'notifications' | 'microphone';
 
+/**
+ * One Android notification channel per category, so a person can mute/tune
+ * "Calls" without losing "Reminders", and each kind can carry its own
+ * importance/sound (a missed-call alert should interrupt more insistently
+ * than a reminder). The backend tags each Expo push message's `channelId`
+ * with one of these exact ids (notifications.service.js) — the id strings
+ * must match on both sides; Android resolves the channel by id, not name.
+ * `'default'` is the fallback for anything that doesn't set one.
+ */
+export const ANDROID_NOTIFICATION_CHANNELS = {
+  default: { name: 'General', importance: 'HIGH' as const },
+  reminders: { name: 'Reminders', importance: 'HIGH' as const },
+  events: { name: 'Calendar events', importance: 'HIGH' as const },
+  calls: { name: 'Calls', importance: 'MAX' as const },
+  important: { name: 'Important alerts', importance: 'MAX' as const },
+} as const;
+
+/**
+ * Creates every channel above, idempotently (Android no-ops on an unchanged
+ * channel id, so calling this on every permission grant is safe). Android
+ * requires channels to exist before a notification of any kind can show, so
+ * this runs right before the OS permission prompt itself.
+ */
+async function ensureAndroidNotificationChannels(
+  Notifications: typeof import('expo-notifications')
+): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Promise.all(
+    Object.entries(ANDROID_NOTIFICATION_CHANNELS).map(([id, { name, importance }]) =>
+      Notifications.setNotificationChannelAsync(id, {
+        name,
+        importance: Notifications.AndroidImportance[importance],
+        sound: 'default',
+      })
+    )
+  );
+}
+
 export type PermissionStatus =
   /** Usable right now. */
   | 'granted'
@@ -107,15 +145,11 @@ async function requestNotifications(): Promise<PermissionCheckResult> {
 
   try {
     const Notifications = await import('expo-notifications');
-    // Android needs a channel before a notification can actually show, even
-    // though it isn't part of the permission dance itself.
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', {
-        name: 'default',
-        importance: Notifications.AndroidImportance.HIGH,
-        sound: 'default',
-      });
-    }
+    // Android needs its channels to exist before a notification of any kind
+    // can actually show, even though channel setup isn't itself part of the
+    // permission dance — see pushNotifications.ts for why there's one per
+    // category rather than a single 'default'.
+    await ensureAndroidNotificationChannels(Notifications);
     return fromExpoResponse('notifications', await Notifications.requestPermissionsAsync());
   } catch {
     return unknown('notifications');

@@ -3,6 +3,7 @@ import { setUnauthorizedHandler } from '../api/client';
 import { auth as authApi } from '../api/endpoints';
 import type { User } from '../api/types';
 import { clearUserScopedData, STORAGE_KEYS, storage } from '../lib/storage';
+import { unregisterCurrentPushToken } from '../lib/pushNotifications';
 
 interface AuthState {
   user: User | null;
@@ -138,6 +139,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     setBusy(true);
     try {
+      // Deactivate this device's push token first, while the account's auth
+      // header is still present — the backend route is authenticated, so
+      // this would 401 once clearSession() below removes it. Best-effort:
+      // never block sign-out on it.
+      await unregisterCurrentPushToken().catch(() => undefined);
       await authApi.logout().catch(() => undefined); // best-effort; always clear locally
     } finally {
       await clearSession();

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
+import { router } from 'expo-router';
 import { notifications as notificationsApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
 import { refreshPushRegistrationIfGranted } from '../lib/pushNotifications';
@@ -11,6 +12,33 @@ import { usePoll } from '../lib/usePoll';
 
 const VOICE_KEY_BASE = 'canaresai.voiceReplies';
 const POLL_MS = 20_000;
+
+/**
+ * Where tapping a delivered notification should land, by the backend's own
+ * `type` enum (notifications.model.js: reminder/document/ocr/call/calendar/
+ * system). 'system' doubles as the WhatsApp-inbound notification type (see
+ * whatsapp.service.js) — metadata.conversationId is how those are told apart
+ * from any other system alert.
+ */
+function routeForNotification(data: Record<string, unknown> | undefined): string {
+  const type = typeof data?.type === 'string' ? data.type : null;
+  const metadata = (data?.metadata ?? {}) as Record<string, unknown>;
+  switch (type) {
+    case 'reminder':
+      return '/(tabs)/reminders';
+    case 'calendar':
+      return '/(tabs)/events';
+    case 'call':
+      return '/(tabs)/calls';
+    case 'document':
+    case 'ocr':
+      return '/(tabs)/documents';
+    case 'system':
+      return metadata.conversationId ? '/(tabs)/whatsapp' : '/(tabs)';
+    default:
+      return '/(tabs)';
+  }
+}
 
 /**
  * Renders nothing. Mounted once, for the whole app, so a new WhatsApp
@@ -90,6 +118,7 @@ export function NotificationAlerts() {
       return;
     }
     let subscription: { remove(): void } | null = null;
+    let responseSubscription: { remove(): void } | null = null;
 
     // permissions-onboarding.tsx (first launch) and the Settings "Enable
     // push notifications" button are the only two places that should ever
@@ -118,9 +147,21 @@ export function NotificationAlerts() {
         const content = event.request?.content;
         speakNotification(content?.title ?? 'Notification', content?.body ?? '');
       });
+
+      // Covers all three states Expo's docs distinguish: tapping a
+      // notification while the app is foregrounded, backgrounded, or killed
+      // (this listener's pending response is delivered once the app
+      // launches) all funnel through the same handler here.
+      responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
+        const data = response.notification.request.content.data as Record<string, unknown> | undefined;
+        router.push(routeForNotification(data) as never);
+      });
     });
 
-    return () => subscription?.remove();
+    return () => {
+      subscription?.remove();
+      responseSubscription?.remove();
+    };
   }, [user?.id]);
 
   return null;

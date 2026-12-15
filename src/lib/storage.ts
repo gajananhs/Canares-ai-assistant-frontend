@@ -41,6 +41,12 @@ export const STORAGE_KEYS = {
   accessToken: 'canaresai.accessToken',
   refreshToken: 'canaresai.refreshToken',
   user: 'canaresai.user',
+  /** The last Expo push token this device successfully registered with the
+   *  backend — kept so sign-out can unregister the same token it registered,
+   *  without re-minting one just to find out its value. Device-scoped, not
+   *  account-scoped: it's cleared independently by clearSession() in
+   *  AuthContext when it's actually used for sign-out. */
+  pushToken: 'canaresai.pushToken',
 } as const;
 
 /**
