@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
@@ -55,6 +55,58 @@ async function pickContactNumber(): Promise<string | null> {
   });
 }
 
+/** Standard phone-keypad layout — digit plus the letters printed under it on
+ *  a physical dial pad. '0' carries '+' since long-pressing it is how every
+ *  phone app inserts the international prefix. */
+const DIAL_KEYS: { digit: string; letters?: string }[] = [
+  { digit: '1' }, { digit: '2', letters: 'ABC' }, { digit: '3', letters: 'DEF' },
+  { digit: '4', letters: 'GHI' }, { digit: '5', letters: 'JKL' }, { digit: '6', letters: 'MNO' },
+  { digit: '7', letters: 'PQRS' }, { digit: '8', letters: 'TUV' }, { digit: '9', letters: 'WXYZ' },
+  { digit: '*' }, { digit: '0', letters: '+' }, { digit: '#' },
+];
+
+/** Tactile numeric keypad for the Calls tab. Taps append to the dialled
+ *  number; long-pressing 0 inserts '+'. Native only — a touch keypad has no
+ *  purpose on web, where the Field above is typed into directly. */
+function Dialpad({ onKeyPress }: { onKeyPress: (key: string) => void }) {
+  return (
+    <View style={dialpadStyles.grid}>
+      {DIAL_KEYS.map(({ digit, letters }) => (
+        <Pressable
+          key={digit}
+          accessibilityRole="button"
+          accessibilityLabel={`Dial ${digit}`}
+          onPress={() => onKeyPress(digit)}
+          onLongPress={() => {
+            if (digit === '0') onKeyPress('+');
+          }}
+          style={({ pressed }) => [dialpadStyles.key, pressed && dialpadStyles.keyPressed]}
+        >
+          <Text style={dialpadStyles.keyDigit}>{digit}</Text>
+          {letters ? <Text style={dialpadStyles.keyLetters}>{letters}</Text> : <View style={dialpadStyles.keyLettersGap} />}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const dialpadStyles = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: spacing.md },
+  key: {
+    width: '31%',
+    aspectRatio: 1.6,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
+  },
+  keyPressed: { backgroundColor: colors.blue100 },
+  keyDigit: { ...type.h2, color: colors.text },
+  keyLetters: { ...type.small, color: colors.textMuted, letterSpacing: 1, marginTop: 1 },
+  keyLettersGap: { height: 14 },
+});
+
 export default function Calls() {
   const data = useApi(
     async () => {
@@ -105,6 +157,16 @@ export default function Calls() {
   async function pickAndFillDialNumber() {
     const number = await pickContactNumber();
     if (number) setDialNumber(number);
+  }
+
+  function pressDialKey(key: string) {
+    setCallError(null);
+    setDialNumber((current) => current + key);
+  }
+
+  function backspaceDialNumber() {
+    setCallError(null);
+    setDialNumber((current) => current.slice(0, -1));
   }
 
   const [smsTo, setSmsTo] = useState('');
@@ -199,7 +261,11 @@ export default function Calls() {
           {Platform.OS !== 'web' && (
             <Button title="Pick from contacts" variant="secondary" size="small" onPress={() => void pickAndFillDialNumber()} />
           )}
+          {dialNumber.length > 0 && (
+            <Button title="⌫" variant="ghost" size="small" onPress={backspaceDialNumber} />
+          )}
         </View>
+        {Platform.OS !== 'web' && <Dialpad onKeyPress={pressDialKey} />}
       </Card>
 
       <Card>
@@ -280,11 +346,12 @@ export default function Calls() {
         <Button title="Send text" onPress={() => void sendSms()} loading={sendingSms} size="small" />
         {smsMessages.length > 0 && (
           <View style={styles.smsList}>
-            {smsMessages.slice(0, 5).map((msg, i) => (
+            {smsMessages.map((msg, i) => (
               <View key={entityId(msg) || String(i)} style={styles.row}>
                 <IconTile icon={msg.direction === 'inbound' ? '📥' : '📤'} />
                 <View style={styles.rowMain}>
                   <Text style={styles.rowTitle}>{msg.direction === 'inbound' ? msg.fromNumber : msg.toNumber}</Text>
+                  {msg.createdAt ? <Text style={styles.rowMeta}>{new Date(msg.createdAt).toLocaleString()}</Text> : null}
                   <Text style={styles.rowBody}>{msg.body}</Text>
                 </View>
                 {msg.status ? <Pill text={msg.status} /> : null}
