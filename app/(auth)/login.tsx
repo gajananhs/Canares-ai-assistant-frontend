@@ -62,6 +62,11 @@ export default function Login() {
           />
           <Button title="Sign in" onPress={submit} loading={busy} />
           <View style={styles.footer}>
+            <Link href="/(auth)/phone-login" style={styles.link}>
+              Sign in with phone instead
+            </Link>
+          </View>
+          <View style={styles.footer}>
             <Text style={styles.footerText}>No account? </Text>
             <Link href="/(auth)/register" style={styles.link}>
               Create one

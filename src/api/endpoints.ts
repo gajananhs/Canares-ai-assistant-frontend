@@ -3,6 +3,7 @@ import type {
   ServerNote,
   AssistReply,
   AuthSession,
+  PhoneOtpStartResult,
   CalendarConnectionsResponse,
   CalendarEvent,
   CheckoutOrder,
@@ -58,6 +59,10 @@ export const auth = {
     api.post<{ sent: boolean }>('/auth/forgot-password', { email }, { anonymous: true }),
   resetPassword: (input: { token: string; newPassword: string }) =>
     api.post<{ reset: boolean }>('/auth/reset-password', input, { anonymous: true }),
+  requestPhoneOtp: (phoneNumber: string) =>
+    api.post<PhoneOtpStartResult>('/auth/phone/start', { phoneNumber }, { anonymous: true }),
+  verifyPhoneOtp: (input: { phoneNumber: string; code: string; name?: string }) =>
+    api.post<AuthSession & { isNewUser: boolean }>('/auth/phone/verify', input, { anonymous: true }),
 };
 
 export const users = {

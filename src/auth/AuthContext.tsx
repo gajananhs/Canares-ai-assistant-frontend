@@ -13,6 +13,10 @@ interface AuthState {
   busy: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (input: { name: string; email: string; password: string; timezone?: string }) => Promise<void>;
+  /** Completes phone-OTP sign-in/sign-up (the code itself was already sent
+   *  via authApi.requestPhoneOtp). Returns whether this created a new
+   *  account, so the caller can route first-timers somewhere appropriate. */
+  signInWithPhone: (input: { phoneNumber: string; code: string; name?: string }) => Promise<{ isNewUser: boolean }>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -136,6 +140,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [persistSession]
   );
 
+  const signInWithPhone = useCallback(
+    async (input: { phoneNumber: string; code: string; name?: string }) => {
+      setBusy(true);
+      try {
+        const session = await authApi.verifyPhoneOtp({
+          phoneNumber: input.phoneNumber.trim(),
+          code: input.code.trim(),
+          name: input.name?.trim() || undefined,
+        });
+        await persistSession(session);
+        return { isNewUser: session.isNewUser };
+      } finally {
+        setBusy(false);
+      }
+    },
+    [persistSession]
+  );
+
   const signOut = useCallback(async () => {
     setBusy(true);
     try {
@@ -158,8 +180,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ user, initializing, busy, signIn, signUp, signOut, refreshUser }),
-    [user, initializing, busy, signIn, signUp, signOut, refreshUser]
+    () => ({ user, initializing, busy, signIn, signUp, signInWithPhone, signOut, refreshUser }),
+    [user, initializing, busy, signIn, signUp, signInWithPhone, signOut, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

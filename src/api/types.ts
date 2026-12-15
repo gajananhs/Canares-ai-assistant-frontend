@@ -10,6 +10,8 @@ export interface User {
   role: Role;
   status: UserStatus;
   emailVerified: boolean;
+  phoneNumber?: string | null;
+  phoneVerified?: boolean;
   timezone: string;
   locale: string;
   createdAt?: string;
@@ -22,6 +24,13 @@ export interface AuthSession {
   sessionId: string;
   /** Present only when the backend runs outside production. */
   verificationHint?: { otpCode: string };
+}
+
+export interface PhoneOtpStartResult {
+  status: string;
+  /** True while Twilio Verify has no Verify Service configured yet — the
+   *  code was written to the backend's logs instead of texted. */
+  devMode: boolean;
 }
 
 export interface HealthStatus {
