@@ -10,3 +10,13 @@ npm-debug.*
 expo-env.d.ts
 ios/
 android/
+
+# Firebase/FCM device config and any local signing material — these are
+# per-environment secrets, never committed, even though nothing above
+# already excludes them by extension.
+google-services.json
+GoogleService-Info.plist
+*-firebase-adminsdk-*.json
+*.jks
+*.keystore
+credentials.json
