@@ -21,6 +21,7 @@ import { documentChats, documents as documentsApi } from '../../src/api/endpoint
 import { entityId, type DocumentItem } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, H2, Loading, Pill } from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
+import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
@@ -52,6 +53,8 @@ function humanSize(bytes?: number): string {
 export default function Documents() {
   const list = useApi<DocumentItem[]>(() => documentsApi.list(), []);
   const [uploading, setUploading] = useState(false);
+  /** Fraction 0–1 while a file is actually transferring; null the rest of the time. */
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   /** Per-document analysis, keyed by document id. */
   const [analyses, setAnalyses] = useState<
     Record<string, { state: 'working' | 'done' | 'failed'; text?: string }>
@@ -59,7 +62,16 @@ export default function Documents() {
   const [chatIds, setChatIds] = useState<Record<string, string>>({});
   const [questions, setQuestions] = useState<Record<string, string>>({});
   const [viewingId, setViewingId] = useState<string | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const docsForPoll = list.data ?? [];
+  const hasPendingDocs = docsForPoll.some((d) => d.status === 'queued' || d.status === 'processing');
+  // The backend already pushes queued → processing → completed/failed through
+  // the document worker; there is no socket client in this app (see
+  // usePoll.ts), so the existing poll-while-something-is-pending pattern
+  // (whatsapp.tsx, index.tsx) is reused here instead of adding one.
+  usePoll(() => list.reload({ silent: true }), 4000, hasPendingDocs);
 
   /** Must match the backend's multer limit (documents.routes.js: 25 * 1024 * 1024) —
    *  checked here so a too-large file fails fast with a plain explanation
@@ -117,7 +129,8 @@ export default function Documents() {
       }
 
       setUploading(true);
-      await documentsApi.upload(form);
+      setUploadProgress(0);
+      await documentsApi.upload(form, (fraction) => setUploadProgress(fraction));
       await list.reload({ silent: true });
     } catch (err) {
       // The generic "Cannot reach..." message alone has never been enough to
@@ -133,6 +146,37 @@ export default function Documents() {
       setError(underlying ? `${base} (${underlying})` : base);
     } finally {
       setUploading(false);
+      setUploadProgress(null);
+    }
+  }
+
+  /**
+   * Re-runs extraction/summarization on the backend for a document stuck in
+   * `failed` — the existing, already-safe retry path (documentsService
+   * .triggerAnalysis → re-enqueues the same idempotent worker job that ran on
+   * upload; it clears and rewrites pages/chunks/analysis rather than
+   * appending to them, so running it again can't duplicate anything).
+   * Distinct from `analyze()` below, which only drives the document-chat
+   * Q&A and needs chunks that don't exist yet for a failed document.
+   */
+  async function retryProcessing(doc: DocumentItem) {
+    const id = entityId(doc);
+    if (!id) return;
+    setError(null);
+    setRetryingId(id);
+    try {
+      await documentsApi.analyze(id);
+      // Clear any stale "no text extracted yet" message from a previous
+      // chat-based Analyze attempt — the retry may fix exactly that.
+      setAnalyses((prev) => {
+        const { [id]: _drop, ...rest } = prev;
+        return rest;
+      });
+      await list.reload({ silent: true });
+    } catch (err) {
+      setError(friendlyError(err, 'Could not restart processing for this document.'));
+    } finally {
+      setRetryingId(null);
     }
   }
 
@@ -267,6 +311,23 @@ export default function Documents() {
         <View style={{ height: spacing.md }} />
         <ErrorNote message={error ?? list.error} />
         <Button title="Choose file" onPress={pickAndUpload} loading={uploading} size="small" />
+        {uploading ? (
+          <View style={styles.progressWrap}>
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${Math.round((uploadProgress ?? 0) * 100)}%` },
+                ]}
+              />
+            </View>
+            <Text style={styles.progressLabel}>
+              {uploadProgress && uploadProgress > 0
+                ? `Uploading… ${Math.round(uploadProgress * 100)}%`
+                : 'Uploading…'}
+            </Text>
+          </View>
+        ) : null}
       </Card>
 
       <Card>
@@ -286,6 +347,12 @@ export default function Documents() {
                   {doc.createdAt ? ` · ${new Date(doc.createdAt).toLocaleDateString()}` : ''}
                 </Text>
 
+                {doc.status === 'queued' || doc.status === 'processing' ? (
+                  <Text style={styles.rowMeta}>
+                    {doc.status === 'queued' ? 'Waiting to process…' : 'Extracting and summarizing…'}
+                  </Text>
+                ) : null}
+
                 {/* A bare "failed" badge leaves the user guessing; the API
                     already says why, so show it. */}
                 {doc.status === 'failed' && failureText(doc.errorMessage) ? (
@@ -295,9 +362,18 @@ export default function Documents() {
                   <Text style={styles.action} onPress={() => view(doc)}>
                     {viewingId === entityId(doc) ? 'Opening…' : 'View'}
                   </Text>
-                  <Text style={styles.action} onPress={() => analyze(doc)}>
-                    {analyses[entityId(doc)]?.state === 'done' ? 'Re-analyze' : 'Analyze'}
-                  </Text>
+                  {doc.status === 'failed' ? (
+                    <Text style={styles.action} onPress={() => retryProcessing(doc)}>
+                      {retryingId === entityId(doc) ? 'Retrying…' : 'Retry processing'}
+                    </Text>
+                  ) : (
+                    <Text
+                      style={[styles.action, doc.status !== 'completed' && styles.actionDisabled]}
+                      onPress={() => (doc.status === 'completed' ? analyze(doc) : undefined)}
+                    >
+                      {analyses[entityId(doc)]?.state === 'done' ? 'Re-analyze' : 'Analyze'}
+                    </Text>
+                  )}
                   <Text style={[styles.action, styles.actionDanger]} onPress={() => remove(doc)}>
                     Delete
                   </Text>
@@ -402,4 +478,14 @@ const styles = StyleSheet.create({
   rowActions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.sm, justifyContent: 'flex-end' },
   action: { ...type.small, color: colors.blue500, fontWeight: '600' },
   actionDanger: { color: colors.danger },
+  actionDisabled: { color: colors.textMuted },
+  progressWrap: { marginTop: spacing.sm, gap: 4 },
+  progressTrack: {
+    height: 6,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceRaised,
+    overflow: 'hidden',
+  },
+  progressFill: { height: '100%', backgroundColor: colors.blue500, borderRadius: radius.sm },
+  progressLabel: { ...type.small, color: colors.textMuted },
 });

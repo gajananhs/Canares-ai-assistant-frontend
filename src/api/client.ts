@@ -219,6 +219,84 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   return (payload?.data ?? (null as unknown)) as T;
 }
 
+/**
+ * `fetch` gives no upload-progress events in React Native, so a progress bar
+ * needs XMLHttpRequest instead — but only when a caller actually asks for
+ * progress. Every other upload (OCR's included) keeps going through the
+ * ordinary `request()`/`fetch` path unchanged, so nothing that already works
+ * is put at risk for a feature only one screen needs.
+ */
+async function uploadWithProgress<T>(
+  path: string,
+  form: FormData,
+  onUploadProgress: (fraction: number) => void,
+  timeoutMs: number,
+  skipRefresh = false
+): Promise<T> {
+  const token = await storage.get(STORAGE_KEYS.accessToken);
+
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE_URL}${API_PREFIX}${path}`);
+    xhr.timeout = timeoutMs;
+    xhr.setRequestHeader('Accept', 'application/json');
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    // No manual Content-Type here either — same rule as the fetch path:
+    // XHR sets the multipart boundary itself.
+
+    if (xhr.upload) {
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) onUploadProgress(e.loaded / e.total);
+      };
+    }
+
+    xhr.ontimeout = () => {
+      reject(new ApiError(0, 'TIMEOUT', 'The server took too long to respond. It may have been asleep — try again.'));
+    };
+    xhr.onerror = () => {
+      reject(new ApiError(0, 'NETWORK_ERROR', 'Connection problem.', { underlying: 'XMLHttpRequest error event' }));
+    };
+    xhr.onload = () => {
+      void (async () => {
+        if (xhr.status === 401 && !skipRefresh) {
+          const refreshed = await refreshAccessToken();
+          if (refreshed) {
+            try {
+              resolve(await uploadWithProgress<T>(path, form, onUploadProgress, timeoutMs, true));
+            } catch (err) {
+              reject(err);
+            }
+            return;
+          }
+          onUnauthorized?.();
+        }
+
+        let payload: BackendEnvelope<T> | null = null;
+        try {
+          payload = xhr.responseText ? (JSON.parse(xhr.responseText) as BackendEnvelope<T>) : null;
+        } catch {
+          payload = null;
+        }
+
+        if (xhr.status < 200 || xhr.status >= 300 || payload?.success === false) {
+          reject(
+            new ApiError(
+              xhr.status,
+              payload?.error?.code ?? 'REQUEST_FAILED',
+              payload?.error?.message ?? `Request failed with status ${xhr.status}`,
+              payload?.error?.details
+            )
+          );
+          return;
+        }
+        resolve((payload?.data ?? (null as unknown)) as T);
+      })();
+    };
+
+    xhr.send(form);
+  });
+}
+
 export const api = {
   get: <T>(path: string, options?: RequestOptions) => request<T>(path, { ...options, method: 'GET' }),
   post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
@@ -229,8 +307,17 @@ export const api = {
     request<T>(path, { ...options, method: 'PATCH', body }),
   del: <T>(path: string, body?: unknown, options?: RequestOptions) =>
     request<T>(path, { ...options, method: 'DELETE', body }),
-  upload: <T>(path: string, form: FormData, options?: RequestOptions) =>
-    request<T>(path, { ...options, method: 'POST', form }),
+  upload: <T>(
+    path: string,
+    form: FormData,
+    options?: RequestOptions & { onUploadProgress?: (fraction: number) => void }
+  ) => {
+    const { onUploadProgress, ...rest } = options ?? {};
+    if (onUploadProgress) {
+      return uploadWithProgress<T>(path, form, onUploadProgress, rest.timeoutMs ?? SLOW_TIMEOUT_MS);
+    }
+    return request<T>(path, { ...rest, method: 'POST', form });
+  },
 };
 
 export interface FetchedFile {
