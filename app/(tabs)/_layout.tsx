@@ -234,6 +234,10 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors.textMuted,
         tabBarActiveBackgroundColor: colors.blue100,
         tabBarPosition: sidebar ? 'left' : 'bottom',
+        // Icons only along the bottom bar — a phone's bar is narrow enough
+        // that five stacked icon+label pairs crowd each other; the rail
+        // (sidebar below) has room to spare, so it keeps its label.
+        tabBarShowLabel: sidebar,
         // The material variant lays the rail out as a navigation rail, where
         // each item spans the rail's width; the default uikit variant sizes
         // each one to its label and ignores tabBarItemStyle here.
