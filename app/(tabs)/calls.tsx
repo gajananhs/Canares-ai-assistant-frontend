@@ -15,7 +15,7 @@ import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill, PhoneIcon } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
@@ -484,7 +484,7 @@ export default function Calls() {
           pressed && styles.dialFabPressed,
         ]}
       >
-        <Text style={styles.fabIcon}>☎</Text>
+        <PhoneIcon size={24} />
       </Pressable>
 
       <Dialog
@@ -592,7 +592,7 @@ export default function Calls() {
             {placingCall === dialNumber && dialNumber.length > 0 ? (
               <ActivityIndicator size="small" color={colors.textOnDark} />
             ) : (
-              <Text style={styles.bigCallButtonIcon}>☎</Text>
+              <PhoneIcon size={28} />
             )}
           </Pressable>
         </View>
@@ -651,21 +651,11 @@ const styles = StyleSheet.create({
     color: colors.text,
     backgroundColor: colors.surface,
   },
-  /** A round, green call button to the right of the phone input — distinct
-   *  from the standing Button component's variants (none of which is
-   *  green), since "place a call" is the one action here worth a color
-   *  that reads as "go" rather than the system's usual steel-blue accent. */
-  callButton: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    backgroundColor: colors.success,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  /** Pressed/disabled states shared by the big round call button in the
+   *  dial popup below — green reads as "go", distinct from the standing
+   *  Button component's variants (none of which is green). */
   callButtonPressed: { backgroundColor: colors.successText },
   callButtonDisabled: { backgroundColor: colors.border },
-  callButtonIcon: { fontSize: 20, color: colors.textOnDark },
   /** Floating "try the call assistant" action — same round-FAB convention
    *  as Notes' + button and WhatsApp's start-conversation FAB, bottom-right
    *  above the tab bar. */
@@ -735,7 +725,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...shadow.lifted,
   },
-  bigCallButtonIcon: { fontSize: 26, color: colors.textOnDark },
   dialRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
   contactRowActions: { alignItems: 'flex-end', gap: spacing.xs },
   smsList: { marginTop: spacing.md },

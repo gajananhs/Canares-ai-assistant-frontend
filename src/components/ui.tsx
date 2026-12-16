@@ -137,6 +137,55 @@ export function IconTile({ icon, tone = 'neutral' }: { icon: string; tone?: 'neu
   );
 }
 
+/** A plain phone-handset glyph, drawn from Views rather than a Unicode
+ *  symbol — the ☎ emoji it replaces renders as a full-colour cartoon phone
+ *  on Android's default font (Samsung's One UI especially) no matter what
+ *  color is requested, which is the opposite of the clean single-colour
+ *  look a dialer or Truecaller-style call icon has. A rotated rounded bar
+ *  with two end caps (nested so they inherit the bar's own rotation) reads
+ *  clearly as a handset at small sizes and renders identically everywhere. */
+export function PhoneIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  const barW = size * 0.62;
+  const barH = size * 0.22;
+  const cap = size * 0.36;
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          width: barW,
+          height: barH,
+          borderRadius: barH / 2,
+          backgroundColor: color,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      >
+        <View
+          style={{
+            position: 'absolute',
+            left: -cap * 0.3,
+            top: -(cap - barH) / 2,
+            width: cap,
+            height: cap,
+            borderRadius: cap / 2,
+            backgroundColor: color,
+          }}
+        />
+        <View
+          style={{
+            position: 'absolute',
+            right: -cap * 0.3,
+            top: -(cap - barH) / 2,
+            width: cap,
+            height: cap,
+            borderRadius: cap / 2,
+            backgroundColor: color,
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
 /** A row of small stat tiles — a count and its label, e.g. "128 Processed". */
 export function StatStrip({ stats }: { stats: { value: string | number; label: string }[] }) {
   return (
