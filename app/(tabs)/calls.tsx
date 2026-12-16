@@ -1,9 +1,20 @@
 import React, { useState } from 'react';
-import { Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconTile, Label, Loading, Pill } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -245,21 +256,36 @@ export default function Calls() {
         <Body muted>Calls a real number through your Twilio line — the person hears the AI assistant.</Body>
         <View style={{ height: spacing.md }} />
         <ErrorNote message={callError} />
-        <Field
-          label="Phone number"
-          value={dialNumber}
-          onChangeText={setDialNumber}
-          placeholder="+919876543210"
-          keyboardType="phone-pad"
-          inputMode="tel"
-        />
-        <View style={styles.dialRow}>
-          <Button
-            title="Call now"
-            onPress={() => void placeCall(dialNumber)}
-            loading={placingCall === dialNumber && dialNumber.length > 0}
-            size="small"
+        <Label>Phone number</Label>
+        <View style={styles.phoneRow}>
+          <TextInput
+            value={dialNumber}
+            onChangeText={setDialNumber}
+            placeholder="+919876543210"
+            placeholderTextColor={colors.textMuted}
+            keyboardType="phone-pad"
+            inputMode="tel"
+            style={styles.phoneInput}
           />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Call now"
+            disabled={!dialNumber.trim() || (placingCall === dialNumber && dialNumber.length > 0)}
+            onPress={() => void placeCall(dialNumber)}
+            style={({ pressed }) => [
+              styles.callButton,
+              !dialNumber.trim() && styles.callButtonDisabled,
+              pressed && dialNumber.trim() && styles.callButtonPressed,
+            ]}
+          >
+            {placingCall === dialNumber && dialNumber.length > 0 ? (
+              <ActivityIndicator size="small" color={colors.textOnDark} />
+            ) : (
+              <Text style={styles.callButtonIcon}>☎</Text>
+            )}
+          </Pressable>
+        </View>
+        <View style={styles.dialRow}>
           {Platform.OS !== 'web' && (
             <Button title="Pick from contacts" variant="secondary" size="small" onPress={() => void pickAndFillDialNumber()} />
           )}
@@ -400,6 +426,32 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
+  phoneRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+  phoneInput: {
+    ...edge,
+    flex: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    ...type.body,
+    color: colors.text,
+    backgroundColor: colors.surface,
+  },
+  /** A round, green call button to the right of the phone input — distinct
+   *  from the standing Button component's variants (none of which is
+   *  green), since "place a call" is the one action here worth a color
+   *  that reads as "go" rather than the system's usual steel-blue accent. */
+  callButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    backgroundColor: colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  callButtonPressed: { backgroundColor: colors.successText },
+  callButtonDisabled: { backgroundColor: colors.border },
+  callButtonIcon: { fontSize: 20, color: colors.textOnDark },
   dialRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
   contactRowActions: { alignItems: 'flex-end', gap: spacing.xs },
   smsList: { marginTop: spacing.md },
