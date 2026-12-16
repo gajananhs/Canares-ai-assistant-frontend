@@ -8,6 +8,7 @@ import { dayKey, describeWhen, isAllDay } from '../../src/lib/datetime';
 import { expandEventOccurrences } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
+import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 /** One occurrence of a calendar event, ready to render. */
@@ -24,6 +25,7 @@ const UPCOMING_FORWARD_DAYS = 180;
 const PAST_BACK_DAYS = 90;
 
 export default function Events() {
+  const contentWidth = useContentWidth();
   const data = useApi(
     async () => {
       const [eventsRes, connectionsRes] = await Promise.allSettled([
@@ -150,7 +152,7 @@ export default function Events() {
   return (
     <FlatList
       style={styles.root}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
       data={visible}
       keyExtractor={(item) => item.id}
       refreshControl={

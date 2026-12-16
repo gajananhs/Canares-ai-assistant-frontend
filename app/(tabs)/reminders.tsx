@@ -13,6 +13,7 @@ import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetim
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
+import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 /**
@@ -49,6 +50,7 @@ function deviceTimezone(): string {
 }
 
 export default function Reminders() {
+  const contentWidth = useContentWidth();
   const data = useApi(
     async () => {
       // Calendar is optional: if it isn't connected or configured, reminders
@@ -236,7 +238,7 @@ export default function Reminders() {
   return (
     <FlatList
       style={styles.root}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
       data={timeline}
       keyExtractor={(item) => item.id}
       refreshControl={

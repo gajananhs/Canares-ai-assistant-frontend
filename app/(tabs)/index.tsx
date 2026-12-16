@@ -27,6 +27,7 @@ import type {
 } from '../../src/api/types';
 import { entityId } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, Loading, Pill } from '../../src/components/ui';
+import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { DashboardSummary } from '../../src/components/DashboardSummary';
 import { useAuth } from '../../src/auth/AuthContext';
 import { friendlyError, isTransient } from '../../src/lib/errors';
@@ -452,6 +453,7 @@ export default function Assistant() {
   const { user } = useAuth();
   const threadKey = userScopedKey(THREAD_ID_KEY_BASE, user?.id ?? null);
   const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
+  const contentWidth = useContentWidth();
 
   const [mode, setMode] = useState<'chat' | 'history'>('chat');
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -886,7 +888,7 @@ export default function Assistant() {
               keyboardShouldPersistTaps="handled"
               onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
             >
-              <View style={styles.threadInner}>
+              <View style={[styles.threadInner, { maxWidth: contentWidth }]}>
                 <ErrorNote message={threadError} />
                 {messages.length === 0 && !activeRun ? (
                   <View style={styles.intro}>
@@ -1058,6 +1060,7 @@ function HistoryPanel({
   onRetry: (runId: string) => Promise<void>;
 }) {
   const data = useApi(() => agentApi.listRuns({ limit: 50 }), []);
+  const contentWidth = useContentWidth();
   const [openId, setOpenId] = useState<string | null>(null);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
 
@@ -1083,7 +1086,7 @@ function HistoryPanel({
   return (
     <FlatList
       style={styles.root}
-      contentContainerStyle={styles.historyContent}
+      contentContainerStyle={[styles.historyContent, { maxWidth: contentWidth }]}
       data={data.data ?? []}
       keyExtractor={(item) => entityId(item)}
       refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}

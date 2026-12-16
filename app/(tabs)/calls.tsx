@@ -6,6 +6,7 @@ import { entityId, type Call, type Contact, type SmsMessage } from '../../src/ap
 import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
+import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 /** Opens the device contact picker (after the usual permission dance) and
@@ -108,6 +109,7 @@ const dialpadStyles = StyleSheet.create({
 });
 
 export default function Calls() {
+  const contentWidth = useContentWidth();
   const data = useApi(
     async () => {
       const [callsRes, contactsRes, smsRes] = await Promise.allSettled([
@@ -233,7 +235,7 @@ export default function Calls() {
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
       refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}
     >
       <ErrorNote message={data.error} />

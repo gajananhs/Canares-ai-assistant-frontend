@@ -23,6 +23,7 @@ import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill, Stat
 import { describeError } from '../../src/lib/errorText';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
+import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 /**
@@ -63,6 +64,7 @@ function humanSize(bytes?: number): string {
 
 export default function Documents() {
   const list = useApi<DocumentItem[]>(() => documentsApi.list(), []);
+  const contentWidth = useContentWidth();
   const [uploading, setUploading] = useState(false);
   /** Fraction 0–1 while a file is actually transferring; null the rest of the time. */
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -313,7 +315,7 @@ export default function Documents() {
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => list.reload({ silent: true })} />}
     >
       <Card>

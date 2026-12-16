@@ -18,11 +18,13 @@ import {
 } from '../../src/lib/permissions';
 import { registerForWebPush } from '../../src/lib/webPush';
 import { useApi } from '../../src/lib/useApi';
+import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 export default function Settings() {
   const { user, signOut, busy } = useAuth();
   const router = useRouter();
+  const contentWidth = useContentWidth();
 
   const data = useApi(
     async () => {
@@ -50,7 +52,7 @@ export default function Settings() {
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
       refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}
     >
       <ErrorNote message={data.error} />

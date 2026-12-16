@@ -23,3 +23,25 @@ export function useBreakpoint(): Breakpoint {
   }, []);
   return mounted ? breakpointFor(width) : 'phone';
 }
+
+const CONTENT_WIDTH: Record<Breakpoint, number> = {
+  phone: 720,
+  tablet: 720,
+  desktop: 840,
+  wide: 960,
+};
+
+/**
+ * The centered reading-column width every screen's `content`/`threadInner`
+ * style already uses (`maxWidth: 720, alignSelf: 'center'`) — was a fixed
+ * 720 everywhere, which reads fine on phone and tablet but leaves a lot of
+ * a real desktop browser window unused next to the grouped sidebar. Widens
+ * gradually at the desktop/wide tiers instead of jumping straight to
+ * edge-to-edge, so long lines of body text don't get harder to read on a
+ * big monitor. Callers spread this into their existing content style
+ * object (`{ ...styles.content, maxWidth: useContentWidth() }`) rather
+ * than replacing it, so padding/alignSelf stay defined in one place.
+ */
+export function useContentWidth(): number {
+  return CONTENT_WIDTH[useBreakpoint()];
+}

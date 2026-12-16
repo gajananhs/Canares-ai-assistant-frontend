@@ -20,6 +20,7 @@ import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill } fro
 import { friendlyError } from '../../src/lib/errors';
 import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
+import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { usePoll } from '../../src/lib/usePoll';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
@@ -144,6 +145,7 @@ function StartConversation({ onStarted }: { onStarted: (phone: string) => void }
 }
 
 export default function Whatsapp() {
+  const contentWidth = useContentWidth();
   const data = useApi(
     async () => {
       const [statusRes, convRes] = await Promise.allSettled([
@@ -176,7 +178,7 @@ export default function Whatsapp() {
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
       refreshControl={
         <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
       }
@@ -268,6 +270,7 @@ export default function Whatsapp() {
 }
 
 function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
+  const contentWidth = useContentWidth();
   const data = useApi(() => whatsapp.messages(phone), [phone]);
   // An open thread is the one place a delay is obvious, so it refreshes
   // briskly; silent, so no spinner flickers while someone is reading.
@@ -358,7 +361,7 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
           <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
         }
       >
-        <View style={styles.threadInner}>
+        <View style={[styles.threadInner, { maxWidth: contentWidth }]}>
           <ErrorNote message={error ?? data.error} />
           {messages.length === 0 ? (
             <Empty title="No messages yet" />
