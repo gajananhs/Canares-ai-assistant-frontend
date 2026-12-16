@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, FlatList, Linking, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
 import {
@@ -8,13 +9,13 @@ import {
   type CalendarEvent,
   type Reminder,
 } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
-import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /**
  * One timeline from two sources: reminders the user sets (parsed by Gemini on
@@ -73,11 +74,13 @@ export default function Reminders() {
     []
   );
 
+  const [newOpen, setNewOpen] = useState(false);
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [calendarBusy, setCalendarBusy] = useState(false);
   const [calendarNote, setCalendarNote] = useState<string | null>(null);
+  const tabBarHeight = useBottomTabBarHeight();
 
   const googleConnection: CalendarConnection | null = useMemo(() => {
     const list = data.data?.connections ?? [];
@@ -235,10 +238,16 @@ export default function Reminders() {
 
   let lastDay = '';
 
+  function closeNew() {
+    setNewOpen(false);
+    setFormError(null);
+  }
+
   return (
+    <View style={styles.root}>
     <FlatList
       style={styles.root}
-      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
+      contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: tabBarHeight + 88 }]}
       data={timeline}
       keyExtractor={(item) => item.id}
       refreshControl={
@@ -248,18 +257,7 @@ export default function Reminders() {
         <>
           <Card>
             <H2>New reminder</H2>
-            <Body muted>Write it the way you&apos;d say it — the assistant works out the time.</Body>
-            <View style={{ height: spacing.md }} />
-            <ErrorNote message={formError} />
-            <Field
-              label="Reminder"
-              value={text}
-              onChangeText={setText}
-              placeholder="Call Ramji tomorrow at 10:30"
-              onSubmitEditing={createFromNaturalText}
-              returnKeyType="done"
-            />
-            <Button title="Add reminder" onPress={createFromNaturalText} loading={submitting} size="small" />
+            <Body muted>Write it the way you&apos;d say it — the assistant works out the time. Tap the ⏰ button below.</Body>
           </Card>
 
           <Card>
@@ -337,6 +335,38 @@ export default function Reminders() {
         );
       }}
     />
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="New reminder"
+        onPress={() => setNewOpen(true)}
+        style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
+      >
+        <Text style={styles.fabIcon}>⏰</Text>
+      </Pressable>
+
+      <Dialog
+        visible={newOpen}
+        onClose={closeNew}
+        title="New reminder"
+        actions={
+          <>
+            <Button title="Cancel" variant="ghost" size="small" onPress={closeNew} />
+            <Button title={submitting ? 'Adding…' : 'Add reminder'} size="small" onPress={createFromNaturalText} disabled={submitting} />
+          </>
+        }
+      >
+        <ErrorNote message={formError} />
+        <Field
+          label="Reminder"
+          value={text}
+          onChangeText={setText}
+          placeholder="Call Ramji tomorrow at 10:30"
+          onSubmitEditing={createFromNaturalText}
+          returnKeyType="done"
+        />
+      </Dialog>
+    </View>
   );
 }
 
@@ -506,6 +536,21 @@ function EventRow({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  /** Floating "new reminder" action — same round-FAB convention used on
+   *  Notes, WhatsApp and Calls, bottom-right above the tab bar. */
+  fab: {
+    position: 'absolute',
+    right: spacing.lg,
+    width: 56,
+    height: 56,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue500,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.lifted,
+  },
+  fabPressed: { backgroundColor: colors.blue400 },
+  fabIcon: { fontSize: 24, color: colors.textOnDark, fontWeight: '600' },
   note: { ...type.small, color: colors.blue500, marginTop: spacing.md },
   legend: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md, flexWrap: 'wrap' },
   dayHeading: {

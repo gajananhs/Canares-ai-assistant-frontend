@@ -189,6 +189,7 @@ export default function Calls() {
     setDialNumber((current) => current.slice(0, -1));
   }
 
+  const [smsOpen, setSmsOpen] = useState(false);
   const [smsTo, setSmsTo] = useState('');
   const [smsBody, setSmsBody] = useState('');
   const [sendingSms, setSendingSms] = useState(false);
@@ -253,6 +254,11 @@ export default function Calls() {
   function closeSim() {
     setSimOpen(false);
     setSimError(null);
+  }
+
+  function closeSms() {
+    setSmsOpen(false);
+    setSmsError(null);
   }
 
   return (
@@ -339,27 +345,7 @@ export default function Calls() {
 
       <Card style={twoCol ? styles.gridCard : undefined}>
         <H2>Text message</H2>
-        <Body muted>Sends a plain SMS through your Twilio line.</Body>
-        <View style={{ height: spacing.md }} />
-        <ErrorNote message={smsError} />
-        <Field
-          label="Phone number"
-          value={smsTo}
-          onChangeText={setSmsTo}
-          placeholder="+919876543210"
-          keyboardType="phone-pad"
-          inputMode="tel"
-        />
-        <Field
-          label="Message"
-          value={smsBody}
-          onChangeText={setSmsBody}
-          placeholder="Your order is ready for dispatch."
-          multiline
-          numberOfLines={3}
-          style={styles.multiline}
-        />
-        <Button title="Send text" onPress={() => void sendSms()} loading={sendingSms} size="small" />
+        <Body muted>Sends a plain SMS through your Twilio line — tap the ✉ button below for a new text.</Body>
         {smsMessages.length > 0 && (
           <View style={styles.smsList}>
             {smsMessages.map((msg, i) => (
@@ -411,12 +397,56 @@ export default function Calls() {
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="New text message"
+        onPress={() => setSmsOpen(true)}
+        style={({ pressed }) => [
+          styles.fab,
+          { bottom: tabBarHeight + spacing.lg + 56 + spacing.md },
+          pressed && styles.fabPressed,
+        ]}
+      >
+        <Text style={styles.fabIcon}>✉</Text>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel="Try the call assistant"
         onPress={() => setSimOpen(true)}
         style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
       >
         <Text style={styles.fabIcon}>+</Text>
       </Pressable>
+
+      <Dialog
+        visible={smsOpen}
+        onClose={closeSms}
+        title="New text message"
+        actions={
+          <>
+            <Button title="Cancel" variant="ghost" size="small" onPress={closeSms} />
+            <Button title={sendingSms ? 'Sending…' : 'Send text'} size="small" onPress={() => void sendSms()} disabled={sendingSms} />
+          </>
+        }
+      >
+        <ErrorNote message={smsError} />
+        <Field
+          label="Phone number"
+          value={smsTo}
+          onChangeText={setSmsTo}
+          placeholder="+919876543210"
+          keyboardType="phone-pad"
+          inputMode="tel"
+        />
+        <Field
+          label="Message"
+          value={smsBody}
+          onChangeText={setSmsBody}
+          placeholder="Your order is ready for dispatch."
+          multiline
+          numberOfLines={3}
+          style={styles.multiline}
+        />
+      </Dialog>
 
       <Dialog
         visible={simOpen}
