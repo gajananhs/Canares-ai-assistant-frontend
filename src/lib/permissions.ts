@@ -39,19 +39,27 @@ import { detectSpeech } from './speech';
 /**
  * True only inside the Expo Go client app — false in a real dev-client or
  * production build, where `expo-speech-recognition`'s native module is
- * actually compiled in. `appOwnership` is deprecated in favour of
- * `executionEnvironment`, but kept here deliberately: `executionEnvironment`
- * collapses Expo Go and a dev client into the same 'storeClient' value, and
- * that's exactly the distinction this needs — only Expo Go lacks the
- * module, a dev client has it.
+ * actually compiled in. `executionEnvironment` alone can't tell these apart
+ * (both report 'storeClient'), so this checks two Expo-Go-specific signals:
+ *
+ *  - `expoGoConfig`, non-deprecated, populated only when running in Expo Go
+ *    (null in a dev client or a production build) — the primary signal.
+ *  - `appOwnership === 'expo'` as a fallback. It's marked deprecated and,
+ *    per Expo's own SDK changelog ("Remove most of Constants.appOwnership"),
+ *    may no longer be populated on some versions — which is exactly what
+ *    happened here: this was the only signal checked at first, and it
+ *    silently stayed false on-device even inside real Expo Go, so the
+ *    import was still attempted and still crashed. Kept as a second signal
+ *    rather than removed, in case it's still populated on some platform/SDK
+ *    combination `expoGoConfig` isn't.
  *
  * Expo Go ships only the standard Expo SDK's own native modules, never a
  * third-party one like this, so loading it there always throws "Cannot
  * find native module 'ExpoSpeechRecognition'" — checked for up front so
  * the app degrades to 'unsupported' instead of surfacing that as an error.
  */
-function isExpoGo(): boolean {
-  return Constants.appOwnership === AppOwnership.Expo;
+export function isExpoGo(): boolean {
+  return Constants.expoGoConfig != null || Constants.appOwnership === AppOwnership.Expo;
 }
 
 export type PermissionKind = 'notifications' | 'microphone' | 'contacts';

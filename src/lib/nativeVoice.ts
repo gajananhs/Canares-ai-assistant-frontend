@@ -13,15 +13,8 @@
  * module on web.
  */
 import { Platform } from 'react-native';
-import Constants, { AppOwnership } from 'expo-constants';
-import { requestPermission } from './permissions';
+import { isExpoGo, requestPermission } from './permissions';
 import { pickFemaleVoice, speakableText, VOICE_TONE, type Listener, type ListenHandlers, type SpeakOptions } from './speech';
-
-/** See the matching check in permissions.ts for why `appOwnership` (not the
- *  newer `executionEnvironment`) is the right signal here. */
-function isExpoGo(): boolean {
-  return Constants.appOwnership === AppOwnership.Expo;
-}
 
 let recognitionModulePromise: Promise<typeof import('expo-speech-recognition')> | null = null;
 function loadRecognitionModule() {
