@@ -229,16 +229,6 @@ export default function Whatsapp() {
         )}
       </Card>
 
-      {status?.configured ? (
-        <Card>
-          <H2>Start a conversation</H2>
-          <Body muted>
-            Someone has to message you before you can send free text. To reach a new number
-            first, send an approved template — tap the + button below.
-          </Body>
-        </Card>
-      ) : null}
-
       <H2>Conversations</H2>
       {conversations.length === 0 ? (
         <Empty

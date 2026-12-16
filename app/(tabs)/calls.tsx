@@ -317,11 +317,6 @@ export default function Calls() {
       </Card>
 
       <Card style={twoCol ? styles.gridCard : undefined}>
-        <H2>Try the call assistant</H2>
-        <Body muted>Type what a caller would say and the backend handles it as a real call — tap the + button below.</Body>
-      </Card>
-
-      <Card style={twoCol ? styles.gridCard : undefined}>
         <H2>Call log</H2>
         {callLog.length === 0 ? (
           <Empty title="No calls yet" hint="Run a simulation above to see one here." />
@@ -343,10 +338,9 @@ export default function Calls() {
         )}
       </Card>
 
-      <Card style={twoCol ? styles.gridCard : undefined}>
-        <H2>Text message</H2>
-        <Body muted>Sends a plain SMS through your Twilio line — tap the ✉ button below for a new text.</Body>
-        {smsMessages.length > 0 && (
+      {smsMessages.length > 0 && (
+        <Card style={twoCol ? styles.gridCard : undefined}>
+          <H2>Text messages</H2>
           <View style={styles.smsList}>
             {smsMessages.map((msg, i) => (
               <View key={entityId(msg) || String(i)} style={styles.row}>
@@ -360,8 +354,8 @@ export default function Calls() {
               </View>
             ))}
           </View>
-        )}
-      </Card>
+        </Card>
+      )}
 
       <Card style={twoCol ? styles.gridCard : undefined}>
         <H2>Contacts</H2>
