@@ -201,12 +201,13 @@ export function Dialog({
 }) {
   return (
     <RNModal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Close"
-        style={styles.dialogBackdrop}
-        onPress={onClose}
-      >
+      {/* No accessibilityRole here: react-native-web renders a role="button"
+          Pressable as an actual <button> on web, and any Dialog with Button
+          children (the normal case — see Cancel/confirm actions) would then
+          put real <button> elements inside this one, which browsers reject
+          as invalid HTML and React warns about. The backdrop is a dismiss
+          area, not a control someone tabs to, so it doesn't need the role. */}
+      <Pressable accessibilityLabel="Close dialog" style={styles.dialogBackdrop} onPress={onClose}>
         <Pressable style={styles.dialogCard} onPress={(e) => e.stopPropagation()}>
           {title ? <H2>{title}</H2> : null}
           <View style={styles.dialogBody}>{children}</View>

@@ -16,7 +16,7 @@ import { ApiError } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Dialog, Empty, ErrorNote, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
 import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
@@ -85,62 +85,80 @@ function StartConversation({ onStarted }: { onStarted: (phone: string) => void }
     }
   }, [digits, template, language, onStarted]);
 
-  if (!open) {
-    return (
-      <Card>
-        <H2>Start a conversation</H2>
-        <Body muted>
-          Someone has to message you before you can send free text. To reach a new number
-          first, send an approved template.
-        </Body>
-        <View style={{ height: spacing.sm }} />
-        <Button title="New message" size="small" onPress={() => setOpen(true)} />
-      </Card>
-    );
+  function close() {
+    setOpen(false);
+    setError(null);
   }
 
   return (
-    <Card>
-      <H2>Start a conversation</H2>
-      <Text style={styles.fieldLabel}>Phone number with country code</Text>
-      <TextInput
-        style={styles.field}
-        value={phone}
-        onChangeText={setPhone}
-        placeholder="919820245102"
-        placeholderTextColor={colors.textMuted}
-        keyboardType="phone-pad"
-        autoCapitalize="none"
-      />
-      <Text style={styles.fieldLabel}>Approved template name</Text>
-      <TextInput
-        style={styles.field}
-        value={template}
-        onChangeText={setTemplate}
-        placeholder="hello_world"
-        placeholderTextColor={colors.textMuted}
-        autoCapitalize="none"
-      />
-      <Text style={styles.fieldLabel}>Language code</Text>
-      <TextInput
-        style={styles.field}
-        value={language}
-        onChangeText={setLanguage}
-        placeholder="en_US"
-        placeholderTextColor={colors.textMuted}
-        autoCapitalize="none"
-      />
-      <Body muted>
-        Templates must be approved in Meta first. hello_world is approved on every new
-        account, so it is the one to test with.
-      </Body>
-      {error ? <ErrorNote message={error} /> : null}
-      {sent ? <Body muted>Template sent to +{sent}. Once they reply you can send free text.</Body> : null}
-      <View style={styles.startActions}>
-        <Button title={busy ? 'Sending…' : 'Send template'} size="small" onPress={start} disabled={!valid || busy} />
-        <Button title="Cancel" variant="ghost" size="small" onPress={() => setOpen(false)} />
-      </View>
-    </Card>
+    <>
+      <Card>
+        <View style={styles.startRow}>
+          <View style={styles.startText}>
+            <H2>Start a conversation</H2>
+            <Body muted>
+              Someone has to message you before you can send free text. To reach a new number
+              first, send an approved template.
+            </Body>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New message"
+            onPress={() => setOpen(true)}
+            style={({ pressed }) => [styles.newMessageButton, pressed && styles.newMessageButtonPressed]}
+          >
+            <Text style={styles.newMessageIcon}>+</Text>
+          </Pressable>
+        </View>
+      </Card>
+
+      <Dialog
+        visible={open}
+        onClose={close}
+        title="Start a conversation"
+        actions={
+          <>
+            <Button title="Cancel" variant="ghost" size="small" onPress={close} />
+            <Button title={busy ? 'Sending…' : 'Send template'} size="small" onPress={start} disabled={!valid || busy} />
+          </>
+        }
+      >
+        <Text style={styles.fieldLabel}>Phone number with country code</Text>
+        <TextInput
+          style={styles.field}
+          value={phone}
+          onChangeText={setPhone}
+          placeholder="919820245102"
+          placeholderTextColor={colors.textMuted}
+          keyboardType="phone-pad"
+          autoCapitalize="none"
+        />
+        <Text style={styles.fieldLabel}>Approved template name</Text>
+        <TextInput
+          style={styles.field}
+          value={template}
+          onChangeText={setTemplate}
+          placeholder="hello_world"
+          placeholderTextColor={colors.textMuted}
+          autoCapitalize="none"
+        />
+        <Text style={styles.fieldLabel}>Language code</Text>
+        <TextInput
+          style={styles.field}
+          value={language}
+          onChangeText={setLanguage}
+          placeholder="en_US"
+          placeholderTextColor={colors.textMuted}
+          autoCapitalize="none"
+        />
+        <Body muted>
+          Templates must be approved in Meta first. hello_world is approved on every new
+          account, so it is the one to test with.
+        </Body>
+        {error ? <ErrorNote message={error} /> : null}
+        {sent ? <Body muted>Template sent to +{sent}. Once they reply you can send free text.</Body> : null}
+      </Dialog>
+    </>
   );
 }
 
@@ -443,7 +461,18 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     ...type.body,
   },
-  startActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, justifyContent: 'flex-end' },
+  startRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  startText: { flex: 1 },
+  newMessageButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue500,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  newMessageButtonPressed: { backgroundColor: colors.blue400 },
+  newMessageIcon: { fontSize: 24, lineHeight: 26, color: colors.textOnDark, fontWeight: '600' },
   pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' },
 
   row: {
