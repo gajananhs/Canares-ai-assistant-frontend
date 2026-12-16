@@ -11,14 +11,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconTile, Label, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Label, Loading, Pill } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
-import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /** Opens the device contact picker (after the usual permission dance) and
  *  returns the phone number the person picked, or null if they cancelled
@@ -141,11 +142,13 @@ export default function Calls() {
     []
   );
 
+  const [simOpen, setSimOpen] = useState(false);
   const [callerNumber, setCallerNumber] = useState('');
   const [utterance, setUtterance] = useState('');
   const [simulating, setSimulating] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
   const [simResult, setSimResult] = useState<string | null>(null);
+  const tabBarHeight = useBottomTabBarHeight();
 
   const [dialNumber, setDialNumber] = useState('');
   const [placingCall, setPlacingCall] = useState<string | null>(null); // number currently being dialled, or null
@@ -247,10 +250,16 @@ export default function Calls() {
   const contacts: Contact[] = data.data?.contacts ?? [];
   const smsMessages: SmsMessage[] = data.data?.sms ?? [];
 
+  function closeSim() {
+    setSimOpen(false);
+    setSimError(null);
+  }
+
   return (
+    <View style={styles.root}>
     <ScrollView
       style={styles.root}
-      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
+      contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: tabBarHeight + 88 }]}
       refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}
     >
       <ErrorNote message={data.error} />
@@ -303,47 +312,7 @@ export default function Calls() {
 
       <Card style={twoCol ? styles.gridCard : undefined}>
         <H2>Try the call assistant</H2>
-        <Body muted>Type what a caller would say and the backend handles it as a real call.</Body>
-        <View style={{ height: spacing.md }} />
-        <ErrorNote message={simError} />
-        <Field
-          label="Caller number"
-          value={callerNumber}
-          onChangeText={setCallerNumber}
-          placeholder="+919876543210"
-          keyboardType="phone-pad"
-          inputMode="tel"
-        />
-        <Field
-          label="What they say"
-          value={utterance}
-          onChangeText={setUtterance}
-          placeholder="I need a quote for 200 metres of QUICKAIR 40 mm pipe"
-          multiline
-          numberOfLines={3}
-          style={styles.multiline}
-        />
-        <View style={styles.simRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Simulate call"
-            disabled={simulating}
-            onPress={simulate}
-            style={({ pressed }) => [styles.roundIconButton, pressed && !simulating && styles.roundIconButtonPressed]}
-          >
-            {simulating ? (
-              <ActivityIndicator size="small" color={colors.textOnDark} />
-            ) : (
-              <Text style={styles.roundIconButtonGlyph}>+</Text>
-            )}
-          </Pressable>
-        </View>
-        {simResult ? (
-          <View style={styles.result}>
-            <Text style={styles.resultLabel}>Assistant</Text>
-            <Text style={styles.resultText}>{simResult}</Text>
-          </View>
-        ) : null}
+        <Body muted>Type what a caller would say and the backend handles it as a real call — tap the + button below.</Body>
       </Card>
 
       <Card style={twoCol ? styles.gridCard : undefined}>
@@ -439,6 +408,53 @@ export default function Calls() {
       </Card>
       </View>
     </ScrollView>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Try the call assistant"
+        onPress={() => setSimOpen(true)}
+        style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
+      >
+        <Text style={styles.fabIcon}>+</Text>
+      </Pressable>
+
+      <Dialog
+        visible={simOpen}
+        onClose={closeSim}
+        title="Try the call assistant"
+        actions={
+          <>
+            <Button title="Cancel" variant="ghost" size="small" onPress={closeSim} />
+            <Button title={simulating ? 'Simulating…' : 'Simulate call'} size="small" onPress={simulate} disabled={simulating} />
+          </>
+        }
+      >
+        <ErrorNote message={simError} />
+        <Field
+          label="Caller number"
+          value={callerNumber}
+          onChangeText={setCallerNumber}
+          placeholder="+919876543210"
+          keyboardType="phone-pad"
+          inputMode="tel"
+        />
+        <Field
+          label="What they say"
+          value={utterance}
+          onChangeText={setUtterance}
+          placeholder="I need a quote for 200 metres of QUICKAIR 40 mm pipe"
+          multiline
+          numberOfLines={3}
+          style={styles.multiline}
+        />
+        {simResult ? (
+          <View style={styles.result}>
+            <Text style={styles.resultLabel}>Assistant</Text>
+            <Text style={styles.resultText}>{simResult}</Text>
+          </View>
+        ) : null}
+      </Dialog>
+    </View>
   );
 }
 
@@ -478,20 +494,22 @@ const styles = StyleSheet.create({
   callButtonPressed: { backgroundColor: colors.successText },
   callButtonDisabled: { backgroundColor: colors.border },
   callButtonIcon: { fontSize: 20, color: colors.textOnDark },
-  simRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: spacing.xs },
-  /** The same round-icon-button shape as callButton, in the system's usual
-   *  blue rather than green — reused for any action here that isn't
-   *  specifically "place a call" (e.g. Simulate call). */
-  roundIconButton: {
-    width: 44,
-    height: 44,
+  /** Floating "try the call assistant" action — same round-FAB convention
+   *  as Notes' + button and WhatsApp's start-conversation FAB, bottom-right
+   *  above the tab bar. */
+  fab: {
+    position: 'absolute',
+    right: spacing.lg,
+    width: 56,
+    height: 56,
     borderRadius: radius.pill,
     backgroundColor: colors.blue500,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadow.lifted,
   },
-  roundIconButtonPressed: { backgroundColor: colors.blue400 },
-  roundIconButtonGlyph: { fontSize: 20, color: colors.textOnDark, fontWeight: '600' },
+  fabPressed: { backgroundColor: colors.blue400 },
+  fabIcon: { fontSize: 28, color: colors.textOnDark, fontWeight: '600' },
   dialRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
   contactRowActions: { alignItems: 'flex-end', gap: spacing.xs },
   smsList: { marginTop: spacing.md },
