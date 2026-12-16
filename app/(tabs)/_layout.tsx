@@ -94,9 +94,10 @@ function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
  */
 const SIDEBAR_MIN_WIDTH = 900;
 
-/** Where the tab pills sit inside the rail, so the logo centres over them. */
-const RAIL_ITEM_LEFT = 38;
-const RAIL_ITEM_WIDTH = 178;
+/** The rail's own width (DesktopSidebarNav's ScrollView, below) — the logo
+ *  is given this same width so it centres over the whole rail rather than
+ *  just the tab pills, which sit indented inside it. */
+const RAIL_WIDTH = 208;
 
 /**
  * The desktop rail's own nav list, grouped under NAV_GROUPS's section
@@ -114,7 +115,7 @@ function DesktopSidebarNav() {
   const router = useRouter();
   const pathname = usePathname();
   return (
-    <ScrollView style={{ width: 208 }} contentContainerStyle={{ paddingBottom: spacing.xl }}>
+    <ScrollView style={{ width: RAIL_WIDTH }} contentContainerStyle={{ paddingBottom: spacing.xl }}>
       {NAV_GROUPS.map((group) => (
         <View key={group.label}>
           <SidebarSectionLabel>{group.label}</SidebarSectionLabel>
@@ -177,8 +178,7 @@ function SidebarTabBar(_props: BottomTabBarProps) {
     >
       <Logo
         style={{
-          marginLeft: RAIL_ITEM_LEFT,
-          width: RAIL_ITEM_WIDTH,
+          width: RAIL_WIDTH,
           paddingBottom: 12,
         }}
       />
@@ -234,7 +234,7 @@ export default function TabsLayout() {
               backgroundColor: 'transparent',
               borderRightWidth: 0,
               borderTopWidth: 0,
-              width: 208,
+              width: RAIL_WIDTH,
             }
           : {
               backgroundColor: colors.surfaceSunken,
