@@ -194,20 +194,13 @@ export default function Notes() {
     );
   }
 
-  // Android app only: the "New note" button is replaced by a round FAB
-  // with a note icon (below). Web keeps the inline button, since there's
-  // no bottom tab bar for a FAB to sit above and desktop users expect it
-  // in the header row.
-  const isNativeApp = Platform.OS !== 'web';
-
   return (
     <View style={styles.root}>
       <ScrollView
         style={styles.root}
-        contentContainerStyle={[styles.content, isNativeApp && { paddingBottom: tabBarHeight + 88 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + 88 }]}
       >
         <View style={styles.listHead}>
-          {!isNativeApp ? <Button title="New note" size="small" onPress={startNew} /> : null}
           {saved ? <Text style={styles.saved}>{saved}</Text> : null}
         </View>
 
@@ -222,10 +215,7 @@ export default function Notes() {
         ) : null}
 
         {notes.length === 0 ? (
-          <Empty
-            title="No notes yet"
-            hint={isNativeApp ? 'Press the 📝 button to write your first one.' : 'Press New note to write your first one.'}
-          />
+          <Empty title="No notes yet" hint="Press the 📝 button to write your first one." />
         ) : visible.length === 0 ? (
           <Empty title="Nothing matches" hint="Try a different word." />
         ) : (
@@ -252,16 +242,14 @@ export default function Notes() {
         ) : null}
       </ScrollView>
 
-      {isNativeApp ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="New note"
-          onPress={startNew}
-          style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
-        >
-          <Text style={styles.fabIcon}>📝</Text>
-        </Pressable>
-      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="New note"
+        onPress={startNew}
+        style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
+      >
+        <Text style={styles.fabIcon}>📝</Text>
+      </Pressable>
     </View>
   );
 }
