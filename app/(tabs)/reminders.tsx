@@ -256,11 +256,6 @@ export default function Reminders() {
       ListHeaderComponent={
         <>
           <Card>
-            <H2>New reminder</H2>
-            <Body muted>Write it the way you&apos;d say it — the assistant works out the time. Tap the ⏰ button below.</Body>
-          </Card>
-
-          <Card>
             <H2>Google Calendar</H2>
             {!data.data?.googleConfigured ? (
               <Body muted>
@@ -303,7 +298,7 @@ export default function Reminders() {
         </>
       }
       ListEmptyComponent={
-        <Empty title="Nothing scheduled" hint="Add a reminder above, or connect Google Calendar." />
+        <Empty title="Nothing scheduled" hint="Tap the + button to add a reminder, or connect Google Calendar." />
       }
       renderItem={({ item }) => {
         const day = dayKey(item.at, item.allDay);
@@ -342,7 +337,7 @@ export default function Reminders() {
         onPress={() => setNewOpen(true)}
         style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
       >
-        <Text style={styles.fabIcon}>⏰</Text>
+        <Text style={styles.fabIcon}>+</Text>
       </Pressable>
 
       <Dialog

@@ -215,7 +215,7 @@ export default function Notes() {
         ) : null}
 
         {notes.length === 0 ? (
-          <Empty title="No notes yet" hint="Press the 📝 button to write your first one." />
+          <Empty title="No notes yet" hint="Press the + button to write your first one." />
         ) : visible.length === 0 ? (
           <Empty title="Nothing matches" hint="Try a different word." />
         ) : (
@@ -248,7 +248,7 @@ export default function Notes() {
         onPress={startNew}
         style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
       >
-        <Text style={styles.fabIcon}>📝</Text>
+        <Text style={styles.fabIcon}>+</Text>
       </Pressable>
     </View>
   );
