@@ -13,8 +13,15 @@
  * module on web.
  */
 import { Platform } from 'react-native';
+import Constants, { AppOwnership } from 'expo-constants';
 import { requestPermission } from './permissions';
 import { pickFemaleVoice, speakableText, VOICE_TONE, type Listener, type ListenHandlers, type SpeakOptions } from './speech';
+
+/** See the matching check in permissions.ts for why `appOwnership` (not the
+ *  newer `executionEnvironment`) is the right signal here. */
+function isExpoGo(): boolean {
+  return Constants.appOwnership === AppOwnership.Expo;
+}
 
 let recognitionModulePromise: Promise<typeof import('expo-speech-recognition')> | null = null;
 function loadRecognitionModule() {
@@ -42,6 +49,16 @@ export function createNativeListener(handlers: ListenHandlers): Listener {
     start() {
       if (active) return;
       active = true;
+      if (isExpoGo()) {
+        // expo-speech-recognition isn't bundled into the Expo Go client —
+        // loading it there always throws "Cannot find native module". A
+        // real dev-client or production build has it compiled in, so this
+        // only short-circuits inside Expo Go itself.
+        active = false;
+        handlers.onError?.('unsupported');
+        handlers.onEnd?.();
+        return;
+      }
       void (async () => {
         try {
           const { ExpoSpeechRecognitionModule } = await loadRecognitionModule();
@@ -88,6 +105,7 @@ export function createNativeListener(handlers: ListenHandlers): Listener {
       })();
     },
     stop() {
+      if (isExpoGo()) return; // start() never actually began listening there
       void loadRecognitionModule().then(({ ExpoSpeechRecognitionModule }) => {
         try {
           ExpoSpeechRecognitionModule.stop();
@@ -99,6 +117,7 @@ export function createNativeListener(handlers: ListenHandlers): Listener {
     abort() {
       active = false;
       cleanup();
+      if (isExpoGo()) return;
       void loadRecognitionModule().then(({ ExpoSpeechRecognitionModule }) => {
         try {
           ExpoSpeechRecognitionModule.abort();
@@ -117,6 +136,9 @@ export function nativeListenErrorText(code: string): string {
   }
   if (code === 'permission_denied' || code === 'not-allowed') {
     return 'Microphone access is needed to listen — tap the mic again to allow it.';
+  }
+  if (code === 'unsupported') {
+    return 'Voice input needs the full app build — it isn’t available in this preview.';
   }
   if (code === 'no-speech') return ''; // nothing said — not worth a banner
   if (code === 'network') return 'No connection for voice input right now.';

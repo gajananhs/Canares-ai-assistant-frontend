@@ -33,7 +33,26 @@
  */
 import { Platform } from 'react-native';
 import * as Linking from 'expo-linking';
+import Constants, { AppOwnership } from 'expo-constants';
 import { detectSpeech } from './speech';
+
+/**
+ * True only inside the Expo Go client app — false in a real dev-client or
+ * production build, where `expo-speech-recognition`'s native module is
+ * actually compiled in. `appOwnership` is deprecated in favour of
+ * `executionEnvironment`, but kept here deliberately: `executionEnvironment`
+ * collapses Expo Go and a dev client into the same 'storeClient' value, and
+ * that's exactly the distinction this needs — only Expo Go lacks the
+ * module, a dev client has it.
+ *
+ * Expo Go ships only the standard Expo SDK's own native modules, never a
+ * third-party one like this, so loading it there always throws "Cannot
+ * find native module 'ExpoSpeechRecognition'" — checked for up front so
+ * the app degrades to 'unsupported' instead of surfacing that as an error.
+ */
+function isExpoGo(): boolean {
+  return Constants.appOwnership === AppOwnership.Expo;
+}
 
 export type PermissionKind = 'notifications' | 'microphone' | 'contacts';
 
@@ -193,6 +212,8 @@ async function checkMicrophone(): Promise<PermissionCheckResult> {
     if (state === 'prompt') return { kind: 'microphone', status: 'denied', canAskAgain: true };
     return unknown('microphone'); // Permissions API unavailable (e.g. Safari)
   }
+
+  if (isExpoGo()) return unsupported('microphone');
 
   try {
     // Combined mic + (on iOS) speech-recognizer permission — matches what
