@@ -1,11 +1,51 @@
 import React, { useEffect, useState } from 'react';
-import { Redirect, Tabs, useRouter } from 'expo-router';
-import { Platform, Pressable, Text, useWindowDimensions, View, type ColorValue } from 'react-native';
+import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
+import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type ColorValue } from 'react-native';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
+import { SidebarSectionLabel } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
-import { colors, shadow } from '../../src/theme';
+import { colors, shadow, spacing } from '../../src/theme';
+
+/**
+ * The classified navigation groups (Workspace/Communication/Productivity/
+ * Knowledge/Account). One list drives both the desktop sidebar (grouped,
+ * everything visible — see DesktopSidebarNav) and the Android "More" screen
+ * (app/(tabs)/more.tsx, which filters this same list down to the items not
+ * already pinned to the bottom bar or the header icons). `path` is the full
+ * route href; `billing` lives outside the (tabs) group so it isn't a Tabs.Screen
+ * name like the others.
+ */
+export const NAV_GROUPS: {
+  label: string;
+  items: { name: string; title: string; glyph: string; path: string }[];
+}[] = [
+  { label: 'Workspace', items: [{ name: 'index', title: 'Assistant', glyph: '✦', path: '/(tabs)' }] },
+  {
+    label: 'Communication',
+    items: [
+      { name: 'calls', title: 'Calls', glyph: '☎', path: '/(tabs)/calls' },
+      { name: 'whatsapp', title: 'WhatsApp', glyph: '✆', path: '/(tabs)/whatsapp' },
+    ],
+  },
+  {
+    label: 'Productivity',
+    items: [
+      { name: 'reminders', title: 'Reminders', glyph: '◷', path: '/(tabs)/reminders' },
+      { name: 'events', title: 'Events', glyph: '▦', path: '/(tabs)/events' },
+      { name: 'notes', title: 'Notes', glyph: '✎', path: '/(tabs)/notes' },
+    ],
+  },
+  { label: 'Knowledge', items: [{ name: 'documents', title: 'Documents', glyph: '▤', path: '/(tabs)/documents' }] },
+  {
+    label: 'Account',
+    items: [
+      { name: 'settings', title: 'Settings', glyph: '⚙', path: '/(tabs)/settings' },
+      { name: 'billing', title: 'Billing', glyph: '◈', path: '/billing' },
+    ],
+  },
+];
 
 /**
  * Android-app-only: Notes and Settings move up here as header icons (see
@@ -59,17 +99,75 @@ const RAIL_ITEM_LEFT = 38;
 const RAIL_ITEM_WIDTH = 178;
 
 /**
- * Desktop navigation rail: the wordmark sits on top, the tab list beneath.
- * The rail's background and soft shadow live on this wrapper (the tab bar
- * itself is transparent in this mode) so the logo and the tabs read as one
+ * The desktop rail's own nav list, grouped under NAV_GROUPS's section
+ * labels — react-navigation's <BottomTabBar> (used for the bottom bar and,
+ * until now, this rail too) renders one flat row per Tabs.Screen with no
+ * way to interleave group headers, so the rail builds its list by hand
+ * instead: plain Pressable rows navigating with the router, active state
+ * read from the current pathname rather than a tab descriptor. This also
+ * means the rail is the one place `billing` (outside the (tabs) group, so
+ * never a Tabs.Screen) gets a permanent nav entry, next to Settings under
+ * Account — desktop has the room every section needs; the Android "More"
+ * screen (more.tsx) is where the phone-width equivalent lives.
+ */
+function DesktopSidebarNav() {
+  const router = useRouter();
+  const pathname = usePathname();
+  return (
+    <ScrollView style={{ width: 208 }} contentContainerStyle={{ paddingBottom: spacing.xl }}>
+      {NAV_GROUPS.map((group) => (
+        <View key={group.label}>
+          <SidebarSectionLabel>{group.label}</SidebarSectionLabel>
+          {group.items.map((item) => {
+            // '/(tabs)' itself (Assistant/index) needs an exact match —
+            // every other route is also a prefix of itself plus nothing
+            // else active in this navigator, so startsWith is safe there.
+            const active = item.path === '/(tabs)' ? pathname === '/' || pathname === '/(tabs)' : pathname.startsWith(item.path);
+            return (
+              <Pressable
+                key={item.name}
+                accessibilityRole="button"
+                accessibilityLabel={item.title}
+                onPress={() => router.push(item.path as never)}
+                style={({ pressed }) => [
+                  {
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                    height: 40,
+                    paddingHorizontal: 16,
+                    marginHorizontal: 10,
+                    marginVertical: 1,
+                    borderRadius: 14,
+                    backgroundColor: active ? colors.blue100 : pressed ? colors.surfaceRaised : 'transparent',
+                  },
+                ]}
+              >
+                <Text style={{ fontSize: 16, color: active ? colors.text : colors.textMuted }}>{item.glyph}</Text>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: active ? colors.text : colors.textMuted }}>
+                  {item.title}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+/**
+ * Desktop navigation rail: the wordmark sits on top, the grouped tab list
+ * beneath. The rail's background and soft shadow live on this wrapper (the
+ * nav list itself is transparent) so the logo and the tabs read as one
  * surface.
  */
-function SidebarTabBar(props: BottomTabBarProps) {
+function SidebarTabBar(_props: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
-    // No width here: the bar sizes itself (the navigator gives the rail its
-    // 360dp minimum), and the wrapper simply wraps it so the rail looks
-    // exactly as it did before the logo was added.
+    // No width here: the wrapper sizes itself from DesktopSidebarNav's own
+    // fixed width below, and simply wraps it so the rail looks exactly as
+    // it did before the logo was added.
     <View
       style={{
         backgroundColor: colors.surfaceSunken,
@@ -84,7 +182,7 @@ function SidebarTabBar(props: BottomTabBarProps) {
           paddingBottom: 12,
         }}
       />
-      <BottomTabBar {...props} />
+      <DesktopSidebarNav />
     </View>
   );
 }
@@ -191,11 +289,24 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="events"
-        options={{ title: 'Events', tabBarIcon: ({ color }) => <TabIcon glyph="▦" color={color} /> }}
+        options={{
+          title: 'Events',
+          tabBarIcon: ({ color }) => <TabIcon glyph="▦" color={color} />,
+          // Android app: reachable from the More tab's Productivity group
+          // instead of the bar (href: null keeps the route/deep-link
+          // working, just hidden from the tab bar). Web's sidebar lists
+          // every section, so it keeps its own normal entry.
+          href: Platform.OS !== 'web' ? null : undefined,
+        }}
       />
       <Tabs.Screen
         name="whatsapp"
-        options={{ title: 'WhatsApp', tabBarIcon: ({ color }) => <TabIcon glyph="✆" color={color} /> }}
+        options={{
+          title: 'WhatsApp',
+          tabBarIcon: ({ color }) => <TabIcon glyph="✆" color={color} />,
+          // Android app: reachable from the More tab's Communication group.
+          href: Platform.OS !== 'web' ? null : undefined,
+        }}
       />
       <Tabs.Screen
         name="notes"
@@ -218,6 +329,19 @@ export default function TabsLayout() {
           title: 'Settings',
           tabBarIcon: ({ color }) => <TabIcon glyph="⚙" color={color} />,
           href: Platform.OS !== 'web' ? null : undefined,
+        }}
+      />
+      <Tabs.Screen
+        name="more"
+        options={{
+          title: 'More',
+          tabBarIcon: ({ color }) => <TabIcon glyph="▸" color={color} />,
+          // Android-app-only bottom-bar entry: a grouped directory of
+          // everything that doesn't fit the bar (see more.tsx). The
+          // desktop sidebar already lists every section directly via
+          // DesktopSidebarNav, so a redundant catch-all tab would be noise
+          // there — hidden from web entirely, not just from its tab bar.
+          href: Platform.OS === 'web' ? null : undefined,
         }}
       />
     </Tabs>
