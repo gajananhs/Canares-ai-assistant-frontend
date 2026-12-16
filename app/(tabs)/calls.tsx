@@ -15,7 +15,7 @@ import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Label, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
@@ -120,6 +120,57 @@ const dialpadStyles = StyleSheet.create({
   keyLettersGap: { height: 14 },
 });
 
+/** This app has no native "missed call" concept — every inbound call is
+ *  answered by the AI assistant, not left ringing. The nearest equivalent a
+ *  caller would recognise as "missed" is an inbound call the assistant
+ *  couldn't complete (status 'failed'); that's the only case styled red
+ *  and counted under the "Missed" filter below. */
+function isMissed(call: Call): boolean {
+  return call.direction === 'inbound' && call.status === 'failed';
+}
+
+/** Direction glyph + color for a call-log row, matching the phone app
+ *  convention: an arrow into the handset for incoming, out of it for
+ *  outgoing, red when the inbound call never got handled. */
+function callDirectionGlyph(call: Call): { glyph: string; color: string } {
+  if (isMissed(call)) return { glyph: '↙', color: colors.dangerText };
+  if (call.direction === 'outbound') return { glyph: '↗', color: colors.text };
+  return { glyph: '↙', color: colors.text };
+}
+
+/** "2:05 pm" for today, "Yesterday" for yesterday, else a short date —
+ *  the same tiering a phone app's recent-calls list uses. */
+function formatCallListTime(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const now = new Date();
+  const startOfDay = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dayDiff = Math.round((startOfDay(now) - startOfDay(d)) / 86_400_000);
+  if (dayDiff === 0) {
+    return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+  }
+  if (dayDiff === 1) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** The other party's number for a call row — whichever side isn't this
+ *  account's own Twilio line. */
+function otherPartyNumber(call: Call): string {
+  return call.direction === 'outbound' ? call.receiverNumber : call.callerNumber;
+}
+
+/** Matches a raw phone number against the VIP contacts list already loaded
+ *  on this screen, loosely (ignoring spaces/formatting) so "+91 98765
+ *  43210" and "+919876543210" still match — the same contact data, not a
+ *  second lookup. Falls back to the bare number, like a phone app does for
+ *  an unsaved caller. */
+function contactNameFor(number: string, contacts: Contact[]): string {
+  const normalized = number.replace(/[\s()-]/g, '');
+  const match = contacts.find((c) => c.phoneNumber.replace(/[\s()-]/g, '') === normalized);
+  return match?.name ?? number;
+}
+
 export default function Calls() {
   const contentWidth = useContentWidth();
   // Phone stays single column (each card full-width, as before); tablet and
@@ -150,9 +201,13 @@ export default function Calls() {
   const [simResult, setSimResult] = useState<string | null>(null);
   const tabBarHeight = useBottomTabBarHeight();
 
+  const [dialOpen, setDialOpen] = useState(false);
   const [dialNumber, setDialNumber] = useState('');
   const [placingCall, setPlacingCall] = useState<string | null>(null); // number currently being dialled, or null
   const [callError, setCallError] = useState<string | null>(null);
+
+  const [callFilter, setCallFilter] = useState<'all' | 'missed'>('all');
+  const [detailCall, setDetailCall] = useState<Call | null>(null);
 
   /** Places a real outbound call via Twilio. The callee hears the same AI
    *  assistant an inbound caller would. */
@@ -261,6 +316,13 @@ export default function Calls() {
     setSmsError(null);
   }
 
+  function closeDial() {
+    setDialOpen(false);
+    setCallError(null);
+  }
+
+  const visibleCalls = callFilter === 'missed' ? callLog.filter(isMissed) : callLog;
+
   return (
     <View style={styles.root}>
     <ScrollView
@@ -272,69 +334,65 @@ export default function Calls() {
 
       <View style={twoCol ? styles.cardGrid : undefined}>
       <Card style={twoCol ? styles.gridCard : undefined}>
-        <H2>Place a call</H2>
-        <Body muted>Calls a real number through your Twilio line — the person hears the AI assistant.</Body>
-        <View style={{ height: spacing.md }} />
-        <ErrorNote message={callError} />
-        <Label>Phone number</Label>
-        <View style={styles.phoneRow}>
-          <TextInput
-            value={dialNumber}
-            onChangeText={setDialNumber}
-            placeholder="+919876543210"
-            placeholderTextColor={colors.textMuted}
-            keyboardType="phone-pad"
-            inputMode="tel"
-            style={styles.phoneInput}
-          />
+        <View style={styles.segmented}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Call now"
-            disabled={!dialNumber.trim() || (placingCall === dialNumber && dialNumber.length > 0)}
-            onPress={() => void placeCall(dialNumber)}
-            style={({ pressed }) => [
-              styles.callButton,
-              !dialNumber.trim() && styles.callButtonDisabled,
-              pressed && dialNumber.trim() && styles.callButtonPressed,
-            ]}
+            accessibilityLabel="Show all calls"
+            onPress={() => setCallFilter('all')}
+            style={[styles.segment, callFilter === 'all' && styles.segmentActive]}
           >
-            {placingCall === dialNumber && dialNumber.length > 0 ? (
-              <ActivityIndicator size="small" color={colors.textOnDark} />
-            ) : (
-              <Text style={styles.callButtonIcon}>☎</Text>
-            )}
+            <Text style={[styles.segmentText, callFilter === 'all' && styles.segmentTextActive]}>All</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Show missed calls"
+            onPress={() => setCallFilter('missed')}
+            style={[styles.segment, callFilter === 'missed' && styles.segmentActive]}
+          >
+            <Text style={[styles.segmentText, callFilter === 'missed' && styles.segmentTextActive]}>Missed</Text>
           </Pressable>
         </View>
-        <View style={styles.dialRow}>
-          {Platform.OS !== 'web' && (
-            <Button title="Pick from contacts" variant="secondary" size="small" onPress={() => void pickAndFillDialNumber()} />
-          )}
-          {dialNumber.length > 0 && (
-            <Button title="⌫" variant="ghost" size="small" onPress={backspaceDialNumber} />
-          )}
-        </View>
-        {Platform.OS !== 'web' && <Dialpad onKeyPress={pressDialKey} />}
-      </Card>
 
-      <Card style={twoCol ? styles.gridCard : undefined}>
-        <H2>Call log</H2>
-        {callLog.length === 0 ? (
-          <Empty title="No calls yet" hint="Run a simulation above to see one here." />
+        {visibleCalls.length === 0 ? (
+          <Empty
+            title={callFilter === 'missed' ? 'No missed calls' : 'No calls yet'}
+            hint={callFilter === 'missed' ? 'Calls the assistant couldn’t complete will show up here.' : 'Place a call or run a simulation to see one here.'}
+          />
         ) : (
-          callLog.map((call, i) => (
-            <View key={entityId(call) || String(i)} style={styles.row}>
-              <IconTile icon="📞" />
-              <View style={styles.rowMain}>
-                <Text style={styles.rowTitle}>{call.callerNumber}</Text>
-                <Text style={styles.rowMeta}>
-                  {call.createdAt ? new Date(call.createdAt).toLocaleString() : '—'}
-                  {typeof call.durationSeconds === 'number' ? ` · ${call.durationSeconds}s` : ''}
-                </Text>
-                {call.summary ? <Text style={styles.rowBody}>{call.summary}</Text> : null}
-              </View>
-              {call.status ? <Pill text={call.status} /> : null}
-            </View>
-          ))
+          visibleCalls.map((call, i) => {
+            const number = otherPartyNumber(call);
+            const { glyph, color } = callDirectionGlyph(call);
+            const missed = isMissed(call);
+            const name = contactNameFor(number, contacts);
+            const hasName = name !== number;
+            return (
+              <Pressable
+                key={entityId(call) || String(i)}
+                accessibilityRole="button"
+                accessibilityLabel={`Call details, ${number}`}
+                onPress={() => setDetailCall(call)}
+                style={({ pressed }) => [styles.callRow, pressed && styles.callRowPressed]}
+              >
+                <Text style={[styles.callArrow, { color }]}>{glyph}</Text>
+                <View style={styles.rowMain}>
+                  <Text style={[styles.callName, missed && styles.callNameMissed]} numberOfLines={1}>
+                    {name}
+                  </Text>
+                  {hasName ? <Text style={styles.rowMeta}>{number}</Text> : null}
+                </View>
+                <View style={styles.callRowRight}>
+                  <Text style={styles.callTime}>{formatCallListTime(call.createdAt)}</Text>
+                  {/* Indicator only, not a separate control: it does the exact same thing
+                      as tapping the row, and react-native-web renders accessibilityRole="button"
+                      as a real <button> — nesting one inside the row's own <button> is invalid
+                      HTML and breaks hydration. */}
+                  <View style={styles.infoButton}>
+                    <Text style={styles.infoButtonGlyph}>i</Text>
+                  </View>
+                </View>
+              </Pressable>
+            );
+          })
         )}
       </Card>
 
@@ -395,7 +453,7 @@ export default function Calls() {
         onPress={() => setSmsOpen(true)}
         style={({ pressed }) => [
           styles.fab,
-          { bottom: tabBarHeight + spacing.lg + 56 + spacing.md },
+          { bottom: tabBarHeight + spacing.lg + 2 * (56 + spacing.md) },
           pressed && styles.fabPressed,
         ]}
       >
@@ -406,9 +464,27 @@ export default function Calls() {
         accessibilityRole="button"
         accessibilityLabel="Try the call assistant"
         onPress={() => setSimOpen(true)}
-        style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
+        style={({ pressed }) => [
+          styles.fab,
+          { bottom: tabBarHeight + spacing.lg + 56 + spacing.md },
+          pressed && styles.fabPressed,
+        ]}
       >
         <Text style={styles.fabIcon}>+</Text>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Dial a number"
+        onPress={() => setDialOpen(true)}
+        style={({ pressed }) => [
+          styles.fab,
+          styles.dialFab,
+          { bottom: tabBarHeight + spacing.lg },
+          pressed && styles.dialFabPressed,
+        ]}
+      >
+        <Text style={styles.fabIcon}>☎</Text>
       </Pressable>
 
       <Dialog
@@ -478,6 +554,78 @@ export default function Calls() {
           </View>
         ) : null}
       </Dialog>
+
+      <Dialog visible={dialOpen} onClose={closeDial} title="Dial a number" actions={<Button title="Close" variant="ghost" size="small" onPress={closeDial} />}>
+        <ErrorNote message={callError} />
+        <View style={styles.phoneRow}>
+          <TextInput
+            value={dialNumber}
+            onChangeText={setDialNumber}
+            placeholder="+919876543210"
+            placeholderTextColor={colors.textMuted}
+            keyboardType="phone-pad"
+            inputMode="tel"
+            style={styles.phoneInput}
+          />
+          {dialNumber.length > 0 && (
+            <Button title="⌫" variant="ghost" size="small" onPress={backspaceDialNumber} />
+          )}
+        </View>
+        {Platform.OS !== 'web' && (
+          <View style={styles.dialRow}>
+            <Button title="Pick from contacts" variant="secondary" size="small" onPress={() => void pickAndFillDialNumber()} />
+          </View>
+        )}
+        {Platform.OS !== 'web' && <Dialpad onKeyPress={pressDialKey} />}
+        <View style={styles.bigCallRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Call now"
+            disabled={!dialNumber.trim() || (placingCall === dialNumber && dialNumber.length > 0)}
+            onPress={() => void placeCall(dialNumber)}
+            style={({ pressed }) => [
+              styles.bigCallButton,
+              !dialNumber.trim() && styles.callButtonDisabled,
+              pressed && dialNumber.trim() && styles.callButtonPressed,
+            ]}
+          >
+            {placingCall === dialNumber && dialNumber.length > 0 ? (
+              <ActivityIndicator size="small" color={colors.textOnDark} />
+            ) : (
+              <Text style={styles.bigCallButtonIcon}>☎</Text>
+            )}
+          </Pressable>
+        </View>
+      </Dialog>
+
+      <Dialog
+        visible={!!detailCall}
+        onClose={() => setDetailCall(null)}
+        title={detailCall ? contactNameFor(otherPartyNumber(detailCall), contacts) : undefined}
+        actions={<Button title="Close" variant="ghost" size="small" onPress={() => setDetailCall(null)} />}
+      >
+        {detailCall ? (
+          <View style={{ gap: spacing.sm }}>
+            {contactNameFor(otherPartyNumber(detailCall), contacts) !== otherPartyNumber(detailCall) ? (
+              <Text style={styles.rowMeta}>{otherPartyNumber(detailCall)}</Text>
+            ) : null}
+            <Text style={styles.rowBody}>
+              {detailCall.direction === 'outbound' ? 'Outgoing call' : 'Incoming call'}
+              {detailCall.createdAt ? ` · ${new Date(detailCall.createdAt).toLocaleString()}` : ''}
+            </Text>
+            {typeof detailCall.durationSeconds === 'number' ? (
+              <Text style={styles.rowBody}>Duration: {detailCall.durationSeconds}s</Text>
+            ) : null}
+            {detailCall.status ? <Pill text={detailCall.status} tone={isMissed(detailCall) ? 'bad' : 'neutral'} /> : null}
+            {detailCall.summary ? (
+              <View style={styles.result}>
+                <Text style={styles.resultLabel}>Summary</Text>
+                <Text style={styles.resultText}>{detailCall.summary}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </Dialog>
     </View>
   );
 }
@@ -534,6 +682,60 @@ const styles = StyleSheet.create({
   },
   fabPressed: { backgroundColor: colors.blue400 },
   fabIcon: { fontSize: 28, color: colors.textOnDark, fontWeight: '600' },
+  /** The dial FAB reads as "go" the same way the old inline call button
+   *  did — green, distinct from the blue text/simulate FABs above it. */
+  dialFab: { backgroundColor: colors.success },
+  dialFabPressed: { backgroundColor: colors.successText },
+  /** All/Missed segmented toggle, styled after the phone app's own —
+   *  a light pill track with a raised white (or here, surface-colored)
+   *  selected segment, not our usual Pill status badge. */
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.pill,
+    padding: 3,
+    alignSelf: 'center',
+    marginBottom: spacing.md,
+  },
+  segment: { paddingVertical: 6, paddingHorizontal: spacing.lg, borderRadius: radius.pill },
+  segmentActive: { backgroundColor: colors.surface, ...shadow.tiny },
+  segmentText: { ...type.small, color: colors.textMuted, fontWeight: '600' },
+  segmentTextActive: { color: colors.text },
+  callRow: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  callRowPressed: { backgroundColor: colors.surfaceAlt },
+  callArrow: { fontSize: 18, fontWeight: '700', width: 20, textAlign: 'center' },
+  callName: { ...type.body, color: colors.text, fontWeight: '600' },
+  callNameMissed: { color: colors.dangerText },
+  callRowRight: { alignItems: 'flex-end', gap: 4 },
+  callTime: { ...type.small, color: colors.textMuted },
+  infoButton: {
+    width: 22,
+    height: 22,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoButtonGlyph: { ...type.small, color: colors.textMuted, fontStyle: 'italic', fontWeight: '700' },
+  bigCallRow: { alignItems: 'center', marginTop: spacing.lg },
+  bigCallButton: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.pill,
+    backgroundColor: colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.lifted,
+  },
+  bigCallButtonIcon: { fontSize: 26, color: colors.textOnDark },
   dialRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
   contactRowActions: { alignItems: 'flex-end', gap: spacing.xs },
   smsList: { marginTop: spacing.md },
