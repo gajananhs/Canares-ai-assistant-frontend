@@ -27,6 +27,7 @@ import type {
 } from '../../src/api/types';
 import { entityId } from '../../src/api/types';
 import { Body, Button, Card, Empty, ErrorNote, Loading, Pill } from '../../src/components/ui';
+import { DashboardSummary } from '../../src/components/DashboardSummary';
 import { useAuth } from '../../src/auth/AuthContext';
 import { friendlyError, isTransient } from '../../src/lib/errors';
 import { storage, userScopedKey } from '../../src/lib/storage';
@@ -889,6 +890,7 @@ export default function Assistant() {
                 <ErrorNote message={threadError} />
                 {messages.length === 0 && !activeRun ? (
                   <View style={styles.intro}>
+                    <DashboardSummary />
                     <Text style={styles.introTitle}>Canares AI Assistant</Text>
                     <Text style={styles.introBody}>
                       Ask about your schedule, leave a message, or give it a goal in plain words — it plans the
