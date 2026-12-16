@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Body, Button, Empty, ErrorNote, H2, Loading } from '../../src/components/ui';
+import { Body, Button, Empty, ErrorNote, H2, Loading, PlusIcon } from '../../src/components/ui';
 import { notes as notesApi } from '../../src/api/endpoints';
 import { friendlyError } from '../../src/lib/errors';
 import {
@@ -248,7 +248,7 @@ export default function Notes() {
         onPress={startNew}
         style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
       >
-        <Text style={styles.fabIcon}>+</Text>
+        <PlusIcon size={26} />
       </Pressable>
     </View>
   );
@@ -313,5 +313,4 @@ const styles = StyleSheet.create({
     ...shadow.lifted,
   },
   fabPressed: { backgroundColor: colors.blue400 },
-  fabIcon: { fontSize: 28, color: colors.textOnDark, fontWeight: '600' },
 });

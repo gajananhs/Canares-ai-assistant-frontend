@@ -9,7 +9,7 @@ import {
   type CalendarEvent,
   type Reminder,
 } from '../../src/api/types';
-import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill, PlusIcon } from '../../src/components/ui';
 import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
@@ -337,7 +337,7 @@ export default function Reminders() {
         onPress={() => setNewOpen(true)}
         style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
       >
-        <Text style={styles.fabIcon}>+</Text>
+        <PlusIcon size={22} />
       </Pressable>
 
       <Dialog
@@ -545,7 +545,6 @@ const styles = StyleSheet.create({
     ...shadow.lifted,
   },
   fabPressed: { backgroundColor: colors.blue400 },
-  fabIcon: { fontSize: 24, color: colors.textOnDark, fontWeight: '600' },
   note: { ...type.small, color: colors.blue500, marginTop: spacing.md },
   legend: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md, flexWrap: 'wrap' },
   dayHeading: {

@@ -15,7 +15,7 @@ import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill, PhoneIcon } from '../../src/components/ui';
+import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill, PhoneIcon, PlusIcon, MessageIcon } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
@@ -457,7 +457,7 @@ export default function Calls() {
           pressed && styles.fabPressed,
         ]}
       >
-        <Text style={styles.fabIcon}>✉</Text>
+        <MessageIcon size={24} />
       </Pressable>
 
       <Pressable
@@ -470,7 +470,7 @@ export default function Calls() {
           pressed && styles.fabPressed,
         ]}
       >
-        <Text style={styles.fabIcon}>+</Text>
+        <PlusIcon size={26} />
       </Pressable>
 
       <Pressable
@@ -671,7 +671,6 @@ const styles = StyleSheet.create({
     ...shadow.lifted,
   },
   fabPressed: { backgroundColor: colors.blue400 },
-  fabIcon: { fontSize: 28, color: colors.textOnDark, fontWeight: '600' },
   /** The dial FAB reads as "go" the same way the old inline call button
    *  did — green, distinct from the blue text/simulate FABs above it. */
   dialFab: { backgroundColor: colors.success },

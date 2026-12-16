@@ -186,6 +186,70 @@ export function PhoneIcon({ size = 22, color = colors.textOnDark }: { size?: num
   );
 }
 
+/** A plain "add" cross, drawn rather than set as the "+" character — the
+ *  glyph's arms are short relative to its own box in most system fonts, so
+ *  at the sizes these FABs use it reads as a stubby little mark rather than
+ *  a clean add icon. Two long, thin rounded bars give it the proportions a
+ *  Material/iOS "add" icon has instead. */
+export function PlusIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  const len = size * 0.62;
+  const stroke = Math.max(2, size * 0.09);
+  const bar: ViewStyle = { position: 'absolute', backgroundColor: color, borderRadius: stroke / 2 };
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={[bar, { width: len, height: stroke }]} />
+      <View style={[bar, { width: stroke, height: len }]} />
+    </View>
+  );
+}
+
+/** A simple rounded chat-bubble glyph for "new message" actions — a generic
+ *  messaging pictogram (rounded body + a small tail), not any particular
+ *  app's mark, drawn from Views for the same reason as PhoneIcon: the ✉
+ *  envelope emoji it replaces renders in full colour on Android regardless
+ *  of the color requested. */
+export function MessageIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  const bodyW = size * 0.78;
+  const bodyH = size * 0.5;
+  const bodyTop = size * 0.19;
+  const bodyLeft = (size - bodyW) / 2;
+  const t = size * 0.17;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{
+          position: 'absolute',
+          top: bodyTop,
+          left: bodyLeft,
+          width: bodyW,
+          height: bodyH,
+          borderRadius: bodyH * 0.44,
+          backgroundColor: color,
+        }}
+      />
+      {/* Tail: a small downward triangle (the classic border trick — a
+          zero-size box with one colored edge and two transparent ones),
+          tucked under the body's bottom-left so the bubble reads clearly. */}
+      <View
+        style={{
+          position: 'absolute',
+          top: bodyTop + bodyH - t * 0.5,
+          left: bodyLeft + bodyW * 0.16,
+          width: 0,
+          height: 0,
+          borderLeftWidth: t * 0.6,
+          borderLeftColor: 'transparent',
+          borderRightWidth: t * 0.6,
+          borderRightColor: 'transparent',
+          borderTopWidth: t,
+          borderTopColor: color,
+          transform: [{ rotate: '20deg' }],
+        }}
+      />
+    </View>
+  );
+}
+
 /** A row of small stat tiles — a count and its label, e.g. "128 Processed". */
 export function StatStrip({ stats }: { stats: { value: string | number; label: string }[] }) {
   return (
