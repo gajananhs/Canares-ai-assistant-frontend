@@ -323,7 +323,21 @@ export default function Calls() {
           numberOfLines={3}
           style={styles.multiline}
         />
-        <Button title="Simulate call" onPress={simulate} loading={simulating} size="small" />
+        <View style={styles.simRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Simulate call"
+            disabled={simulating}
+            onPress={simulate}
+            style={({ pressed }) => [styles.roundIconButton, pressed && !simulating && styles.roundIconButtonPressed]}
+          >
+            {simulating ? (
+              <ActivityIndicator size="small" color={colors.textOnDark} />
+            ) : (
+              <Text style={styles.roundIconButtonGlyph}>+</Text>
+            )}
+          </Pressable>
+        </View>
         {simResult ? (
           <View style={styles.result}>
             <Text style={styles.resultLabel}>Assistant</Text>
@@ -464,6 +478,20 @@ const styles = StyleSheet.create({
   callButtonPressed: { backgroundColor: colors.successText },
   callButtonDisabled: { backgroundColor: colors.border },
   callButtonIcon: { fontSize: 20, color: colors.textOnDark },
+  simRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: spacing.xs },
+  /** The same round-icon-button shape as callButton, in the system's usual
+   *  blue rather than green — reused for any action here that isn't
+   *  specifically "place a call" (e.g. Simulate call). */
+  roundIconButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue500,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roundIconButtonPressed: { backgroundColor: colors.blue400 },
+  roundIconButtonGlyph: { fontSize: 20, color: colors.textOnDark, fontWeight: '600' },
   dialRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
   contactRowActions: { alignItems: 'flex-end', gap: spacing.xs },
   smsList: { marginTop: spacing.md },

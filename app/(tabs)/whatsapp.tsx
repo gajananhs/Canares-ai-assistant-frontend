@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { ApiError } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
+import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
 import { Body, Button, Card, Dialog, Empty, ErrorNote, H2, IconTile, Loading, Pill } from '../../src/components/ui';
@@ -22,7 +23,7 @@ import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { usePoll } from '../../src/lib/usePoll';
-import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /** Meta only allows free-form text within 24h of the customer's last message. */
 function windowLabel(conversation: WhatsappConversation): string {
@@ -52,8 +53,15 @@ function timeLabel(iso?: string | null): string {
  * every new WhatsApp Business account has `hello_world` approved already,
  * which is what makes this usable before any template of your own is live.
  */
-function StartConversation({ onStarted }: { onStarted: (phone: string) => void }) {
-  const [open, setOpen] = useState(false);
+function StartConversation({
+  open,
+  onClose,
+  onStarted,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onStarted: (phone: string) => void;
+}) {
   const [phone, setPhone] = useState('');
   const [template, setTemplate] = useState('hello_world');
   const [language, setLanguage] = useState('en_US');
@@ -86,79 +94,57 @@ function StartConversation({ onStarted }: { onStarted: (phone: string) => void }
   }, [digits, template, language, onStarted]);
 
   function close() {
-    setOpen(false);
+    onClose();
     setError(null);
   }
 
   return (
-    <>
-      <Card>
-        <View style={styles.startRow}>
-          <View style={styles.startText}>
-            <H2>Start a conversation</H2>
-            <Body muted>
-              Someone has to message you before you can send free text. To reach a new number
-              first, send an approved template.
-            </Body>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="New message"
-            onPress={() => setOpen(true)}
-            style={({ pressed }) => [styles.newMessageButton, pressed && styles.newMessageButtonPressed]}
-          >
-            <Text style={styles.newMessageIcon}>+</Text>
-          </Pressable>
-        </View>
-      </Card>
-
-      <Dialog
-        visible={open}
-        onClose={close}
-        title="Start a conversation"
-        actions={
-          <>
-            <Button title="Cancel" variant="ghost" size="small" onPress={close} />
-            <Button title={busy ? 'Sending…' : 'Send template'} size="small" onPress={start} disabled={!valid || busy} />
-          </>
-        }
-      >
-        <Text style={styles.fieldLabel}>Phone number with country code</Text>
-        <TextInput
-          style={styles.field}
-          value={phone}
-          onChangeText={setPhone}
-          placeholder="919820245102"
-          placeholderTextColor={colors.textMuted}
-          keyboardType="phone-pad"
-          autoCapitalize="none"
-        />
-        <Text style={styles.fieldLabel}>Approved template name</Text>
-        <TextInput
-          style={styles.field}
-          value={template}
-          onChangeText={setTemplate}
-          placeholder="hello_world"
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="none"
-        />
-        <Text style={styles.fieldLabel}>Language code</Text>
-        <TextInput
-          style={styles.field}
-          value={language}
-          onChangeText={setLanguage}
-          placeholder="en_US"
-          placeholderTextColor={colors.textMuted}
-          autoCapitalize="none"
-        />
-        <Body muted>
-          Templates must be approved in Meta first. hello_world is approved on every new
-          account, so it is the one to test with.
-        </Body>
-        {error ? <ErrorNote message={error} /> : null}
-        {sent ? <Body muted>Template sent to +{sent}. Once they reply you can send free text.</Body> : null}
-      </Dialog>
-    </>
+    <Dialog
+      visible={open}
+      onClose={close}
+      title="Start a conversation"
+      actions={
+        <>
+          <Button title="Cancel" variant="ghost" size="small" onPress={close} />
+          <Button title={busy ? 'Sending…' : 'Send template'} size="small" onPress={start} disabled={!valid || busy} />
+        </>
+      }
+    >
+      <Text style={styles.fieldLabel}>Phone number with country code</Text>
+      <TextInput
+        style={styles.field}
+        value={phone}
+        onChangeText={setPhone}
+        placeholder="919820245102"
+        placeholderTextColor={colors.textMuted}
+        keyboardType="phone-pad"
+        autoCapitalize="none"
+      />
+      <Text style={styles.fieldLabel}>Approved template name</Text>
+      <TextInput
+        style={styles.field}
+        value={template}
+        onChangeText={setTemplate}
+        placeholder="hello_world"
+        placeholderTextColor={colors.textMuted}
+        autoCapitalize="none"
+      />
+      <Text style={styles.fieldLabel}>Language code</Text>
+      <TextInput
+        style={styles.field}
+        value={language}
+        onChangeText={setLanguage}
+        placeholder="en_US"
+        placeholderTextColor={colors.textMuted}
+        autoCapitalize="none"
+      />
+      <Body muted>
+        Templates must be approved in Meta first. hello_world is approved on every new
+        account, so it is the one to test with.
+      </Body>
+      {error ? <ErrorNote message={error} /> : null}
+      {sent ? <Body muted>Template sent to +{sent}. Once they reply you can send free text.</Body> : null}
+    </Dialog>
   );
 }
 
@@ -183,6 +169,8 @@ export default function Whatsapp() {
   usePoll(() => data.reload({ silent: true }), 12000);
 
   const [openPhone, setOpenPhone] = useState<string | null>(null);
+  const [startOpen, setStartOpen] = useState(false);
+  const tabBarHeight = useBottomTabBarHeight();
 
   if (data.loading) return <Loading label="Loading WhatsApp…" />;
 
@@ -194,9 +182,14 @@ export default function Whatsapp() {
   const conversations = data.data?.conversations ?? [];
 
   return (
+    <View style={styles.root}>
     <ScrollView
       style={styles.root}
-      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
+      contentContainerStyle={[
+        styles.content,
+        { maxWidth: contentWidth },
+        status?.configured && { paddingBottom: tabBarHeight + 88 },
+      ]}
       refreshControl={
         <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
       }
@@ -237,7 +230,13 @@ export default function Whatsapp() {
       </Card>
 
       {status?.configured ? (
-        <StartConversation onStarted={() => data.reload({ silent: true })} />
+        <Card>
+          <H2>Start a conversation</H2>
+          <Body muted>
+            Someone has to message you before you can send free text. To reach a new number
+            first, send an approved template — tap the + button below.
+          </Body>
+        </Card>
       ) : null}
 
       <H2>Conversations</H2>
@@ -284,6 +283,24 @@ export default function Whatsapp() {
       )}
       <View style={{ height: spacing.xl }} />
     </ScrollView>
+
+      {status?.configured ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Start a conversation"
+          onPress={() => setStartOpen(true)}
+          style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
+        >
+          <Text style={styles.fabIcon}>+</Text>
+        </Pressable>
+      ) : null}
+
+      <StartConversation
+        open={startOpen}
+        onClose={() => setStartOpen(false)}
+        onStarted={() => data.reload({ silent: true })}
+      />
+    </View>
   );
 }
 
@@ -461,18 +478,21 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     ...type.body,
   },
-  startRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  startText: { flex: 1 },
-  newMessageButton: {
-    width: 44,
-    height: 44,
+  /** Floating "start a conversation" action — same round-FAB convention as
+   *  Notes' + button, bottom-right above the tab bar. */
+  fab: {
+    position: 'absolute',
+    right: spacing.lg,
+    width: 56,
+    height: 56,
     borderRadius: radius.pill,
     backgroundColor: colors.blue500,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadow.lifted,
   },
-  newMessageButtonPressed: { backgroundColor: colors.blue400 },
-  newMessageIcon: { fontSize: 24, lineHeight: 26, color: colors.textOnDark, fontWeight: '600' },
+  fabPressed: { backgroundColor: colors.blue400 },
+  fabIcon: { fontSize: 28, color: colors.textOnDark, fontWeight: '600' },
   pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' },
 
   row: {
