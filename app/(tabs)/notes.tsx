@@ -194,9 +194,10 @@ export default function Notes() {
     );
   }
 
-  // Android app only: the "New note" button is replaced by a round + FAB
-  // (below). Web keeps the inline button, since there's no bottom tab bar
-  // for a FAB to sit above and desktop users expect it in the header row.
+  // Android app only: the "New note" button is replaced by a round FAB
+  // with a note icon (below). Web keeps the inline button, since there's
+  // no bottom tab bar for a FAB to sit above and desktop users expect it
+  // in the header row.
   const isNativeApp = Platform.OS !== 'web';
 
   return (
@@ -223,7 +224,7 @@ export default function Notes() {
         {notes.length === 0 ? (
           <Empty
             title="No notes yet"
-            hint={isNativeApp ? 'Press the + button to write your first one.' : 'Press New note to write your first one.'}
+            hint={isNativeApp ? 'Press the 📝 button to write your first one.' : 'Press New note to write your first one.'}
           />
         ) : visible.length === 0 ? (
           <Empty title="Nothing matches" hint="Try a different word." />
@@ -258,7 +259,7 @@ export default function Notes() {
           onPress={startNew}
           style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
         >
-          <Text style={styles.fabIcon}>+</Text>
+          <Text style={styles.fabIcon}>📝</Text>
         </Pressable>
       ) : null}
     </View>
