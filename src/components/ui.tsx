@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Modal as RNModal,
   Pressable,
   StyleSheet,
   Text,
@@ -177,6 +178,91 @@ export function Loading({ label }: { label?: string }) {
   );
 }
 
+/**
+ * A confirmation/form dialog, centered over a dimmed backdrop. Named Dialog
+ * (not Modal) to keep it distinct from React Native's own `Modal`, which
+ * this wraps — `visible`/`onClose` mirror that primitive's own shape, so a
+ * caller already familiar with it needs nothing new. Tapping the backdrop
+ * dismisses; tapping the card itself does not (the inner Pressable exists
+ * only to swallow that bubbled press).
+ */
+export function Dialog({
+  visible,
+  onClose,
+  title,
+  children,
+  actions,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title?: string;
+  children: React.ReactNode;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <RNModal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close"
+        style={styles.dialogBackdrop}
+        onPress={onClose}
+      >
+        <Pressable style={styles.dialogCard} onPress={(e) => e.stopPropagation()}>
+          {title ? <H2>{title}</H2> : null}
+          <View style={styles.dialogBody}>{children}</View>
+          {actions ? <View style={styles.dialogActions}>{actions}</View> : null}
+        </Pressable>
+      </Pressable>
+    </RNModal>
+  );
+}
+
+/** A trail of ancestor section/page names — desktop screen headers only; phone headers stay on the tab title alone. */
+export function Breadcrumb({ items }: { items: { label: string; onPress?: () => void }[] }) {
+  return (
+    <View style={styles.breadcrumb}>
+      {items.map((item, i) => (
+        <React.Fragment key={item.label}>
+          {i > 0 ? <Text style={styles.breadcrumbSep}>/</Text> : null}
+          {item.onPress ? (
+            <Pressable onPress={item.onPress}>
+              <Text style={styles.breadcrumbLink}>{item.label}</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.breadcrumbCurrent}>{item.label}</Text>
+          )}
+        </React.Fragment>
+      ))}
+    </View>
+  );
+}
+
+/** Desktop page header: optional breadcrumb trail, the page title, and a right-aligned actions slot. */
+export function PageHeader({
+  title,
+  breadcrumb,
+  actions,
+}: {
+  title: string;
+  breadcrumb?: { label: string; onPress?: () => void }[];
+  actions?: React.ReactNode;
+}) {
+  return (
+    <View style={styles.pageHeader}>
+      <View style={styles.pageHeaderText}>
+        {breadcrumb ? <Breadcrumb items={breadcrumb} /> : null}
+        <H1>{title}</H1>
+      </View>
+      {actions ? <View style={styles.pageHeaderActions}>{actions}</View> : null}
+    </View>
+  );
+}
+
+/** A small heading above a related group of sidebar nav items, e.g. "Communication" over Calls/WhatsApp. */
+export function SidebarSectionLabel({ children }: { children: React.ReactNode }) {
+  return <Text style={styles.sidebarSectionLabel}>{children}</Text>;
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surfaceAlt },
   card: {
@@ -292,4 +378,46 @@ const styles = StyleSheet.create({
   },
   statValue: { ...type.h2, color: colors.text, marginBottom: 2 },
   statLabel: { ...type.small, color: colors.textMuted, fontSize: 10.5 },
+  dialogBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(28, 35, 51, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  dialogCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    width: '100%',
+    maxWidth: 420,
+    ...edge,
+  },
+  dialogBody: { marginTop: spacing.xs },
+  dialogActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'flex-end',
+    marginTop: spacing.lg,
+  },
+  breadcrumb: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
+  breadcrumbLink: { ...type.small, color: colors.blue500 },
+  breadcrumbCurrent: { ...type.small, color: colors.textMuted },
+  breadcrumbSep: { ...type.small, color: colors.textMuted },
+  pageHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  pageHeaderText: { gap: 2 },
+  pageHeaderActions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+  sidebarSectionLabel: {
+    ...type.label,
+    color: colors.textMuted,
+    marginTop: spacing.lg,
+    marginBottom: spacing.xs,
+    marginLeft: spacing.sm,
+  },
 });

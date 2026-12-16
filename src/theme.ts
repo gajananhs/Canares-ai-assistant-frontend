@@ -55,6 +55,31 @@ export const spacing = {
   xxl: 32,
 } as const;
 
+/**
+ * Width tiers, in logical pixels, formalizing the cutoff the tab layout
+ * already used ad hoc (`SIDEBAR_MIN_WIDTH = 900`). `desktop` is kept at
+ * exactly that value so the existing bottom-bar/rail switch doesn't move;
+ * `tablet` gives two-column layouts a tier of their own below it, and
+ * `wide` is for large-desktop-only layout choices (e.g. a resting
+ * secondary panel) above it.
+ */
+export const breakpoints = {
+  phone: 0,
+  tablet: 600,
+  desktop: 900,
+  wide: 1200,
+} as const;
+
+export type Breakpoint = keyof typeof breakpoints;
+
+/** Highest tier `width` qualifies for, e.g. 820 -> 'tablet'. */
+export function breakpointFor(width: number): Breakpoint {
+  if (width >= breakpoints.wide) return 'wide';
+  if (width >= breakpoints.desktop) return 'desktop';
+  if (width >= breakpoints.tablet) return 'tablet';
+  return 'phone';
+}
+
 /** Tighter, squarer radii than a soft consumer app — reads as engineered. */
 export const radius = {
   sm: 4,
