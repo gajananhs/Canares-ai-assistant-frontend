@@ -89,8 +89,8 @@ function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
   // Android's default font (Samsung's especially) renders as a full-colour
   // cartoon phone no matter what color is requested here — see PhoneIcon's
   // own comment.
-  if (glyph === '☎') return <PhoneIcon size={18} color={color as string} />;
-  return <Text style={{ fontSize: 18, color }}>{glyph}</Text>;
+  if (glyph === '☎') return <PhoneIcon size={21} color={color as string} />;
+  return <Text style={{ fontSize: 20, fontWeight: '600', color }}>{glyph}</Text>;
 }
 
 /**
@@ -199,6 +199,7 @@ function SidebarTabBar(_props: BottomTabBarProps) {
 export default function TabsLayout() {
   const { user, initializing } = useAuth();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   /**
    * The pages are prerendered to static HTML with no window to measure, so
    * the first client render must match that HTML exactly or React throws a
@@ -234,10 +235,6 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors.textMuted,
         tabBarActiveBackgroundColor: colors.blue100,
         tabBarPosition: sidebar ? 'left' : 'bottom',
-        // Icons only along the bottom bar — a phone's bar is narrow enough
-        // that five stacked icon+label pairs crowd each other; the rail
-        // (sidebar below) has room to spare, so it keeps its label.
-        tabBarShowLabel: sidebar,
         // The material variant lays the rail out as a navigation rail, where
         // each item spans the rail's width; the default uikit variant sizes
         // each one to its label and ignores tabBarItemStyle here.
@@ -252,6 +249,13 @@ export default function TabsLayout() {
           : {
               backgroundColor: colors.surfaceSunken,
               borderTopWidth: 0,
+              // Explicit height (library default is 49). The library's own
+              // icon wrapper is a fixed 28px tall and its item padding is a
+              // fixed 10px (5 top + 5 bottom), both outside our control, so
+              // anything less than ~64 here leaves the label almost no room
+              // and it gets squashed down to a sliver by flexShrink.
+              height: 72 + insets.bottom,
+              paddingBottom: insets.bottom,
               ...shadow.soft,
             },
         // Down the side there is room for the label beside the glyph, which
@@ -265,6 +269,30 @@ export default function TabsLayout() {
         tabBarLabelStyle: sidebar
           ? { fontSize: 14, fontWeight: '600', marginLeft: 10, width: 92 }
           : undefined,
+        // The library's own bottom-bar Label forces numberOfLines=1, so a
+        // long name like "Reminders" or "Documents" just gets truncated to
+        // "Remind…" no matter how small the font goes. A custom renderer
+        // (bottom bar only; the sidebar keeps the default Label above,
+        // styled by tabBarLabelStyle) lets it wrap to a second line instead,
+        // so every tab keeps its full name legible.
+        tabBarLabel: sidebar
+          ? undefined
+          : ({ color, children }) => (
+              <Text
+                numberOfLines={2}
+                style={{
+                  fontSize: 8.5,
+                  fontWeight: '700',
+                  letterSpacing: -0.2,
+                  lineHeight: 10,
+                  color,
+                  textAlign: 'center',
+                  marginTop: 2,
+                }}
+              >
+                {children}
+              </Text>
+            ),
         // Every tab gets the same breadth: the rail fills its width, and in
         // the bottom bar equal flex stops a long label like "Reminders"
         // claiming more room than "Calls".
@@ -281,7 +309,7 @@ export default function TabsLayout() {
               marginHorizontal: 10,
               marginVertical: 2,
             }
-          : { flex: 1, borderRadius: 14, marginHorizontal: 3, marginVertical: 5 },
+          : { flex: 1, borderRadius: 14, marginHorizontal: 1, marginVertical: 5, justifyContent: 'center' },
         sceneStyle: { backgroundColor: colors.surfaceAlt },
       }}
     >
