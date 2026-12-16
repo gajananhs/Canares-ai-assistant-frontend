@@ -19,7 +19,8 @@ import {
   sortNotes,
   type Note,
 } from '../../src/lib/notes';
-import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
+import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -33,6 +34,7 @@ function when(iso: string): string {
 }
 
 export default function Notes() {
+  const tabBarHeight = useBottomTabBarHeight();
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -192,50 +194,74 @@ export default function Notes() {
     );
   }
 
+  // Android app only: the "New note" button is replaced by a round + FAB
+  // (below). Web keeps the inline button, since there's no bottom tab bar
+  // for a FAB to sit above and desktop users expect it in the header row.
+  const isNativeApp = Platform.OS !== 'web';
+
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <View style={styles.listHead}>
-        <Button title="New note" size="small" onPress={startNew} />
-        {saved ? <Text style={styles.saved}>{saved}</Text> : null}
-      </View>
+    <View style={styles.root}>
+      <ScrollView
+        style={styles.root}
+        contentContainerStyle={[styles.content, isNativeApp && { paddingBottom: tabBarHeight + 88 }]}
+      >
+        <View style={styles.listHead}>
+          {!isNativeApp ? <Button title="New note" size="small" onPress={startNew} /> : null}
+          {saved ? <Text style={styles.saved}>{saved}</Text> : null}
+        </View>
 
-      {notes.length > 0 ? (
-        <TextInput
-          style={styles.search}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search notes"
-          placeholderTextColor={colors.textMuted}
-        />
+        {notes.length > 0 ? (
+          <TextInput
+            style={styles.search}
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search notes"
+            placeholderTextColor={colors.textMuted}
+          />
+        ) : null}
+
+        {notes.length === 0 ? (
+          <Empty
+            title="No notes yet"
+            hint={isNativeApp ? 'Press the + button to write your first one.' : 'Press New note to write your first one.'}
+          />
+        ) : visible.length === 0 ? (
+          <Empty title="Nothing matches" hint="Try a different word." />
+        ) : (
+          visible.map((note) => (
+            <Pressable
+              key={note.id}
+              accessibilityRole="button"
+              onPress={() => startEdit(note)}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+            >
+              <Text style={styles.rowTitle}>{noteHeading(note)}</Text>
+              {notePreview(note) ? (
+                <Text style={styles.rowPreview} numberOfLines={2}>
+                  {notePreview(note)}
+                </Text>
+              ) : null}
+              <Text style={styles.rowStamp}>{when(note.updatedAt)}</Text>
+            </Pressable>
+          ))
+        )}
+
+        {notes.length > 0 ? (
+          <Body muted>Notes are saved to your account and follow you across devices.</Body>
+        ) : null}
+      </ScrollView>
+
+      {isNativeApp ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New note"
+          onPress={startNew}
+          style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
+        >
+          <Text style={styles.fabIcon}>+</Text>
+        </Pressable>
       ) : null}
-
-      {notes.length === 0 ? (
-        <Empty title="No notes yet" hint="Press New note to write your first one." />
-      ) : visible.length === 0 ? (
-        <Empty title="Nothing matches" hint="Try a different word." />
-      ) : (
-        visible.map((note) => (
-          <Pressable
-            key={note.id}
-            accessibilityRole="button"
-            onPress={() => startEdit(note)}
-            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-          >
-            <Text style={styles.rowTitle}>{noteHeading(note)}</Text>
-            {notePreview(note) ? (
-              <Text style={styles.rowPreview} numberOfLines={2}>
-                {notePreview(note)}
-              </Text>
-            ) : null}
-            <Text style={styles.rowStamp}>{when(note.updatedAt)}</Text>
-          </Pressable>
-        ))
-      )}
-
-      {notes.length > 0 ? (
-        <Body muted>Notes are saved to your account and follow you across devices.</Body>
-      ) : null}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -286,4 +312,17 @@ const styles = StyleSheet.create({
     ...type.body,
   },
   editorActions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'flex-end' },
+  fab: {
+    position: 'absolute',
+    right: spacing.lg,
+    width: 56,
+    height: 56,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue500,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.lifted,
+  },
+  fabPressed: { backgroundColor: colors.blue400 },
+  fabIcon: { fontSize: 28, color: colors.textOnDark, fontWeight: '600' },
 });

@@ -1,11 +1,47 @@
 import React, { useEffect, useState } from 'react';
-import { Redirect, Tabs } from 'expo-router';
-import { Text, useWindowDimensions, View, type ColorValue } from 'react-native';
+import { Redirect, Tabs, useRouter } from 'expo-router';
+import { Platform, Pressable, Text, useWindowDimensions, View, type ColorValue } from 'react-native';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
 import { useAuth } from '../../src/auth/AuthContext';
 import { colors, shadow } from '../../src/theme';
+
+/**
+ * Android-app-only: Notes and Settings move up here as header icons (see
+ * `href: null` on their Tabs.Screen below) so the bottom bar isn't crowded.
+ * Gated to native so the web app — where the tab bar/sidebar has plenty of
+ * room and desktop users expect every section listed — is untouched.
+ */
+function HeaderCorner() {
+  const router = useRouter();
+  return (
+    <View style={{ flexDirection: 'row', gap: 4, marginRight: 8 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Notes"
+        onPress={() => router.push('/(tabs)/notes')}
+        style={({ pressed }) => [
+          { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+          pressed && { backgroundColor: colors.surfaceRaised },
+        ]}
+      >
+        <Text style={{ fontSize: 18, color: colors.text }}>✎</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Settings"
+        onPress={() => router.push('/(tabs)/settings')}
+        style={({ pressed }) => [
+          { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+          pressed && { backgroundColor: colors.surfaceRaised },
+        ]}
+      >
+        <Text style={{ fontSize: 18, color: colors.text }}>⚙</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 /** Emoji glyphs keep the scaffold icon-library free. */
 function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
@@ -81,6 +117,9 @@ export default function TabsLayout() {
         headerShadowVisible: false,
         headerTintColor: colors.text,
         headerTitleStyle: { fontWeight: '600', fontSize: 15, color: colors.text },
+        // Android-app-only header icons (see HeaderCorner above); the web
+        // app keeps its default header with no right-side icons.
+        headerRight: Platform.OS !== 'web' ? () => <HeaderCorner /> : undefined,
         // Deep blue on the pale blue pill; well past AA contrast.
         // text on blue100 measures 10.44:1, comfortably past AA (4.5:1).
         // blue500 on blue100 was only 3.09:1 and failed for low-vision users.
@@ -160,7 +199,14 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="notes"
-        options={{ title: 'Notes', tabBarIcon: ({ color }) => <TabIcon glyph="✎" color={color} /> }}
+        options={{
+          title: 'Notes',
+          tabBarIcon: ({ color }) => <TabIcon glyph="✎" color={color} />,
+          // Android app: reachable from the header icon instead of the bar
+          // (href: null keeps the route/deep-link working, just hidden from
+          // the tab bar). Web keeps it listed as a normal tab.
+          href: Platform.OS !== 'web' ? null : undefined,
+        }}
       />
       <Tabs.Screen
         name="documents"
@@ -168,7 +214,11 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="settings"
-        options={{ title: 'Settings', tabBarIcon: ({ color }) => <TabIcon glyph="⚙" color={color} /> }}
+        options={{
+          title: 'Settings',
+          tabBarIcon: ({ color }) => <TabIcon glyph="⚙" color={color} />,
+          href: Platform.OS !== 'web' ? null : undefined,
+        }}
       />
     </Tabs>
   );
