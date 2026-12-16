@@ -17,7 +17,7 @@ import { entityId, type Call, type Contact, type SmsMessage } from '../../src/ap
 import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconTile, Label, Loading, Pill } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
 
 /** Opens the device contact picker (after the usual permission dance) and
@@ -121,6 +121,10 @@ const dialpadStyles = StyleSheet.create({
 
 export default function Calls() {
   const contentWidth = useContentWidth();
+  // Phone stays single column (each card full-width, as before); tablet and
+  // up pairs them up two-across — there's enough room once the content
+  // column itself is allowed to widen past 720 (see useContentWidth).
+  const twoCol = useBreakpoint() !== 'phone';
   const data = useApi(
     async () => {
       const [callsRes, contactsRes, smsRes] = await Promise.allSettled([
@@ -251,7 +255,8 @@ export default function Calls() {
     >
       <ErrorNote message={data.error} />
 
-      <Card>
+      <View style={twoCol ? styles.cardGrid : undefined}>
+      <Card style={twoCol ? styles.gridCard : undefined}>
         <H2>Place a call</H2>
         <Body muted>Calls a real number through your Twilio line — the person hears the AI assistant.</Body>
         <View style={{ height: spacing.md }} />
@@ -296,7 +301,7 @@ export default function Calls() {
         {Platform.OS !== 'web' && <Dialpad onKeyPress={pressDialKey} />}
       </Card>
 
-      <Card>
+      <Card style={twoCol ? styles.gridCard : undefined}>
         <H2>Try the call assistant</H2>
         <Body muted>Type what a caller would say and the backend handles it as a real call.</Body>
         <View style={{ height: spacing.md }} />
@@ -327,7 +332,7 @@ export default function Calls() {
         ) : null}
       </Card>
 
-      <Card>
+      <Card style={twoCol ? styles.gridCard : undefined}>
         <H2>Call log</H2>
         {callLog.length === 0 ? (
           <Empty title="No calls yet" hint="Run a simulation above to see one here." />
@@ -349,7 +354,7 @@ export default function Calls() {
         )}
       </Card>
 
-      <Card>
+      <Card style={twoCol ? styles.gridCard : undefined}>
         <H2>Text message</H2>
         <Body muted>Sends a plain SMS through your Twilio line.</Body>
         <View style={{ height: spacing.md }} />
@@ -389,7 +394,7 @@ export default function Calls() {
         )}
       </Card>
 
-      <Card>
+      <Card style={twoCol ? styles.gridCard : undefined}>
         <H2>Contacts</H2>
         {contacts.length === 0 ? (
           <Body muted>No VIP contacts configured.</Body>
@@ -418,6 +423,7 @@ export default function Calls() {
           })
         )}
       </Card>
+      </View>
     </ScrollView>
   );
 }
@@ -426,6 +432,12 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
+  // Tablet and up: the five cards pair up two-across instead of stacking
+  // full-width. Each Card keeps its own marginBottom for the gap between
+  // wrapped rows; space-between supplies the horizontal gutter between
+  // columns, so there's no calc()-style width math to keep in sync.
+  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  gridCard: { width: '48%' },
   phoneRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   phoneInput: {
     ...edge,
