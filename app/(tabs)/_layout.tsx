@@ -1,47 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Redirect, Tabs, useRouter } from 'expo-router';
-import { Pressable, Text, useWindowDimensions, View, type ColorValue } from 'react-native';
+import { Redirect, Tabs } from 'expo-router';
+import { Text, useWindowDimensions, View, type ColorValue } from 'react-native';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
 import { useAuth } from '../../src/auth/AuthContext';
-import { colors, shadow, spacing } from '../../src/theme';
+import { colors, shadow } from '../../src/theme';
 
 /** Emoji glyphs keep the scaffold icon-library free. */
 function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
   return <Text style={{ fontSize: 18, color }}>{glyph}</Text>;
-}
-
-/**
- * Notes and Settings are reached from here instead of the bottom bar, which
- * only has room for the tabs used constantly while working — so they move
- * to the top-right corner, available from every tab, the same way a phone
- * app keeps account/settings access out of its primary bottom navigation.
- */
-function HeaderCorner() {
-  const router = useRouter();
-  return (
-    <View style={{ flexDirection: 'row', gap: spacing.sm, marginRight: spacing.sm }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Notes"
-        hitSlop={8}
-        onPress={() => router.push('/(tabs)/notes')}
-        style={({ pressed }) => [{ padding: 6, borderRadius: 8 }, pressed && { backgroundColor: colors.surfaceRaised }]}
-      >
-        <Text style={{ fontSize: 19, color: colors.text }}>✎</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Settings"
-        hitSlop={8}
-        onPress={() => router.push('/(tabs)/settings')}
-        style={({ pressed }) => [{ padding: 6, borderRadius: 8 }, pressed && { backgroundColor: colors.surfaceRaised }]}
-      >
-        <Text style={{ fontSize: 19, color: colors.text }}>⚙</Text>
-      </Pressable>
-    </View>
-  );
 }
 
 /**
@@ -113,7 +81,6 @@ export default function TabsLayout() {
         headerShadowVisible: false,
         headerTintColor: colors.text,
         headerTitleStyle: { fontWeight: '600', fontSize: 15, color: colors.text },
-        headerRight: () => <HeaderCorner />,
         // Deep blue on the pale blue pill; well past AA contrast.
         // text on blue100 measures 10.44:1, comfortably past AA (4.5:1).
         // blue500 on blue100 was only 3.09:1 and failed for low-vision users.
@@ -193,10 +160,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="notes"
-        // Reached from the top-right corner (HeaderCorner) on every tab
-        // instead of the bottom bar — href: null keeps the route and its
-        // deep link working while dropping it from the tab bar itself.
-        options={{ title: 'Notes', href: null, tabBarIcon: ({ color }) => <TabIcon glyph="✎" color={color} /> }}
+        options={{ title: 'Notes', tabBarIcon: ({ color }) => <TabIcon glyph="✎" color={color} /> }}
       />
       <Tabs.Screen
         name="documents"
@@ -204,7 +168,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="settings"
-        options={{ title: 'Settings', href: null, tabBarIcon: ({ color }) => <TabIcon glyph="⚙" color={color} /> }}
+        options={{ title: 'Settings', tabBarIcon: ({ color }) => <TabIcon glyph="⚙" color={color} /> }}
       />
     </Tabs>
   );
