@@ -14,6 +14,7 @@ import {
   PhoneIcon,
   RemindersIcon,
   SidebarSectionLabel,
+  TasksIcon,
   WhatsAppIcon,
 } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
@@ -44,6 +45,7 @@ export const NAV_GROUPS: {
     label: 'Productivity',
     items: [
       { name: 'reminders', title: 'Reminders', glyph: '◷', path: '/(tabs)/reminders' },
+      { name: 'tasks', title: 'Tasks', glyph: '☑', path: '/(tabs)/tasks' },
       { name: 'events', title: 'Events', glyph: '▦', path: '/(tabs)/events' },
       { name: 'notes', title: 'Notes', glyph: '✎', path: '/(tabs)/notes' },
     ],
@@ -96,12 +98,12 @@ function HeaderCorner() {
 
 /** Emoji glyphs keep the scaffold icon-library free. */
 function TabIcon({ glyph, color, focused }: { glyph: string; color: ColorValue; focused?: boolean }) {
-  // The phone, WhatsApp, reminders, notes, events, documents and settings
-  // glyphs get drawn icons instead of the ☎/✆/◷/✎/▦/▤/⚙ characters, which
-  // render as a full-colour cartoon (Android) or an unclear/generic tiny
-  // mark in most system fonts at these sizes — see PhoneIcon's,
-  // WhatsAppIcon's, RemindersIcon's, NotesIcon's, EventsIcon's,
-  // DocumentsIcon's and GearIcon's own comments.
+  // The phone, WhatsApp, reminders, tasks, notes, events, documents and
+  // settings glyphs get drawn icons instead of the ☎/✆/◷/☑/✎/▦/▤/⚙
+  // characters, which render as a full-colour cartoon (Android) or an
+  // unclear/generic tiny mark in most system fonts at these sizes — see
+  // PhoneIcon's, WhatsAppIcon's, RemindersIcon's, TasksIcon's, NotesIcon's,
+  // EventsIcon's, DocumentsIcon's and GearIcon's own comments.
   // Each is Font Awesome's real matched regular (outline)/solid (filled)
   // icon pair, swapped by `focused` — a true outline design, not a stroked
   // hack — except Phone, WhatsApp and Settings, whose Free-tier "regular"
@@ -109,6 +111,7 @@ function TabIcon({ glyph, color, focused }: { glyph: string; color: ColorValue; 
   if (glyph === '☎') return <PhoneIcon size={21} color={color as string} filled={focused} />;
   if (glyph === '✆') return <WhatsAppIcon size={21} color={color as string} filled={focused} />;
   if (glyph === '◷') return <RemindersIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '☑') return <TasksIcon size={21} color={color as string} filled={focused} />;
   if (glyph === '✎') return <NotesIcon size={21} color={color as string} filled={focused} />;
   if (glyph === '▦') return <EventsIcon size={21} color={color as string} filled={focused} />;
   if (glyph === '▤') return <DocumentsIcon size={21} color={color as string} filled={focused} />;
@@ -371,6 +374,15 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="reminders"
         options={{ title: 'Reminders', tabBarIcon: ({ color, focused }) => <TabIcon glyph="◷" color={color} focused={focused} /> }}
+      />
+      <Tabs.Screen
+        name="tasks"
+        options={{
+          title: 'Tasks',
+          tabBarIcon: ({ color, focused }) => <TabIcon glyph="☑" color={color} focused={focused} />,
+          // Android app: reachable from the More tab's Productivity group.
+          href: Platform.OS !== 'web' ? null : undefined,
+        }}
       />
       <Tabs.Screen
         name="events"

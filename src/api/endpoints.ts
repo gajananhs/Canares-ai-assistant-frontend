@@ -26,6 +26,9 @@ import type {
   ParsedReminder,
   RecurrenceRule,
   Reminder,
+  Task,
+  TaskPriority,
+  TaskStatus,
   Subscription,
   User,
   AgentApproval,
@@ -92,6 +95,31 @@ export const reminders = {
   update: (id: string, input: Partial<Reminder>) => api.put<Reminder>(`/reminders/${id}`, input),
   complete: (id: string) => api.patch<Reminder>(`/reminders/${id}/complete`),
   remove: (id: string) => api.del<{ deleted: boolean }>(`/reminders/${id}`),
+};
+
+export const tasks = {
+  list: (params?: { q?: string; status?: TaskStatus; topLevelOnly?: boolean }) => {
+    const query = new URLSearchParams();
+    if (params?.q) query.set('q', params.q);
+    if (params?.status) query.set('status', params.status);
+    if (params?.topLevelOnly) query.set('topLevelOnly', 'true');
+    const qs = query.toString();
+    return api.get<unknown>(`/tasks${qs ? `?${qs}` : ''}`).then((d) => unwrapList<Task>(d, 'tasks'));
+  },
+  get: (id: string) =>
+    api.get<{ task: Task; subtasks: Task[] }>(`/tasks/${encodeURIComponent(id)}`),
+  create: (input: {
+    title: string;
+    description?: string;
+    priority?: TaskPriority;
+    dueAtUtc?: string | null;
+    parentTaskId?: string | null;
+  }) => api.post<{ task: Task }>('/tasks', input).then((d) => d.task),
+  update: (id: string, input: Partial<Task>) =>
+    api.put<{ task: Task }>(`/tasks/${encodeURIComponent(id)}`, input).then((d) => d.task),
+  complete: (id: string) =>
+    api.patch<{ task: Task }>(`/tasks/${encodeURIComponent(id)}/complete`).then((d) => d.task),
+  remove: (id: string) => api.del<{ deleted: boolean }>(`/tasks/${encodeURIComponent(id)}`),
 };
 
 export const calls = {

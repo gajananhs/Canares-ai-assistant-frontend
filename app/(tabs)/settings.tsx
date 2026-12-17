@@ -149,6 +149,8 @@ interface NotificationPreferences {
   vibrationEnabled?: boolean;
   quietHoursStart?: string | null;
   quietHoursEnd?: string | null;
+  morningBriefingEnabled?: boolean;
+  morningBriefingTime?: string;
 }
 
 /** "22:00" / "07:30" — empty is valid (clears quiet hours). */
@@ -207,6 +209,8 @@ function NotificationsCard({
   const [quietStart, setQuietStart] = useState(prefs?.quietHoursStart ?? '');
   const [quietEnd, setQuietEnd] = useState(prefs?.quietHoursEnd ?? '');
   const [quietBusy, setQuietBusy] = useState(false);
+  const [briefingTime, setBriefingTime] = useState(prefs?.morningBriefingTime ?? '07:00');
+  const [briefingTimeBusy, setBriefingTimeBusy] = useState(false);
 
   const refreshStatuses = useCallback(() => {
     void checkPermission('notifications').then(setPermission);
@@ -226,6 +230,10 @@ function NotificationsCard({
     setQuietStart(prefs?.quietHoursStart ?? '');
     setQuietEnd(prefs?.quietHoursEnd ?? '');
   }, [prefs?.quietHoursStart, prefs?.quietHoursEnd]);
+
+  useEffect(() => {
+    setBriefingTime(prefs?.morningBriefingTime ?? '07:00');
+  }, [prefs?.morningBriefingTime]);
 
   async function handleEnable() {
     setBusy(true);
@@ -305,6 +313,23 @@ function NotificationsCard({
       setPrefError(err instanceof ApiError ? err.message : 'Could not save quiet hours.');
     } finally {
       setQuietBusy(false);
+    }
+  }
+
+  async function handleSaveBriefingTime() {
+    setPrefError(null);
+    if (!isValidClockTime(briefingTime) || !briefingTime) {
+      setPrefError('Use 24-hour HH:mm, e.g. 07:00.');
+      return;
+    }
+    setBriefingTimeBusy(true);
+    try {
+      const updated = await notificationsApi.updatePreferences({ morningBriefingTime: briefingTime });
+      onPrefsChanged(updated as NotificationPreferences);
+    } catch (err) {
+      setPrefError(err instanceof ApiError ? err.message : 'Could not save the briefing time.');
+    } finally {
+      setBriefingTimeBusy(false);
     }
   }
 
@@ -436,6 +461,26 @@ function NotificationsCard({
       </View>
       <View style={{ marginTop: spacing.sm, alignItems: 'flex-start' }}>
         <Button title="Save quiet hours" variant="secondary" size="small" onPress={handleSaveQuietHours} loading={quietBusy} />
+      </View>
+
+      <View style={styles.divider} />
+
+      <SettingsToggle
+        icon="☀️"
+        label="Morning briefing"
+        value={prefs?.morningBriefingEnabled === true}
+        onValueChange={(v) => handleToggle('morningBriefingEnabled', v)}
+      />
+      <Body muted>A daily digest of today's events, reminders and due tasks, sent once at the time below.</Body>
+      <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center', marginTop: spacing.xs }}>
+        <TextInput
+          value={briefingTime}
+          onChangeText={setBriefingTime}
+          placeholder="07:00"
+          placeholderTextColor={colors.textMuted}
+          style={[styles.input, { flex: 1 }]}
+        />
+        <Button title="Save time" variant="secondary" size="small" onPress={handleSaveBriefingTime} loading={briefingTimeBusy} />
       </View>
 
       <ErrorNote message={prefError} />

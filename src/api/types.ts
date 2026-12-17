@@ -47,6 +47,23 @@ export interface HealthStatus {
   };
 }
 
+export type TaskStatus = 'open' | 'in_progress' | 'completed' | 'cancelled';
+export type TaskPriority = 'low' | 'medium' | 'high';
+
+export interface Task {
+  id?: string;
+  _id?: string;
+  title: string;
+  description?: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  dueAtUtc?: string | null;
+  completedAt?: string | null;
+  /** Set when this task is a subtask of another task of the same user. */
+  parentTaskId?: string | null;
+  createdAt?: string;
+}
+
 export type RecurrenceRule = 'none' | 'daily' | 'weekly' | 'monthly';
 export type ReminderStatus = 'scheduled' | 'completed' | 'cancelled';
 export type EscalationStatus = 'none' | 'scheduled' | 'called' | 'skipped';

@@ -261,6 +261,44 @@ export function RemindersIcon({
   );
 }
 
+/**
+ * The tasks glyph — a checklist card, drawn from plain rounded-rect/bar
+ * primitives rather than a Font Awesome glyph (no exact path data on hand
+ * for this one, and inventing path data risks a malformed/wrong-looking
+ * icon). Inactive tab: a hollow card frame around three solid list bars.
+ * Active tab: the same card filled solid, with the three bars cut out of it
+ * via the even-odd fill rule, so they read as notches rather than a flat
+ * fill — the same "frame vs solid" active/inactive pairing the other tab
+ * icons use.
+ */
+export function TasksIcon({
+  size = 22,
+  color = colors.textOnDark,
+  filled = true,
+}: {
+  size?: number;
+  color?: string;
+  filled?: boolean;
+}) {
+  const outerSquare =
+    'M152 64H360C408.2 64 448 103.8 448 152V360C448 408.2 408.2 448 360 448H152C103.8 448 64 408.2 64 360V152C64 103.8 103.8 64 152 64Z';
+  const innerRing =
+    'M152 104H360C386.5 104 408 125.5 408 152V360C408 386.5 386.5 408 360 408H152C125.5 408 104 386.5 104 360V152C104 125.5 125.5 104 152 104Z';
+  const bars = 'M150 168H362V196H150Z' + 'M150 242H362V270H150Z' + 'M150 316H296V344H150Z';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 512 512">
+      {filled ? (
+        <Path fill={color} fillRule="evenodd" d={outerSquare + bars} />
+      ) : (
+        <>
+          <Path fill={color} fillRule="evenodd" d={outerSquare + innerRing} />
+          <Path fill={color} d={bars} />
+        </>
+      )}
+    </Svg>
+  );
+}
+
 /** The notes glyph, Font Awesome's "note-sticky" mark — a true matched
  *  regular (outline, inactive tab) / solid (filled, active tab) pair, used
  *  in place of the ✎ "lower left pencil" glyph, which renders as a tiny,
