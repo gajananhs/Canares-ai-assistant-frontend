@@ -11,7 +11,7 @@ import {
   PhoneIcon,
   RemindersIcon,
   SidebarSectionLabel,
-  WhatsAppIconFilled,
+  WhatsAppIcon,
 } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
 import { colors, shadow, spacing } from '../../src/theme';
@@ -92,23 +92,19 @@ function HeaderCorner() {
 }
 
 /** Emoji glyphs keep the scaffold icon-library free. */
-function TabIcon({ glyph, color, focused }: { glyph: string; color: ColorValue; focused?: boolean }) {
+function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
   // The phone, WhatsApp, reminders, notes, events and documents glyphs get
   // drawn icons instead of the ☎/✆/◷/✎/▦/▤ characters, which render as a
   // full-colour cartoon (Android) or an unclear/generic tiny mark in most
-  // system fonts at these sizes — see PhoneIcon's, WhatsAppIconFilled's,
+  // system fonts at these sizes — see PhoneIcon's, WhatsAppIcon's,
   // RemindersIcon's, NotesIcon's, EventsIcon's and DocumentsIcon's own
   // comments.
-  // Every drawn icon is the one shape, filled solid when its tab is active
-  // and a plain stroked outline otherwise (see PhoneIcon's `filled`-prop
-  // comment) — the same single glyph "filling in", not a swap to a
-  // different drawing.
-  if (glyph === '☎') return <PhoneIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '✆') return <WhatsAppIconFilled size={21} color={color as string} filled={focused} />;
-  if (glyph === '◷') return <RemindersIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '✎') return <NotesIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '▦') return <EventsIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '▤') return <DocumentsIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '☎') return <PhoneIcon size={21} color={color as string} />;
+  if (glyph === '✆') return <WhatsAppIcon size={21} color={color as string} />;
+  if (glyph === '◷') return <RemindersIcon size={21} color={color as string} />;
+  if (glyph === '✎') return <NotesIcon size={21} color={color as string} />;
+  if (glyph === '▦') return <EventsIcon size={21} color={color as string} />;
+  if (glyph === '▤') return <DocumentsIcon size={21} color={color as string} />;
   return <Text style={{ fontSize: 20, fontWeight: '600', color }}>{glyph}</Text>;
 }
 
@@ -144,14 +140,10 @@ function DesktopSidebarNav() {
         <View key={group.label}>
           <SidebarSectionLabel>{group.label}</SidebarSectionLabel>
           {group.items.map((item) => {
-            // usePathname() never includes the '(tabs)' group segment (it
-            // returns the actual URL, e.g. '/calls', not the route file's
-            // '/(tabs)/calls'), so that prefix is stripped before comparing.
             // '/(tabs)' itself (Assistant/index) needs an exact match —
             // every other route is also a prefix of itself plus nothing
             // else active in this navigator, so startsWith is safe there.
-            const itemPath = item.path.replace('/(tabs)', '') || '/';
-            const active = itemPath === '/' ? pathname === '/' || pathname === '/(tabs)' : pathname.startsWith(itemPath);
+            const active = item.path === '/(tabs)' ? pathname === '/' || pathname === '/(tabs)' : pathname.startsWith(item.path);
             return (
               <Pressable
                 key={item.name}
@@ -173,17 +165,17 @@ function DesktopSidebarNav() {
                 ]}
               >
                 {item.glyph === '☎' ? (
-                  <PhoneIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
+                  <PhoneIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : item.glyph === '✆' ? (
-                  <WhatsAppIconFilled size={16} color={active ? colors.text : colors.textMuted} filled={active} />
+                  <WhatsAppIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : item.glyph === '◷' ? (
-                  <RemindersIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
+                  <RemindersIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : item.glyph === '✎' ? (
-                  <NotesIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
+                  <NotesIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : item.glyph === '▦' ? (
-                  <EventsIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
+                  <EventsIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : item.glyph === '▤' ? (
-                  <DocumentsIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
+                  <DocumentsIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : (
                   <Text style={{ fontSize: 16, color: active ? colors.text : colors.textMuted }}>{item.glyph}</Text>
                 )}
@@ -355,23 +347,17 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="calls"
-        options={{
-          title: 'Calls',
-          tabBarIcon: ({ color, focused }) => <TabIcon glyph="☎" color={color} focused={focused} />,
-        }}
+        options={{ title: 'Calls', tabBarIcon: ({ color }) => <TabIcon glyph="☎" color={color} /> }}
       />
       <Tabs.Screen
         name="reminders"
-        options={{
-          title: 'Reminders',
-          tabBarIcon: ({ color, focused }) => <TabIcon glyph="◷" color={color} focused={focused} />,
-        }}
+        options={{ title: 'Reminders', tabBarIcon: ({ color }) => <TabIcon glyph="◷" color={color} /> }}
       />
       <Tabs.Screen
         name="events"
         options={{
           title: 'Events',
-          tabBarIcon: ({ color, focused }) => <TabIcon glyph="▦" color={color} focused={focused} />,
+          tabBarIcon: ({ color }) => <TabIcon glyph="▦" color={color} />,
           // Android app: reachable from the More tab's Productivity group
           // instead of the bar (href: null keeps the route/deep-link
           // working, just hidden from the tab bar). Web's sidebar lists
@@ -383,7 +369,7 @@ export default function TabsLayout() {
         name="whatsapp"
         options={{
           title: 'WhatsApp',
-          tabBarIcon: ({ color, focused }) => <TabIcon glyph="✆" color={color} focused={focused} />,
+          tabBarIcon: ({ color }) => <TabIcon glyph="✆" color={color} />,
           // Android app: reachable from the More tab's Communication group.
           href: Platform.OS !== 'web' ? null : undefined,
         }}
@@ -392,7 +378,7 @@ export default function TabsLayout() {
         name="notes"
         options={{
           title: 'Notes',
-          tabBarIcon: ({ color, focused }) => <TabIcon glyph="✎" color={color} focused={focused} />,
+          tabBarIcon: ({ color }) => <TabIcon glyph="✎" color={color} />,
           // Android app: reachable from the header icon instead of the bar
           // (href: null keeps the route/deep-link working, just hidden from
           // the tab bar). Web keeps it listed as a normal tab.
@@ -401,10 +387,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="documents"
-        options={{
-          title: 'Documents',
-          tabBarIcon: ({ color, focused }) => <TabIcon glyph="▤" color={color} focused={focused} />,
-        }}
+        options={{ title: 'Documents', tabBarIcon: ({ color }) => <TabIcon glyph="▤" color={color} /> }}
       />
       <Tabs.Screen
         name="settings"
