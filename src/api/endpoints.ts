@@ -342,6 +342,10 @@ export const agent = {
     mode?: 'auto' | 'plan_only';
     clientKey?: string;
     autonomy?: AgentAutonomy;
+    /** Document id(s) just uploaded via the composer's attachment picker in this
+     *  same turn, so the agent knows what was attached instead of guessing from
+     *  the message text alone (see the Assistant screen's attachment flow). */
+    documentIds?: string[];
   }) => api.post<CreateAgentRunResult>('/agent/runs', input, { timeoutMs: SLOW_TIMEOUT_MS }),
   listRuns: (query?: { status?: AgentRunStatus; cursor?: string; limit?: number }) => {
     const qs = new URLSearchParams();

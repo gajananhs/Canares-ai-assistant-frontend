@@ -987,6 +987,11 @@ export default function Assistant() {
     if (message.length < 1 || sending || activeRun) return;
     setSendError(null);
     setSending(true);
+    // Capture before clearing below — the agent needs to know what was attached
+    // in this turn, whatever its processing status (even "processing" is useful:
+    // it tells the agent to expect it to finish shortly rather than conclude
+    // nothing was attached at all).
+    const attachedDocumentId = attachment?.documentId ?? undefined;
     // The chip's job ends once the person has gone on to ask something —
     // an upload still in flight keeps showing (and polling) regardless.
     if (attachment && (attachment.status === 'ready' || attachment.status === 'failed')) {
@@ -1009,6 +1014,7 @@ export default function Assistant() {
         threadId: threadId ?? undefined,
         clientKey: newClientKey(),
         mode: planOnly ? 'plan_only' : 'auto',
+        documentIds: attachedDocumentId ? [attachedDocumentId] : undefined,
       });
       if (!threadId) {
         setThreadId(result.threadId);
