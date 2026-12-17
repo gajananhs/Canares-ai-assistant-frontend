@@ -179,6 +179,26 @@ export function WhatsAppIcon({ size = 22, color = colors.textOnDark }: { size?: 
   );
 }
 
+/** A clipboard-with-checklist glyph, vector-traced (via potrace) from the
+ *  reminders-icon artwork supplied for this app, used in place of the ◷
+ *  "white circle with upper right quadrant" glyph, which renders as a tiny,
+ *  unclear mark in most system fonts at these sizes. */
+export function RemindersIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 1024 1024">
+      <G transform="translate(0, 1024) scale(0.1, -0.1)">
+        <Path
+          fill={color}
+          d="M3474 9590 c-71 -10 -137 -46 -186 -98 -96 -104 -108 -218 -45 -408 20 -61 37 -114 37 -117 0 -3 -249 -7 -552 -9 l-553 -3 -56 -26 c-76 -36 -129 -86 -165 -156 l-29 -58 0 -3920 0 -3920 25 -49 c33 -65 94 -126 155 -156 l50 -25 2970 0 2970 0 43 23 c59 32 122 97 152 157 l25 50 0 3920 0 3920 -27 52 c-56 106 -130 162 -242 182 -38 7 -247 11 -573 11 -282 0 -513 3 -513 7 0 3 17 56 37 117 49 147 52 242 10 328 -47 95 -131 157 -242 177 -68 13 -3206 14 -3291 1z m2800 -641 c3 -3 -33 -129 -80 -280 -48 -151 -91 -291 -96 -311 l-10 -38 -967 0 -968 0 -96 308 c-53 170 -97 314 -97 320 0 10 258 12 1154 10 635 -2 1157 -6 1160 -9z m-2719 -860 c39 -124 81 -241 93 -260 29 -48 79 -93 132 -121 l45 -23 1295 0 c1240 0 1297 1 1332 19 59 29 123 91 148 143 12 27 52 143 89 258 l66 210 460 0 460 0 3 -3517 2 -3518 -2560 0 -2560 0 0 3513 c0 1933 3 3517 7 3520 3 4 211 6 462 5 l455 -3 71 -226z"
+        />
+        <Path fill={color} d="M3200 6080 l0 -320 1920 0 1920 0 0 320 0 320 -1920 0 -1920 0 0 -320z" />
+        <Path fill={color} d="M3200 4480 l0 -320 1920 0 1920 0 0 320 0 320 -1920 0 -1920 0 0 -320z" />
+        <Path fill={color} d="M3200 2880 l0 -320 1280 0 1280 0 0 320 0 320 -1280 0 -1280 0 0 -320z" />
+      </G>
+    </Svg>
+  );
+}
+
 /** A plain "add" cross, drawn rather than set as the "+" character — the
  *  glyph's arms are short relative to its own box in most system fonts, so
  *  at the sizes these FABs use it reads as a stubby little mark rather than
