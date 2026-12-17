@@ -20,7 +20,7 @@ import {
 } from '../../src/lib/documentAnalysis';
 import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill, PlusIcon, StatStrip, useFabBottomOffset } from '../../src/components/ui';
+import { Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill, PlusIcon, StatStrip, useFabBottomOffset } from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
@@ -320,29 +320,24 @@ export default function Documents() {
       contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 88 }]}
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => list.reload({ silent: true })} />}
     >
-      <Card>
-        <H2>Upload a document</H2>
-        <Body muted>PDFs, images and Office files go to the backend for OCR and AI analysis.</Body>
-        <View style={{ height: spacing.md }} />
-        <ErrorNote message={error ?? list.error} />
-        {uploading ? (
-          <View style={styles.progressWrap}>
-            <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { width: `${Math.round((uploadProgress ?? 0) * 100)}%` },
-                ]}
-              />
-            </View>
-            <Text style={styles.progressLabel}>
-              {uploadProgress && uploadProgress > 0
-                ? `Uploading… ${Math.round(uploadProgress * 100)}%`
-                : 'Uploading…'}
-            </Text>
+      <ErrorNote message={error ?? list.error} />
+      {uploading ? (
+        <View style={styles.progressWrap}>
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${Math.round((uploadProgress ?? 0) * 100)}%` },
+              ]}
+            />
           </View>
-        ) : null}
-      </Card>
+          <Text style={styles.progressLabel}>
+            {uploadProgress && uploadProgress > 0
+              ? `Uploading… ${Math.round(uploadProgress * 100)}%`
+              : 'Uploading…'}
+          </Text>
+        </View>
+      ) : null}
 
       <Card>
         <H2>Library</H2>
