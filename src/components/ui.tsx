@@ -10,7 +10,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import Svg, { G, Path } from 'react-native-svg';
+import Svg, { G, Path, Rect } from 'react-native-svg';
 import { colors, edge, radius, shadow, spacing, type } from '../theme';
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
@@ -164,6 +164,23 @@ export function PhoneIcon({ size = 22, color = colors.textOnDark }: { size?: num
   );
 }
 
+/** The outline counterpart to PhoneIcon above — a plain stroked handset,
+ *  used for the Calls tab's inactive state so it switches to the solid
+ *  PhoneIcon on selection, the same outline/filled pairing as WhatsApp's. */
+export function PhoneIconOutline({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M6.5 4.5c-1.1 0-2 .9-2 2 0 8.3 6.7 15 15 15 1.1 0 2-.9 2-2v-2.1c0-.9-.6-1.7-1.5-1.9l-2.8-.7c-.8-.2-1.6.1-2.1.7l-.9 1.1a12.4 12.4 0 0 1-5.7-5.7l1.1-.9c.6-.5.9-1.3.7-2.1l-.7-2.8C10.1 5.1 9.3 4.5 8.4 4.5H6.5Z"
+      />
+    </Svg>
+  );
+}
+
 /** The WhatsApp outline-speech-bubble glyph (Streamline Remix's "Whatsapp
  *  Line" icon), used in place of the ✆ "telephone location sign" glyph,
  *  which some Android fonts render as a full-colour emoji regardless of the
@@ -216,6 +233,24 @@ export function RemindersIcon({ size = 22, color = colors.textOnDark }: { size?:
   );
 }
 
+/** The outline counterpart to RemindersIcon above — a plain stroked
+ *  clipboard with checklist lines, used for the Reminders tab's inactive
+ *  state, the same outline/filled pairing as WhatsApp's. */
+export function RemindersIconOutline({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={5} y={4.6} width={14} height={16.4} rx={2} stroke={color} strokeWidth={1.7} />
+      <Rect x={9} y={2.3} width={6} height={3} rx={1} stroke={color} strokeWidth={1.7} />
+      <Path
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        d="M8.5 10.5h7M8.5 14h7M8.5 17.5h4.5"
+      />
+    </Svg>
+  );
+}
+
 /** A clipboard-with-pencil glyph, vector-traced (via potrace) from the
  *  notes-icon artwork supplied for this app, used in place of the ✎
  *  "lower left pencil" glyph, which renders as a tiny, inconsistent mark
@@ -241,6 +276,25 @@ export function NotesIcon({ size = 22, color = colors.textOnDark }: { size?: num
   );
 }
 
+/** The outline counterpart to NotesIcon above — a plain stroked clipboard
+ *  with a pencil, used for the Notes tab's inactive state, the same
+ *  outline/filled pairing as WhatsApp's. */
+export function NotesIconOutline({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={5} y={4.6} width={14} height={16.4} rx={2} stroke={color} strokeWidth={1.7} />
+      <Rect x={9} y={2.3} width={6} height={3} rx={1} stroke={color} strokeWidth={1.7} />
+      <Path
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9.3 18.2l0.9-3 5.3-5.3a1.3 1.3 0 0 1 1.8 1.8l-5.3 5.3-2.7 1.2Z"
+      />
+    </Svg>
+  );
+}
+
 /** A calendar-with-checkmark glyph, vector-traced (via potrace) from the
  *  events-icon artwork supplied for this app, used in place of the ▦
  *  "square with four corners" glyph, which reads as a generic grid rather
@@ -258,6 +312,25 @@ export function EventsIcon({ size = 22, color = colors.textOnDark }: { size?: nu
           d="M21430 18611 c-124 -27 -232 -72 -340 -142 -84 -54 -167 -133 -715 -678 -2650 -2637 -4871 -4836 -4884 -4835 -9 0 -513 340 -1121 754 -656 447 -1137 768 -1185 791 -44 21 -120 51 -170 66 -84 25 -102 27 -270 27 -168 0 -186 -2 -270 -27 -184 -56 -311 -132 -441 -261 -131 -131 -216 -279 -266 -464 -29 -108 -32 -362 -4 -472 38 -151 105 -289 199 -404 92 -113 2855 -2969 2927 -3026 142 -111 294 -185 490 -238 86 -23 113 -26 290 -26 181 -1 203 1 305 27 245 62 443 176 616 354 60 61 5759 6857 5851 6977 59 76 135 239 164 351 23 86 27 120 27 245 0 125 -4 159 -27 245 -95 362 -362 630 -724 727 -112 30 -337 34 -452 9z"
         />
       </G>
+    </Svg>
+  );
+}
+
+/** The outline counterpart to EventsIcon above — a plain stroked calendar
+ *  with a checkmark, used for the Events tab's inactive state, the same
+ *  outline/filled pairing as WhatsApp's. */
+export function EventsIconOutline({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={4} y={5} width={16} height={15} rx={2} stroke={color} strokeWidth={1.7} />
+      <Path stroke={color} strokeWidth={1.7} strokeLinecap="round" d="M4 9.3h16M8 3.3v3M16 3.3v3" />
+      <Path
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9 13.2l1.9 1.9 4-4"
+      />
     </Svg>
   );
 }
@@ -289,6 +362,25 @@ export function DocumentsIcon({ size = 22, color = colors.textOnDark }: { size?:
           d="M3359 4390 c-1 -49 -2 -101 -2 -115 0 -14 1 -187 2 -385 l1 -360 133 0 c151 0 243 12 297 40 57 29 107 95 131 170 42 133 41 410 -1 524 -62 165 -170 216 -462 216 l-98 0 -1 -90z"
         />
       </G>
+    </Svg>
+  );
+}
+
+/** The outline counterpart to DocumentsIcon above — a plain stroked page
+ *  with a folded corner, used for the Documents tab's inactive state, the
+ *  same outline/filled pairing as WhatsApp's. */
+export function DocumentsIconOutline({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M7 3.5h7l3 3v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-16a1 1 0 0 1 1-1Z"
+      />
+      <Path stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" d="M14 3.5v3h3" />
+      <Path stroke={color} strokeWidth={1.7} strokeLinecap="round" d="M8.5 12.5h7M8.5 15.3h7M8.5 18h4.5" />
     </Svg>
   );
 }
