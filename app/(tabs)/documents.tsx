@@ -9,7 +9,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
 import { ApiError } from '../../src/api/client';
 import { friendlyError } from '../../src/lib/errors';
 import {
@@ -18,6 +17,7 @@ import {
   readAnswer,
   readChatId,
 } from '../../src/lib/documentAnalysis';
+import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
 import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
 import { Button, Card, Empty, ErrorNote, FileExcelIcon, FileImageIcon, FilePdfIcon, FileWordIcon, H2, IconTile, Loading, Pill, PlusIcon, StatStrip, useFabBottomOffset } from '../../src/components/ui';
@@ -52,18 +52,6 @@ function fileIcon(doc: DocumentItem): string | React.ReactNode {
   return '📄';
 }
 
-function humanSize(bytes?: number): string {
-  if (!bytes) return '—';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let value = bytes;
-  let i = 0;
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024;
-    i += 1;
-  }
-  return `${value.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
-}
-
 export default function Documents() {
   const list = useApi<DocumentItem[]>(() => documentsApi.list(), []);
   const contentWidth = useContentWidth();
@@ -89,24 +77,12 @@ export default function Documents() {
   // (whatsapp.tsx, index.tsx) is reused here instead of adding one.
   usePoll(() => list.reload({ silent: true }), 4000, hasPendingDocs);
 
-  /** Must match the backend's multer limit (documents.routes.js: 25 * 1024 * 1024) —
-   *  checked here so a too-large file fails fast with a plain explanation
-   *  instead of after a slow upload attempt, ending in the backend's own 413. */
-  const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-
   /** Picks a file and posts it as multipart/form-data to /documents/upload. */
   async function pickAndUpload() {
     setError(null);
-    let picked: DocumentPicker.DocumentPickerResult;
+    let asset: Awaited<ReturnType<typeof pickDocument>>;
     try {
-      // No `type` filter: every format this screen is meant to support (PDF,
-      // DOCX, DOC, TXT, CSV, Markdown, images) is already reachable through
-      // Android's own "Browse" / provider chooser when nothing restricts it;
-      // adding one would only narrow what shows, never fix an upload issue.
-      picked = await DocumentPicker.getDocumentAsync({
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
+      asset = await pickDocument();
     } catch (err) {
       // A real failure from the native picker/SAF layer itself (provider
       // crashed, storage permission revoked at the OS level mid-pick, etc.)
@@ -114,34 +90,19 @@ export default function Documents() {
       setError(err instanceof Error ? `Could not open the file picker. (${err.name}: ${err.message})` : 'Could not open the file picker.');
       return;
     }
-    if (picked.canceled || !picked.assets?.length) return;
+    if (!asset) return;
 
-    const asset = picked.assets[0];
-    if (typeof asset.size === 'number' && asset.size > MAX_UPLOAD_BYTES) {
-      setError(
-        `"${asset.name}" is ${humanSize(asset.size)}, which is over the ${humanSize(MAX_UPLOAD_BYTES)} limit. Choose a smaller file.`
-      );
+    const sizeError = sizeLimitError(asset);
+    if (sizeError) {
+      setError(sizeError);
       return;
     }
 
     try {
-      const form = new FormData();
-
-      if (Platform.OS === 'web') {
-        // On web the picker exposes the real File object.
-        const file = (asset as unknown as { file?: File }).file;
-        if (!file) {
-          setError('Could not read the selected file.');
-          return;
-        }
-        form.append('file', file, asset.name);
-      } else {
-        // React Native's FormData takes a {uri,name,type} descriptor.
-        form.append('file', {
-          uri: asset.uri,
-          name: asset.name,
-          type: asset.mimeType ?? 'application/octet-stream',
-        } as unknown as Blob);
+      const form = buildUploadForm(asset);
+      if (!form) {
+        setError('Could not read the selected file.');
+        return;
       }
 
       setUploading(true);

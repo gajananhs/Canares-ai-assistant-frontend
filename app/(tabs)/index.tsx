@@ -19,8 +19,8 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import Markdown from 'react-native-markdown-display';
 import * as Clipboard from 'expo-clipboard';
-import { useRouter } from 'expo-router';
-import { agent as agentApi } from '../../src/api/endpoints';
+import { agent as agentApi, documents as documentsApi } from '../../src/api/endpoints';
+import { ApiError } from '../../src/api/client';
 import type {
   AgentApproval,
   AgentMessage,
@@ -30,7 +30,22 @@ import type {
   AgentStepStatus,
 } from '../../src/api/types';
 import { entityId } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Loading, Pill, PlusIcon } from '../../src/components/ui';
+import {
+  Body,
+  Button,
+  Card,
+  DocumentsIcon,
+  Empty,
+  ErrorNote,
+  FileExcelIcon,
+  FileImageIcon,
+  FilePdfIcon,
+  FileWordIcon,
+  Loading,
+  Pill,
+  PlusIcon,
+} from '../../src/components/ui';
+import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { DashboardSummary } from '../../src/components/DashboardSummary';
 import { useAuth } from '../../src/auth/AuthContext';
@@ -451,6 +466,19 @@ function MessageBubble({
   );
 }
 
+/** Picks a leading glyph for the attachment chip by mime type/extension —
+ *  the same choice the Documents tab makes for its own file list, just
+ *  working from the picked asset's mime type rather than a stored
+ *  DocumentItem (this chip exists before the document record is final). */
+function attachmentIcon(mimeType: string | undefined, name: string): React.ReactNode {
+  const mime = mimeType ?? '';
+  if (mime === 'application/pdf' || /\.pdf$/i.test(name)) return <FilePdfIcon size={18} />;
+  if (mime.startsWith('image/')) return <FileImageIcon size={18} />;
+  if (mime.includes('word') || /\.(docx?|rtf)$/i.test(name)) return <FileWordIcon size={18} />;
+  if (mime.includes('sheet') || mime.includes('csv') || /\.(xlsx?|csv)$/i.test(name)) return <FileExcelIcon size={18} />;
+  return <DocumentsIcon size={18} color={colors.textMuted} filled={false} />;
+}
+
 /** Up arrow with a medium head and a short tail, drawn rather than typeset. */
 function SendArrow() {
   return (
@@ -621,7 +649,6 @@ function MessageActions({
 }
 
 export default function Assistant() {
-  const router = useRouter();
   const { user } = useAuth();
   const threadKey = userScopedKey(THREAD_ID_KEY_BASE, user?.id ?? null);
   const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
@@ -641,6 +668,140 @@ export default function Assistant() {
    *  assistant stop after planning instead of carrying out the steps. Off
    *  (plain `auto`) by default, same as before this existed. */
   const [planOnly, setPlanOnly] = useState(false);
+
+  /** The one document being uploaded/processed from this tab's own "+"
+   *  button. Uses the same /documents/upload pipeline and OCR/extraction
+   *  worker as the Documents tab — this just surfaces its progress here
+   *  instead of sending the person there to watch it. Only one at a time:
+   *  picking a new file while another is still uploading or processing
+   *  replaces it (and stops polling the old one). */
+  const [attachment, setAttachment] = useState<{
+    name: string;
+    mimeType?: string;
+    size?: number;
+    status: 'uploading' | 'processing' | 'ready' | 'failed';
+    progress: number | null;
+    documentId: string | null;
+    error: string | null;
+  } | null>(null);
+  const attachmentPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const attachmentPollingIdRef = useRef<string | null>(null);
+
+  useEffect(
+    () => () => {
+      if (attachmentPollRef.current) clearInterval(attachmentPollRef.current);
+    },
+    []
+  );
+
+  function stopAttachmentPoll() {
+    if (attachmentPollRef.current) {
+      clearInterval(attachmentPollRef.current);
+      attachmentPollRef.current = null;
+    }
+    attachmentPollingIdRef.current = null;
+  }
+
+  function pollAttachmentStatus(documentId: string) {
+    stopAttachmentPoll();
+    attachmentPollingIdRef.current = documentId;
+    attachmentPollRef.current = setInterval(async () => {
+      try {
+        const { status } = await documentsApi.status(documentId);
+        if (attachmentPollingIdRef.current !== documentId) return; // superseded by a newer pick
+        if (status === 'completed') {
+          stopAttachmentPoll();
+          setAttachment((cur) => (cur && cur.documentId === documentId ? { ...cur, status: 'ready' } : cur));
+        } else if (status === 'failed') {
+          stopAttachmentPoll();
+          setAttachment((cur) =>
+            cur && cur.documentId === documentId
+              ? { ...cur, status: 'failed', error: 'Processing failed. Try attaching it again.' }
+              : cur
+          );
+        }
+        // 'queued' / 'processing': keep polling.
+      } catch {
+        // A transient poll failure — try again next tick rather than giving up.
+      }
+    }, 3000);
+  }
+
+  function clearAttachment() {
+    stopAttachmentPoll();
+    setAttachment(null);
+  }
+
+  /** Picks a file and uploads it right from this composer — same endpoint
+   *  and OCR/extraction pipeline the Documents tab uses, just without
+   *  leaving this screen to watch it process. Once it's ready, the
+   *  assistant's own document tools can already find it by name, the same
+   *  way they would if it had been uploaded from the Documents tab. */
+  async function pickAndAttachDocument() {
+    let asset: Awaited<ReturnType<typeof pickDocument>>;
+    try {
+      asset = await pickDocument();
+    } catch (err) {
+      setAttachment({
+        name: 'File',
+        status: 'failed',
+        progress: null,
+        documentId: null,
+        error:
+          err instanceof Error
+            ? `Could not open the file picker. (${err.name}: ${err.message})`
+            : 'Could not open the file picker.',
+      });
+      return;
+    }
+    if (!asset) return; // cancelled
+
+    const sizeError = sizeLimitError(asset);
+    if (sizeError) {
+      setAttachment({ name: asset.name, mimeType: asset.mimeType, size: asset.size, status: 'failed', progress: null, documentId: null, error: sizeError });
+      return;
+    }
+
+    const form = buildUploadForm(asset);
+    if (!form) {
+      setAttachment({
+        name: asset.name,
+        mimeType: asset.mimeType,
+        size: asset.size,
+        status: 'failed',
+        progress: null,
+        documentId: null,
+        error: 'Could not read the selected file.',
+      });
+      return;
+    }
+
+    stopAttachmentPoll();
+    setAttachment({ name: asset.name, mimeType: asset.mimeType, size: asset.size, status: 'uploading', progress: 0, documentId: null, error: null });
+    try {
+      const doc = await documentsApi.upload(form, (fraction) =>
+        setAttachment((cur) => (cur && cur.status === 'uploading' ? { ...cur, progress: fraction } : cur))
+      );
+      const id = entityId(doc);
+      setAttachment({ name: asset.name, mimeType: asset.mimeType, size: asset.size, status: 'processing', progress: null, documentId: id, error: null });
+      if (id) pollAttachmentStatus(id);
+    } catch (err) {
+      const underlying =
+        err instanceof ApiError && err.details && typeof err.details === 'object' && 'underlying' in err.details
+          ? String((err.details as { underlying?: unknown }).underlying)
+          : null;
+      const base = err instanceof ApiError ? err.message : 'Upload failed.';
+      setAttachment({
+        name: asset.name,
+        mimeType: asset.mimeType,
+        size: asset.size,
+        status: 'failed',
+        progress: null,
+        documentId: null,
+        error: underlying ? `${base} (${underlying})` : base,
+      });
+    }
+  }
 
   const [activeRun, setActiveRun] = useState<AgentRun | null>(null);
   const [activeSteps, setActiveSteps] = useState<AgentStep[]>([]);
@@ -778,6 +939,11 @@ export default function Assistant() {
     if (message.length < 1 || sending || activeRun) return;
     setSendError(null);
     setSending(true);
+    // The chip's job ends once the person has gone on to ask something —
+    // an upload still in flight keeps showing (and polling) regardless.
+    if (attachment && (attachment.status === 'ready' || attachment.status === 'failed')) {
+      clearAttachment();
+    }
     // Optimistic local echo — refreshThread() replaces this with the
     // backend's stored copy once the run finishes.
     const optimistic: AgentMessage = {
@@ -987,7 +1153,7 @@ export default function Assistant() {
     });
   }, [voiceKey]);
 
-  /** The explicit per-message "read aloud" button — works on any assistant
+/** The explicit per-message "read aloud" button — works on any assistant
    *  message, not just the latest, and is independent of the `voiceOn`
    *  auto-read toggle. Tapping the same message again stops it. */
   const toggleSpeakMessage = useCallback(
@@ -1169,6 +1335,35 @@ export default function Assistant() {
               </View>
             ) : null}
 
+            {attachment ? (
+              <View style={styles.attachmentChip}>
+                <View style={styles.attachmentIcon}>{attachmentIcon(attachment.mimeType, attachment.name)}</View>
+                <View style={styles.attachmentInfo}>
+                  <Text style={styles.attachmentName} numberOfLines={1}>
+                    {attachment.name}
+                  </Text>
+                  <Text style={[styles.attachmentStatus, attachment.status === 'failed' && styles.attachmentStatusError]}>
+                    {attachment.status === 'uploading'
+                      ? `Uploading… ${Math.round((attachment.progress ?? 0) * 100)}%${
+                          attachment.size ? ` of ${humanSize(attachment.size)}` : ''
+                        }`
+                      : attachment.status === 'processing'
+                      ? 'Extracting text (OCR)…'
+                      : attachment.status === 'ready'
+                      ? 'Ready — ask me anything about it'
+                      : attachment.error ?? 'Something went wrong.'}
+                  </Text>
+                </View>
+                {attachment.status === 'uploading' || attachment.status === 'processing' ? (
+                  <ActivityIndicator size="small" color={colors.blue500} />
+                ) : (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Remove attachment" onPress={clearAttachment} hitSlop={8}>
+                    <Text style={styles.attachmentDismiss}>✕</Text>
+                  </Pressable>
+                )}
+              </View>
+            ) : null}
+
             <ErrorNote message={sendError} />
 
             <View style={styles.composer}>
@@ -1176,8 +1371,13 @@ export default function Assistant() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Attach a document"
-                  onPress={() => router.push('/(tabs)/documents')}
-                  style={({ pressed }) => [styles.composerIconButton, pressed && styles.sendPressed]}
+                  onPress={pickAndAttachDocument}
+                  disabled={attachment?.status === 'uploading'}
+                  style={({ pressed }) => [
+                    styles.composerIconButton,
+                    attachment?.status === 'uploading' && styles.sendDisabled,
+                    pressed && styles.sendPressed,
+                  ]}
                 >
                   <PlusIcon size={16} color={colors.textMuted} />
                 </Pressable>
@@ -1523,6 +1723,26 @@ const styles = StyleSheet.create({
   voiceStatusLink: { textDecorationLine: 'underline', fontWeight: '600' },
   voiceStatusText: { ...type.small, color: colors.blue500 },
 
+  attachmentChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.xs,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceRaised,
+    maxWidth: 720,
+    width: 'auto',
+    alignSelf: 'center',
+  },
+  attachmentIcon: { width: 22, alignItems: 'center' },
+  attachmentInfo: { flexShrink: 1 },
+  attachmentName: { ...type.small, fontWeight: '600', color: colors.text },
+  attachmentStatus: { ...type.small, color: colors.textMuted },
+  attachmentStatusError: { color: colors.dangerText },
+  attachmentDismiss: { ...type.body, color: colors.textMuted, paddingHorizontal: spacing.xs },
   composer: {
     borderTopWidth: 1,
     borderTopColor: colors.border,
