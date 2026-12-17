@@ -5,6 +5,7 @@ import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
 import {
+  AssistantIcon,
   BillingIcon,
   DocumentsIcon,
   EventsIcon,
@@ -112,6 +113,7 @@ function TabIcon({ glyph, color, focused }: { glyph: string; color: ColorValue; 
   if (glyph === '▦') return <EventsIcon size={21} color={color as string} filled={focused} />;
   if (glyph === '▤') return <DocumentsIcon size={21} color={color as string} filled={focused} />;
   if (glyph === '⚙') return <GearIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '✦') return <AssistantIcon size={21} color={color as string} filled={focused} />;
   return <Text style={{ fontSize: 20, fontWeight: '600', color }}>{glyph}</Text>;
 }
 
@@ -191,6 +193,8 @@ function DesktopSidebarNav() {
                   <GearIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '◈' ? (
                   <BillingIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
+                ) : item.glyph === '✦' ? (
+                  <AssistantIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : (
                   <Text style={{ fontSize: 16, color: active ? colors.text : colors.textMuted }}>{item.glyph}</Text>
                 )}
@@ -357,7 +361,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Assistant',
-          tabBarIcon: ({ color }) => <TabIcon glyph="✦" color={color} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon glyph="✦" color={color} focused={focused} />,
         }}
       />
       <Tabs.Screen
