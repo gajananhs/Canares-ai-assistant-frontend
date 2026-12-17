@@ -16,6 +16,9 @@ import {
   type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import Markdown from 'react-native-markdown-display';
+import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { agent as agentApi } from '../../src/api/endpoints';
 import type {
@@ -390,6 +393,9 @@ function MessageBubble({
   reconnecting,
   showDetailsToggle,
   onShowDetails,
+  canSpeak,
+  speakingThis,
+  onToggleSpeak,
 }: {
   message: AgentMessage;
   run?: AgentRun | null;
@@ -403,12 +409,19 @@ function MessageBubble({
   reconnecting?: boolean;
   showDetailsToggle?: boolean;
   onShowDetails?: () => void;
+  canSpeak?: boolean;
+  speakingThis?: boolean;
+  onToggleSpeak?: () => void;
 }) {
   const mine = message.role === 'user';
   return (
     <View style={[styles.bubbleRow, mine ? styles.rowRight : styles.rowLeft]}>
       <View style={[styles.bubble, mine ? styles.userBubble : styles.assistantBubble]}>
-        <Text style={[styles.bubbleText, mine && styles.userText]}>{message.content}</Text>
+        {mine ? (
+          <Text style={[styles.bubbleText, styles.userText]}>{message.content}</Text>
+        ) : (
+          <Markdown style={markdownStyles}>{message.content}</Markdown>
+        )}
         {!mine ? <ImageThumbnails urls={extractImageUrlsFromText(message.content)} /> : null}
 
         {!mine && approval ? (
@@ -423,6 +436,15 @@ function MessageBubble({
           <Pressable onPress={onShowDetails} accessibilityRole="button">
             <Text style={styles.showDetails}>Show execution details</Text>
           </Pressable>
+        ) : null}
+
+        {!mine && message.content ? (
+          <MessageActions
+            text={message.content}
+            canSpeak={!!canSpeak}
+            speakingThis={!!speakingThis}
+            onToggleSpeak={onToggleSpeak ?? (() => {})}
+          />
         ) : null}
       </View>
     </View>
@@ -450,6 +472,154 @@ function MicGlyph({ listening }: { listening: boolean }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Small Font Awesome glyphs for the per-message action row below each  */
+/* assistant reply — copy and read-aloud are the only two actions here  */
+/* that are backed by something real (clipboard, the app's own speech   */
+/* engine); there is no thumbs-up/down, share, or regenerate endpoint,   */
+/* so unlike a chat product's reference those are left out rather than   */
+/* drawn as inert buttons.                                              */
+/* ------------------------------------------------------------------ */
+
+function CopyIcon({ size = 15, color = colors.textMuted }: { size?: number; color?: string }) {
+  const d =
+    'M192 0c-35.3 0-64 28.7-64 64l0 256c0 35.3 28.7 64 64 64l192 0c35.3 0 64-28.7 64-64l0-200.6c0-17.4-7.1-34.1-19.7-46.2L370.6 17.8C358.7 6.4 342.8 0 326.3 0L192 0zM64 128c-35.3 0-64 28.7-64 64L0 448c0 35.3 28.7 64 64 64l192 0c35.3 0 64-28.7 64-64l0-16-64 0 0 16-192 0 0-256 16 0 0-64-16 0z';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 448 512">
+      <Path fill={color} d={d} />
+    </Svg>
+  );
+}
+
+function CheckIcon({ size = 15, color = colors.successText }: { size?: number; color?: string }) {
+  const d =
+    'M434.8 70.1c14.3 10.4 17.5 30.4 7.1 44.7l-256 352c-5.5 7.6-14 12.3-23.4 13.1s-18.5-2.7-25.1-9.3l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l101.5 101.5 234-321.7c10.4-14.3 30.4-17.5 44.7-7.1z';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 448 512">
+      <Path fill={color} d={d} />
+    </Svg>
+  );
+}
+
+function VolumeIcon({ size = 16, color = colors.textMuted }: { size?: number; color?: string }) {
+  const d =
+    'M533.6 32.5c-10.3-8.4-25.4-6.8-33.8 3.5s-6.8 25.4 3.5 33.8C557.5 113.8 592 180.8 592 256s-34.5 142.2-88.7 186.3c-10.3 8.4-11.8 23.5-3.5 33.8s23.5 11.8 33.8 3.5C598.5 426.7 640 346.2 640 256S598.5 85.2 533.6 32.5zM473.1 107c-10.3-8.4-25.4-6.8-33.8 3.5s-6.8 25.4 3.5 33.8C475.3 170.7 496 210.9 496 256s-20.7 85.3-53.2 111.8c-10.3 8.4-11.8 23.5-3.5 33.8s23.5 11.8 33.8 3.5c43.2-35.2 70.9-88.9 70.9-149s-27.7-113.8-70.9-149zm-60.5 74.5c-10.3-8.4-25.4-6.8-33.8 3.5s-6.8 25.4 3.5 33.8C393.1 227.6 400 241 400 256s-6.9 28.4-17.7 37.3c-10.3 8.4-11.8 23.5-3.5 33.8s23.5 11.8 33.8 3.5C434.1 312.9 448 286.1 448 256s-13.9-56.9-35.4-74.5zM80 352l48 0 134.1 119.2c6.4 5.7 14.6 8.8 23.1 8.8 19.2 0 34.8-15.6 34.8-34.8l0-378.4c0-19.2-15.6-34.8-34.8-34.8-8.5 0-16.7 3.1-23.1 8.8L128 160 80 160c-26.5 0-48 21.5-48 48l0 96c0 26.5 21.5 48 48 48z';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 640 512">
+      <Path fill={color} d={d} />
+    </Svg>
+  );
+}
+
+function StopCircleIcon({ size = 16, color = colors.blue500 }: { size?: number; color?: string }) {
+  const d =
+    'M256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM192 160l128 0c17.7 0 32 14.3 32 32l0 128c0 17.7-14.3 32-32 32l-128 0c-17.7 0-32-14.3-32-32l0-128c0-17.7 14.3-32 32-32z';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 512 512">
+      <Path fill={color} d={d} />
+    </Svg>
+  );
+}
+
+/** Markdown styling for assistant replies, built from this app's own type
+ *  scale and palette rather than the library's defaults, so a reply reads
+ *  like the rest of the app (headings, bold, lists, links, code, tables). */
+const markdownStyles = StyleSheet.create({
+  body: { ...type.body, color: colors.text },
+  heading1: { ...type.h1, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  heading2: { ...type.h2, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  heading3: { ...type.h3, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  heading4: { ...type.h3, color: colors.text, marginTop: spacing.xs, marginBottom: 2 },
+  strong: { fontWeight: '700' },
+  em: { fontStyle: 'italic' },
+  paragraph: { marginTop: 0, marginBottom: spacing.sm },
+  bullet_list: { marginBottom: spacing.sm },
+  ordered_list: { marginBottom: spacing.sm },
+  list_item: { flexDirection: 'row', marginBottom: 2 },
+  bullet_list_icon: { ...type.body, color: colors.textMuted, marginRight: spacing.xs },
+  ordered_list_icon: { ...type.body, color: colors.textMuted, marginRight: spacing.xs },
+  link: { color: colors.blue500, textDecorationLine: 'underline' },
+  code_inline: {
+    ...type.mono,
+    backgroundColor: colors.surfaceRaised,
+    paddingHorizontal: 4,
+    borderRadius: radius.sm,
+  },
+  code_block: {
+    ...type.mono,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+  },
+  fence: {
+    ...type.mono,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+  },
+  blockquote: {
+    backgroundColor: 'transparent',
+    borderLeftWidth: 3,
+    borderLeftColor: colors.border,
+    paddingLeft: spacing.sm,
+  },
+  hr: { backgroundColor: colors.borderSoft, height: 1, marginVertical: spacing.sm },
+  table: { ...edge, borderRadius: radius.md },
+  th: { ...type.small, color: colors.textMuted, fontWeight: '700', padding: spacing.xs },
+  td: { ...type.small, color: colors.text, padding: spacing.xs },
+});
+
+/** Copy, and (only when the platform can speak) read-aloud — the two real
+ *  actions available for a finished assistant reply. */
+function MessageActions({
+  text,
+  canSpeak,
+  speakingThis,
+  onToggleSpeak,
+}: {
+  text: string;
+  canSpeak: boolean;
+  speakingThis: boolean;
+  onToggleSpeak: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = useCallback(async () => {
+    try {
+      await Clipboard.setStringAsync(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard access denied or unavailable — the button simply does nothing visible */
+    }
+  }, [text]);
+
+  return (
+    <View style={styles.actionRow}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Copy"
+        onPress={copy}
+        hitSlop={6}
+        style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
+      >
+        {copied ? <CheckIcon /> : <CopyIcon />}
+      </Pressable>
+      {canSpeak ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={speakingThis ? 'Stop reading aloud' : 'Read aloud'}
+          onPress={onToggleSpeak}
+          hitSlop={6}
+          style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
+        >
+          {speakingThis ? <StopCircleIcon /> : <VolumeIcon />}
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 export default function Assistant() {
   const router = useRouter();
   const { user } = useAuth();
@@ -466,6 +636,11 @@ export default function Assistant() {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  /** The one real stand-in for a reference chat product's "Think" control:
+   *  the agent API already accepts `mode: 'plan_only'`, which has the
+   *  assistant stop after planning instead of carrying out the steps. Off
+   *  (plain `auto`) by default, same as before this existed. */
+  const [planOnly, setPlanOnly] = useState(false);
 
   const [activeRun, setActiveRun] = useState<AgentRun | null>(null);
   const [activeSteps, setActiveSteps] = useState<AgentStep[]>([]);
@@ -490,6 +665,12 @@ export default function Assistant() {
   const [canSpeak, setCanSpeak] = useState(false);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  /** Id of the message currently being read aloud via its own per-message
+   *  "read aloud" button — independent of `voiceOn`'s automatic read of a
+   *  freshly completed reply. Only one of the two speech engines is ever
+   *  actually talking at a time; this just tracks which bubble, if any,
+   *  should show "stop" instead of the speaker glyph. */
+  const [manualSpeakingId, setManualSpeakingId] = useState<string | null>(null);
   /** Reads replies aloud. Off by default: nobody wants a surprise voice. */
   const [voiceOn, setVoiceOn] = useState(false);
   const [voiceNote, setVoiceNote] = useState('');
@@ -613,6 +794,7 @@ export default function Assistant() {
         message,
         threadId: threadId ?? undefined,
         clientKey: newClientKey(),
+        mode: planOnly ? 'plan_only' : 'auto',
       });
       if (!threadId) {
         setThreadId(result.threadId);
@@ -775,6 +957,7 @@ export default function Assistant() {
       return;
     }
 
+    setManualSpeakingId(null);
     setSpeaking(true);
     const onEnd = () => {
       setSpeaking(false);
@@ -803,6 +986,31 @@ export default function Assistant() {
       return !on;
     });
   }, [voiceKey]);
+
+  /** The explicit per-message "read aloud" button — works on any assistant
+   *  message, not just the latest, and is independent of the `voiceOn`
+   *  auto-read toggle. Tapping the same message again stops it. */
+  const toggleSpeakMessage = useCallback(
+    (id: string, content: string) => {
+      if (manualSpeakingId === id) {
+        stopAllSpeaking();
+        setSpeaking(false);
+        setManualSpeakingId(null);
+        return;
+      }
+      stopAllSpeaking();
+      setSpeaking(false);
+      handsFreeRef.current = false;
+      setManualSpeakingId(id);
+      const onEnd = () => setManualSpeakingId((cur) => (cur === id ? null : cur));
+      if (Platform.OS === 'web') {
+        speak(content, { lang: VOICE_LANG, voice: voiceRef.current, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate, onEnd });
+      } else {
+        nativeSpeak(content, { lang: VOICE_LANG, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate, onEnd });
+      }
+    },
+    [manualSpeakingId]
+  );
 
   async function decideApproval(decision: 'approve' | 'reject') {
     if (!activeApproval) return;
@@ -910,15 +1118,19 @@ export default function Assistant() {
                       message.role === 'assistant' && message === messages[messages.length - 1];
                     const linkedRunId = message.runId ?? null;
                     const cached = linkedRunId ? runCache[linkedRunId] : null;
+                    const msgId = message.id ?? message._id ?? '';
                     return (
                       <MessageBubble
-                        key={message.id ?? message._id}
+                        key={msgId}
                         message={message}
                         run={cached && expandedRunId === linkedRunId ? cached.run : null}
                         steps={cached && expandedRunId === linkedRunId ? cached.steps : []}
                         showDetailsToggle={!!linkedRunId && expandedRunId !== linkedRunId}
                         onShowDetails={() => linkedRunId && loadRunDetails(linkedRunId)}
                         reconnecting={isLastAssistant && pollFailures >= 2}
+                        canSpeak={speechReady && canSpeak}
+                        speakingThis={manualSpeakingId === msgId}
+                        onToggleSpeak={() => toggleSpeakMessage(msgId, message.content)}
                       />
                     );
                   })
@@ -969,12 +1181,26 @@ export default function Assistant() {
                 >
                   <PlusIcon size={16} color={colors.textMuted} />
                 </Pressable>
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: planOnly }}
+                  accessibilityLabel="Plan only — stop after planning, without carrying out the steps"
+                  onPress={() => setPlanOnly((v) => !v)}
+                  disabled={!!activeRun}
+                  style={({ pressed }) => [
+                    styles.planChip,
+                    planOnly && styles.planChipOn,
+                    pressed && styles.sendPressed,
+                  ]}
+                >
+                  <Text style={[styles.planChipText, planOnly && styles.planChipTextOn]}>Plan only</Text>
+                </Pressable>
                 <TextInput
                   ref={inputRef}
                   style={styles.input}
                   value={draft}
                   onChangeText={setDraft}
-                  placeholder={activeRun ? 'Working on it…' : 'Ask me anything, or tell me what to do'}
+                  placeholder={activeRun ? 'Working on it…' : 'Ask me anything…'}
                   placeholderTextColor={colors.textMuted}
                   multiline
                   numberOfLines={1}
@@ -1199,21 +1425,42 @@ const styles = StyleSheet.create({
   introTitle: { ...type.h1, color: colors.text },
   introBody: { ...type.body, color: colors.textMuted },
 
-  bubbleRow: { flexDirection: 'row', marginBottom: spacing.sm, width: '100%' },
+  bubbleRow: { flexDirection: 'row', marginBottom: spacing.lg, width: '100%' },
   rowLeft: { justifyContent: 'flex-start' },
   rowRight: { justifyContent: 'flex-end' },
   bubble: {
     maxWidth: '92%',
     flexShrink: 1,
     borderRadius: radius.lg,
+  },
+  /** The user's own message keeps a light rounded bubble, right-aligned —
+   *  a neutral grey (the app's existing "raised surface" tone) rather than
+   *  the accent blue, matching how a chat product's own user turn reads:
+   *  present but quiet, so the assistant's reply is what draws the eye. */
+  userBubble: {
+    backgroundColor: colors.surfaceRaised,
+    borderBottomRightRadius: radius.sm,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
   },
-  userBubble: { backgroundColor: colors.blue100, borderBottomRightRadius: radius.sm, ...edge },
-  assistantBubble: { ...edge, backgroundColor: colors.surface, borderBottomLeftRadius: radius.sm },
+  /** The assistant's reply carries no box at all — no border, no fill,
+   *  full width — so it reads as flowing prose rather than a chat bubble,
+   *  the one deliberate visual break from this app's usual bordered-card
+   *  convention, specific to this screen. */
+  assistantBubble: { maxWidth: '100%', paddingVertical: spacing.xs },
   bubbleText: { ...type.body, color: colors.text },
   userText: { color: colors.text },
   showDetails: { ...type.small, color: colors.blue500, fontWeight: '600', marginTop: spacing.sm },
+
+  actionRow: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.xs },
+  actionButton: {
+    width: 30,
+    height: 30,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionButtonPressed: { backgroundColor: colors.surfaceRaised },
 
   pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', marginBottom: spacing.xs },
 
@@ -1311,6 +1558,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  /** A small toggle chip living inside the composer pill, same spot a
+   *  reference chat product gives its own reasoning-depth control — this
+   *  one switches the agent's real `mode: 'plan_only'` option instead. */
+  planChip: {
+    paddingHorizontal: spacing.sm,
+    height: 28,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  planChipOn: { backgroundColor: colors.blue100 },
+  planChipText: { ...type.label, color: colors.textMuted, fontWeight: '600' },
+  planChipTextOn: { color: colors.blue500 },
   input: {
     flex: 1,
     paddingHorizontal: spacing.sm,
