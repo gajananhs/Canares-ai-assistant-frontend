@@ -1812,7 +1812,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     padding: spacing.md,
-    backgroundColor: colors.surfaceSunken,
+    // Matches the chat thread's own background (styles.root) so the composer
+    // bar blends into the page instead of sitting on a visibly different
+    // panel — the input pill below is what's meant to stand out, not this.
+    backgroundColor: colors.surfaceAlt,
     maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
@@ -1828,7 +1831,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceRaised,
+    // White, not the usual surfaceRaised input tint, so the typing area reads
+    // as a clean white field against the composer bar's page-matched background.
+    backgroundColor: colors.surface,
     paddingLeft: spacing.xs,
     paddingRight: 4,
     paddingVertical: 4,
