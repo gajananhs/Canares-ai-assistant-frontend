@@ -12,6 +12,7 @@ import {
   RemindersIcon,
   SidebarSectionLabel,
   WhatsAppIcon,
+  WhatsAppIconFilled,
 } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
 import { colors, shadow, spacing } from '../../src/theme';
@@ -92,7 +93,7 @@ function HeaderCorner() {
 }
 
 /** Emoji glyphs keep the scaffold icon-library free. */
-function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
+function TabIcon({ glyph, color, focused }: { glyph: string; color: ColorValue; focused?: boolean }) {
   // The phone, WhatsApp, reminders, notes, events and documents glyphs get
   // drawn icons instead of the ☎/✆/◷/✎/▦/▤ characters, which render as a
   // full-colour cartoon (Android) or an unclear/generic tiny mark in most
@@ -100,7 +101,14 @@ function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
   // RemindersIcon's, NotesIcon's, EventsIcon's and DocumentsIcon's own
   // comments.
   if (glyph === '☎') return <PhoneIcon size={21} color={color as string} />;
-  if (glyph === '✆') return <WhatsAppIcon size={21} color={color as string} />;
+  // WhatsApp switches from the outline mark to a solid filled one when its
+  // tab is active, the way WhatsApp's own tab bar does.
+  if (glyph === '✆')
+    return focused ? (
+      <WhatsAppIconFilled size={21} color={color as string} />
+    ) : (
+      <WhatsAppIcon size={21} color={color as string} />
+    );
   if (glyph === '◷') return <RemindersIcon size={21} color={color as string} />;
   if (glyph === '✎') return <NotesIcon size={21} color={color as string} />;
   if (glyph === '▦') return <EventsIcon size={21} color={color as string} />;
@@ -140,10 +148,14 @@ function DesktopSidebarNav() {
         <View key={group.label}>
           <SidebarSectionLabel>{group.label}</SidebarSectionLabel>
           {group.items.map((item) => {
+            // usePathname() never includes the '(tabs)' group segment (it
+            // returns the actual URL, e.g. '/calls', not the route file's
+            // '/(tabs)/calls'), so that prefix is stripped before comparing.
             // '/(tabs)' itself (Assistant/index) needs an exact match —
             // every other route is also a prefix of itself plus nothing
             // else active in this navigator, so startsWith is safe there.
-            const active = item.path === '/(tabs)' ? pathname === '/' || pathname === '/(tabs)' : pathname.startsWith(item.path);
+            const itemPath = item.path.replace('/(tabs)', '') || '/';
+            const active = itemPath === '/' ? pathname === '/' || pathname === '/(tabs)' : pathname.startsWith(itemPath);
             return (
               <Pressable
                 key={item.name}
@@ -167,7 +179,11 @@ function DesktopSidebarNav() {
                 {item.glyph === '☎' ? (
                   <PhoneIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : item.glyph === '✆' ? (
-                  <WhatsAppIcon size={16} color={active ? colors.text : colors.textMuted} />
+                  active ? (
+                    <WhatsAppIconFilled size={16} color={colors.text} />
+                  ) : (
+                    <WhatsAppIcon size={16} color={colors.textMuted} />
+                  )
                 ) : item.glyph === '◷' ? (
                   <RemindersIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : item.glyph === '✎' ? (
@@ -369,7 +385,7 @@ export default function TabsLayout() {
         name="whatsapp"
         options={{
           title: 'WhatsApp',
-          tabBarIcon: ({ color }) => <TabIcon glyph="✆" color={color} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon glyph="✆" color={color} focused={focused} />,
           // Android app: reachable from the More tab's Communication group.
           href: Platform.OS !== 'web' ? null : undefined,
         }}

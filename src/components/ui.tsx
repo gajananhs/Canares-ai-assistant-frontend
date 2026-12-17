@@ -179,6 +179,23 @@ export function WhatsAppIcon({ size = 22, color = colors.textOnDark }: { size?: 
   );
 }
 
+/** The solid/filled counterpart to WhatsAppIcon above, vector-traced (via
+ *  potrace) from the filled-badge artwork supplied for this app — used for
+ *  the WhatsApp tab's active state, so the glyph switches from the outline
+ *  mark to this solid one on selection, mirroring WhatsApp's own tab bar. */
+export function WhatsAppIconFilled({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 302 283">
+      <G transform="translate(0, 283) scale(0.1, -0.1)">
+        <Path
+          fill={color}
+          d="M1440 2764 c-19 -2 -76 -11 -126 -19 -277 -45 -570 -213 -759 -434 -93 -110 -136 -174 -200 -306 -89 -182 -125 -348 -125 -571 0 -224 41 -406 132 -590 l41 -83 -42 -153 c-24 -84 -47 -164 -51 -178 -21 -59 -91 -343 -86 -347 5 -5 132 26 376 90 52 14 138 37 192 51 53 14 105 26 116 26 11 0 50 -13 86 -29 201 -91 347 -123 561 -122 110 0 177 5 250 20 403 80 736 329 929 694 101 192 149 377 149 577 0 410 -187 775 -519 1013 -126 90 -332 177 -474 200 -70 11 -311 20 -370 11z m-141 -857 c6 -4 20 -27 31 -52 11 -24 36 -78 55 -120 19 -42 35 -83 35 -91 0 -27 -22 -57 -62 -84 -41 -28 -58 -51 -58 -78 0 -22 73 -112 161 -199 97 -96 212 -176 276 -194 41 -11 48 -9 94 18 27 16 58 44 69 61 28 46 60 42 170 -21 52 -29 109 -62 128 -72 32 -18 33 -20 30 -72 -4 -70 -40 -133 -102 -181 -73 -57 -111 -70 -207 -70 -98 0 -151 15 -277 76 -174 85 -325 207 -467 378 -65 79 -157 220 -181 278 -22 54 -29 157 -14 204 25 75 108 150 184 165 38 8 115 1 135 -11z"
+        />
+      </G>
+    </Svg>
+  );
+}
+
 /** A clipboard-with-checklist glyph, vector-traced (via potrace) from the
  *  reminders-icon artwork supplied for this app, used in place of the ◷
  *  "white circle with upper right quadrant" glyph, which renders as a tiny,
