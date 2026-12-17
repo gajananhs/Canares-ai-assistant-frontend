@@ -79,6 +79,10 @@ const THREAD_ID_KEY_BASE = 'canaresai.agentThreadId';
 const VOICE_KEY_BASE = 'canaresai.voiceReplies';
 /** Matches the telephony agent's language so both sound the same. */
 const VOICE_LANG = 'en-IN';
+/** The composer input's height range — one line's worth up to about six,
+ *  beyond which it scrolls internally instead of pushing the thread around. */
+const INPUT_MIN_HEIGHT = 34;
+const INPUT_MAX_HEIGHT = 140;
 
 /**
  * There is no socket client in this app (see usePoll.ts) — a WhatsApp thread
@@ -705,6 +709,9 @@ export default function Assistant() {
   const [threadError, setThreadError] = useState<string | null>(null);
 
   const [draft, setDraft] = useState('');
+  /** Tracks the input's content height so it grows with longer messages
+   *  (clamped in the render below) instead of staying pinned to one row. */
+  const [inputHeight, setInputHeight] = useState(INPUT_MIN_HEIGHT);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   /** The one real stand-in for a reference chat product's "Think" control:
@@ -1047,6 +1054,10 @@ export default function Assistant() {
 
   useEffect(() => {
     draftRef.current = draft;
+    // Every clearing path (send, voice dictation) sets draft back to '' —
+    // catching it here, rather than resetting inputHeight at each call site,
+    // means the box always snaps back to one line once it's actually empty.
+    if (draft === '') setInputHeight(INPUT_MIN_HEIGHT);
   }, [draft]);
 
   /**
@@ -1457,13 +1468,18 @@ export default function Assistant() {
                 </Pressable>
                 <TextInput
                   ref={inputRef}
-                  style={styles.input}
+                  style={[styles.input, { height: Math.min(INPUT_MAX_HEIGHT, Math.max(INPUT_MIN_HEIGHT, inputHeight)) }]}
                   value={draft}
                   onChangeText={setDraft}
+                  // One row at rest, growing with the content up to
+                  // INPUT_MAX_HEIGHT (clamped above) — contentSize.height is
+                  // the textarea's natural scrollHeight, so this is the
+                  // cross-platform way to get a chat-style auto-expanding box
+                  // instead of pinning it to a fixed row count.
+                  onContentSizeChange={(e) => setInputHeight(e.nativeEvent.contentSize.height)}
                   placeholder={activeRun ? 'Working on it…' : 'Ask me anything…'}
                   placeholderTextColor={colors.textMuted}
                   multiline
-                  numberOfLines={1}
                   maxLength={4000}
                   editable={!sending && !activeRun}
                   onSubmitEditing={() => send(draft)}
@@ -1866,15 +1882,15 @@ const styles = StyleSheet.create({
     // attribute is set, so on web this box rendered noticeably taller
     // than the 34px icon buttons beside it, with its single line of
     // placeholder text sitting near the top instead of centered.
-    // numberOfLines={1} on the TextInput pins the underlying textarea
-    // to 1 row; paddingVertical + lineHeight below are chosen to sum to
-    // exactly the icon buttons' 34px (8 + 18 + 8), so that one row is
-    // centered the same way the icon glyphs are.
+    // paddingVertical + lineHeight below are chosen to sum to exactly the
+    // icon buttons' 34px (8 + 18 + 8) at rest, so one line is centered the
+    // same way the icon glyphs are; the actual height (one line up to
+    // INPUT_MAX_HEIGHT) is set inline from inputHeight/onContentSizeChange
+    // above, not fixed here, so the box grows with longer messages.
     paddingVertical: 8,
     fontSize: 13,
     lineHeight: 18,
     color: colors.text,
-    maxHeight: 120,
     backgroundColor: 'transparent',
     borderWidth: 0,
     // Web renders TextInput as a plain <textarea>, which gets the
@@ -1948,7 +1964,9 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
-    backgroundColor: colors.surfaceSunken,
+    // Matches the composer bar above it (styles.composer) and the chat
+    // thread behind both, so the whole bottom area reads as one surface.
+    backgroundColor: colors.surfaceAlt,
     maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
