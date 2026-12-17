@@ -199,6 +199,31 @@ export function RemindersIcon({ size = 22, color = colors.textOnDark }: { size?:
   );
 }
 
+/** A clipboard-with-pencil glyph, vector-traced (via potrace) from the
+ *  notes-icon artwork supplied for this app, used in place of the ✎
+ *  "lower left pencil" glyph, which renders as a tiny, inconsistent mark
+ *  across system fonts at these sizes. */
+export function NotesIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 1024 1024">
+      <G transform="translate(0, 1024) scale(0.1, -0.1)">
+        <Path
+          fill={color}
+          d="M4734 8945 c-196 -43 -396 -186 -523 -374 -41 -60 -118 -210 -139 -270 l-11 -30 -853 -3 c-960 -4 -893 1 -1063 -82 -108 -54 -191 -119 -262 -206 -59 -73 -123 -194 -150 -285 -17 -57 -18 -206 -21 -2894 -2 -2810 -2 -2834 18 -2918 39 -163 150 -334 285 -439 66 -52 188 -113 280 -140 57 -18 186 -19 2790 -22 2473 -2 2738 -1 2810 14 249 49 456 213 564 445 78 168 72 -101 69 3069 l-3 2835 -28 80 c-90 256 -279 437 -537 517 -75 22 -75 22 -929 28 l-853 5 -37 85 c-107 249 -262 424 -463 523 -139 69 -155 71 -538 73 -262 2 -360 0 -406 -11z m513 -611 c210 -101 213 -403 4 -511 -103 -54 -214 -45 -307 26 -27 21 -60 59 -78 91 -28 49 -31 64 -31 135 0 64 5 89 24 125 78 150 239 206 388 134z m2503 -3559 l0 -2715 -2630 0 -2630 0 0 2715 0 2715 2630 0 2630 0 0 -2715z"
+        />
+        <Path
+          fill={color}
+          d="M6199 6691 c-57 -18 -82 -41 -281 -244 l-207 -212 117 -120 c65 -66 244 -249 399 -407 l281 -286 208 209 c115 115 218 226 228 247 26 49 26 126 1 174 -27 50 -567 602 -608 621 -42 21 -105 28 -138 18z"
+        />
+        <Path
+          fill={color}
+          d="M4367 4871 c-587 -598 -1079 -1103 -1092 -1121 -14 -19 -35 -59 -47 -89 -21 -53 -23 -73 -26 -358 -4 -325 -3 -332 52 -391 51 -56 57 -57 366 -54 313 4 349 10 428 69 21 15 287 282 592 593 305 311 790 805 1078 1097 l524 533 -63 67 c-156 169 -725 743 -734 742 -5 0 -490 -490 -1078 -1088z"
+        />
+      </G>
+    </Svg>
+  );
+}
+
 /** A plain "add" cross, drawn rather than set as the "+" character — the
  *  glyph's arms are short relative to its own box in most system fonts, so
  *  at the sizes these FABs use it reads as a stubby little mark rather than
