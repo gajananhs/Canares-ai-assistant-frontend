@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type 
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
-import { PhoneIcon, SidebarSectionLabel } from '../../src/components/ui';
+import { PhoneIcon, SidebarSectionLabel, WhatsAppIcon } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
 import { colors, shadow, spacing } from '../../src/theme';
 
@@ -85,11 +85,12 @@ function HeaderCorner() {
 
 /** Emoji glyphs keep the scaffold icon-library free. */
 function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
-  // The phone glyph gets a drawn icon instead of the ☎ emoji, which
-  // Android's default font (Samsung's especially) renders as a full-colour
-  // cartoon phone no matter what color is requested here — see PhoneIcon's
-  // own comment.
+  // The phone and WhatsApp glyphs get drawn icons instead of the ☎/✆ emoji,
+  // which Android's default font (Samsung's especially) can render as a
+  // full-colour cartoon no matter what color is requested here — see
+  // PhoneIcon's and WhatsAppIcon's own comments.
   if (glyph === '☎') return <PhoneIcon size={21} color={color as string} />;
+  if (glyph === '✆') return <WhatsAppIcon size={21} color={color as string} />;
   return <Text style={{ fontSize: 20, fontWeight: '600', color }}>{glyph}</Text>;
 }
 
@@ -151,6 +152,8 @@ function DesktopSidebarNav() {
               >
                 {item.glyph === '☎' ? (
                   <PhoneIcon size={16} color={active ? colors.text : colors.textMuted} />
+                ) : item.glyph === '✆' ? (
+                  <WhatsAppIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : (
                   <Text style={{ fontSize: 16, color: active ? colors.text : colors.textMuted }}>{item.glyph}</Text>
                 )}

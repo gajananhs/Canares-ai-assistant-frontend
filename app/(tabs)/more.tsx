@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { H1, IconTile, SidebarSectionLabel } from '../../src/components/ui';
+import { H1, IconTile, SidebarSectionLabel, WhatsAppIcon } from '../../src/components/ui';
 import { colors, radius, spacing, type } from '../../src/theme';
 import { NAV_GROUPS } from './_layout';
 
@@ -39,7 +39,9 @@ export default function More() {
               onPress={() => router.push(item.path as never)}
               style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             >
-              <IconTile icon={item.glyph} />
+              <IconTile
+                icon={item.glyph === '✆' ? <WhatsAppIcon size={17} color={colors.text} /> : item.glyph}
+              />
               <Text style={styles.rowTitle}>{item.title}</Text>
               <Text style={styles.chevron}>›</Text>
             </Pressable>
