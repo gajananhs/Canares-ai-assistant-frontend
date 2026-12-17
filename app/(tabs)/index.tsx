@@ -977,6 +977,7 @@ export default function Assistant() {
                   placeholder={activeRun ? 'Working on it…' : 'Ask me anything, or tell me what to do'}
                   placeholderTextColor={colors.textMuted}
                   multiline
+                  numberOfLines={1}
                   maxLength={4000}
                   editable={!sending && !activeRun}
                   onSubmitEditing={() => send(draft)}
@@ -1313,9 +1314,17 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    // A plain HTML <textarea> defaults to 2 visible rows when no "rows"
+    // attribute is set, so on web this box rendered noticeably taller
+    // than the 34px icon buttons beside it, with its single line of
+    // placeholder text sitting near the top instead of centered.
+    // numberOfLines={1} on the TextInput pins the underlying textarea
+    // to 1 row; paddingVertical + lineHeight below are chosen to sum to
+    // exactly the icon buttons' 34px (8 + 18 + 8), so that one row is
+    // centered the same way the icon glyphs are.
+    paddingVertical: 8,
     fontSize: 13,
-    lineHeight: 17,
+    lineHeight: 18,
     color: colors.text,
     maxHeight: 120,
     backgroundColor: 'transparent',
