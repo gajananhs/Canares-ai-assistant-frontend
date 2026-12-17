@@ -4,7 +4,15 @@ import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type 
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
-import { EventsIcon, NotesIcon, PhoneIcon, RemindersIcon, SidebarSectionLabel, WhatsAppIcon } from '../../src/components/ui';
+import {
+  DocumentsIcon,
+  EventsIcon,
+  NotesIcon,
+  PhoneIcon,
+  RemindersIcon,
+  SidebarSectionLabel,
+  WhatsAppIcon,
+} from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
 import { colors, shadow, spacing } from '../../src/theme';
 
@@ -85,16 +93,18 @@ function HeaderCorner() {
 
 /** Emoji glyphs keep the scaffold icon-library free. */
 function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
-  // The phone, WhatsApp, reminders, notes and events glyphs get drawn icons
-  // instead of the ☎/✆/◷/✎/▦ characters, which render as a full-colour
-  // cartoon (Android) or an unclear/generic tiny mark in most system fonts
-  // at these sizes — see PhoneIcon's, WhatsAppIcon's, RemindersIcon's,
-  // NotesIcon's and EventsIcon's own comments.
+  // The phone, WhatsApp, reminders, notes, events and documents glyphs get
+  // drawn icons instead of the ☎/✆/◷/✎/▦/▤ characters, which render as a
+  // full-colour cartoon (Android) or an unclear/generic tiny mark in most
+  // system fonts at these sizes — see PhoneIcon's, WhatsAppIcon's,
+  // RemindersIcon's, NotesIcon's, EventsIcon's and DocumentsIcon's own
+  // comments.
   if (glyph === '☎') return <PhoneIcon size={21} color={color as string} />;
   if (glyph === '✆') return <WhatsAppIcon size={21} color={color as string} />;
   if (glyph === '◷') return <RemindersIcon size={21} color={color as string} />;
   if (glyph === '✎') return <NotesIcon size={21} color={color as string} />;
   if (glyph === '▦') return <EventsIcon size={21} color={color as string} />;
+  if (glyph === '▤') return <DocumentsIcon size={21} color={color as string} />;
   return <Text style={{ fontSize: 20, fontWeight: '600', color }}>{glyph}</Text>;
 }
 
@@ -164,6 +174,8 @@ function DesktopSidebarNav() {
                   <NotesIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : item.glyph === '▦' ? (
                   <EventsIcon size={16} color={active ? colors.text : colors.textMuted} />
+                ) : item.glyph === '▤' ? (
+                  <DocumentsIcon size={16} color={active ? colors.text : colors.textMuted} />
                 ) : (
                   <Text style={{ fontSize: 16, color: active ? colors.text : colors.textMuted }}>{item.glyph}</Text>
                 )}

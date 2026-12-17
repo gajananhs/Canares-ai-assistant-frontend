@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { calls as callsApi, documents as documentsApi, reminders as remindersApi } from '../api/endpoints';
 import type { Call, DocumentItem, Reminder } from '../api/types';
-import { Body, Card, H2, IconTile, RemindersIcon, StatStrip } from './ui';
+import { Body, Card, DocumentsIcon, H2, IconTile, RemindersIcon, StatStrip } from './ui';
 import { useApi } from '../lib/useApi';
 import { colors, radius, spacing, type } from '../theme';
 
@@ -94,7 +94,7 @@ export function DashboardSummary() {
           accessibilityRole="button"
           style={({ pressed }) => [styles.nextRow, pressed && styles.nextRowPressed]}
         >
-          <IconTile icon="▤" tone="bad" />
+          <IconTile icon={<DocumentsIcon size={17} color={colors.danger} />} tone="bad" />
           <View style={styles.nextMain}>
             <Text style={styles.nextTitle}>
               {needsReview} document{needsReview === 1 ? '' : 's'} need{needsReview === 1 ? 's' : ''} review
