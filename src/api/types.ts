@@ -49,6 +49,7 @@ export interface HealthStatus {
 
 export type RecurrenceRule = 'none' | 'daily' | 'weekly' | 'monthly';
 export type ReminderStatus = 'scheduled' | 'completed' | 'cancelled';
+export type EscalationStatus = 'none' | 'scheduled' | 'called' | 'skipped';
 
 export interface Reminder {
   id?: string;
@@ -60,6 +61,11 @@ export interface Reminder {
   recurrenceRule: RecurrenceRule;
   status: ReminderStatus;
   createdAt?: string;
+  /** If true and the reminder's notification goes unread, the backend calls the user. */
+  callEscalationEnabled?: boolean;
+  /** Seconds to wait for the notification to be read before placing that call. */
+  escalationDelaySeconds?: number;
+  escalationStatus?: EscalationStatus;
 }
 
 export interface ParsedReminder {

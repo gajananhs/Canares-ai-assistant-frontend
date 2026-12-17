@@ -83,6 +83,8 @@ export const reminders = {
     timezone?: string;
     recurrenceRule?: RecurrenceRule;
     rawNaturalText?: string | null;
+    callEscalationEnabled?: boolean;
+    escalationDelaySeconds?: number;
   }) => api.post<Reminder>('/reminders', input),
   /** Natural-language parse, e.g. "call Ramji tomorrow at 10". */
   parse: (text: string, timezone?: string) =>

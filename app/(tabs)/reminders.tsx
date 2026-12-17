@@ -124,6 +124,7 @@ export default function Reminders() {
   const [newMode, setNewMode] = useState<'clock' | 'text'>('clock');
   const [newTitle, setNewTitle] = useState('');
   const [newRecurrence, setNewRecurrence] = useState<RecurrenceRule>('none');
+  const [newCallEscalation, setNewCallEscalation] = useState(false);
   const [pickerHour, setPickerHour] = useState(7); // index into HOURS — 0 = "1"
   const [pickerMinute, setPickerMinute] = useState(0);
   const [pickerMeridiem, setPickerMeridiem] = useState(0); // 0 = AM, 1 = PM
@@ -229,6 +230,7 @@ export default function Reminders() {
         timezone: parsed.timezone ?? timezone,
         recurrenceRule: parsed.recurrenceRule ?? 'none',
         rawNaturalText: phrase,
+        callEscalationEnabled: newCallEscalation,
       });
       // The native alarm itself is triggered from the 'reminder_created' push
       // notification (see NotificationAlerts.tsx), not here — the backend
@@ -260,6 +262,7 @@ export default function Reminders() {
         scheduledAtUtc: target.toISOString(),
         timezone: deviceTimezone(),
         recurrenceRule: newRecurrence,
+        callEscalationEnabled: newCallEscalation,
       });
       // See createFromNaturalText above: the native alarm fires from the
       // 'reminder_created' push, not from here.
@@ -342,6 +345,7 @@ export default function Reminders() {
     setPickerMeridiem(soon.getHours() >= 12 ? 1 : 0);
     setNewTitle('');
     setNewRecurrence('none');
+    setNewCallEscalation(false);
     setText('');
     setNewMode('clock');
     setFormError(null);
@@ -442,6 +446,18 @@ export default function Reminders() {
         }
       >
         <ErrorNote message={formError} />
+        <View style={styles.escalationRow}>
+          <View style={styles.escalationLabelBlock}>
+            <Text style={styles.escalationLabel}>Call me if I miss it</Text>
+            <Text style={styles.escalationHint}>Rings your phone a minute after, if still unread</Text>
+          </View>
+          <Switch
+            value={newCallEscalation}
+            onValueChange={setNewCallEscalation}
+            trackColor={{ false: colors.surfaceRaised, true: colors.success }}
+            thumbColor={colors.surface}
+          />
+        </View>
         {newMode === 'clock' ? (
           <>
             <Text style={styles.nextLabel}>{describeNext(pickedTarget)}</Text>
@@ -560,12 +576,14 @@ function ReminderRow({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(reminder.title);
   const [when, setWhen] = useState('');
+  const [callEscalation, setCallEscalation] = useState(!!reminder.callEscalationEnabled);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function startEdit() {
     setTitle(reminder.title);
     setWhen('');
+    setCallEscalation(!!reminder.callEscalationEnabled);
     setError(null);
     setEditing(true);
   }
@@ -587,6 +605,7 @@ function ReminderRow({
       patch.scheduledAtUtc = parsed.date.toISOString();
       if (parsed.recurrence !== 'none') patch.recurrenceRule = parsed.recurrence;
     }
+    if (callEscalation !== !!reminder.callEscalationEnabled) patch.callEscalationEnabled = callEscalation;
     if (Object.keys(patch).length === 0) {
       setEditing(false);
       return;
@@ -614,6 +633,18 @@ function ReminderRow({
           placeholder="tomorrow at 3pm"
         />
         <Text style={styles.editCurrent}>Currently {timeLabel(at)}</Text>
+        <View style={styles.escalationRow}>
+          <View style={styles.escalationLabelBlock}>
+            <Text style={styles.escalationLabel}>Call me if I miss it</Text>
+            <Text style={styles.escalationHint}>Rings your phone a minute after, if still unread</Text>
+          </View>
+          <Switch
+            value={callEscalation}
+            onValueChange={setCallEscalation}
+            trackColor={{ false: colors.surfaceRaised, true: colors.success }}
+            thumbColor={colors.surface}
+          />
+        </View>
         <ErrorNote message={error} />
         <View style={styles.editActions}>
           <Pressable onPress={() => setEditing(false)} style={styles.action} disabled={busy}>
@@ -649,6 +680,11 @@ function ReminderRow({
           />
         )}
       </View>
+      {reminder.callEscalationEnabled ? (
+        <View style={styles.callBadge}>
+          <Text style={styles.callBadgeText}>📞 Calls if missed</Text>
+        </View>
+      ) : null}
       <View style={styles.cardBottom}>
         <Text style={styles.cardMeta} numberOfLines={2}>
           {cardDateLabel(at, false)} • {reminder.title} • Reminder{recurrenceSuffix}
@@ -772,6 +808,24 @@ const styles = StyleSheet.create({
   wheelItemInactive: { fontSize: 18, fontWeight: '500', color: colors.textMuted },
   wheelRule: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: colors.border },
   switchModeLink: { ...type.small, color: colors.blue500, fontWeight: '600', textAlign: 'center', marginTop: spacing.sm },
+  escalationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  escalationLabelBlock: { flex: 1 },
+  escalationLabel: { ...type.small, fontWeight: '700', color: colors.text },
+  escalationHint: { ...type.small, color: colors.textMuted, marginTop: 2 },
+  callBadge: {
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceRaised,
+  },
+  callBadgeText: { ...type.small, fontWeight: '600', color: colors.textMuted },
   /** Floating "new reminder" action — same round-FAB convention used on
    *  Notes, WhatsApp, Calls and Documents, bottom-right above the tab bar. */
   fab: {
