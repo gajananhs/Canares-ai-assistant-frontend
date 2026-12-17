@@ -99,14 +99,13 @@ function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
   // system fonts at these sizes — see PhoneIcon's, WhatsAppIcon's,
   // RemindersIcon's, NotesIcon's, EventsIcon's and DocumentsIcon's own
   // comments.
-  const size = IS_NATIVE_TAB_BAR ? NATIVE_TAB_ICON_SIZE : 21;
-  if (glyph === '☎') return <PhoneIcon size={size} color={color as string} />;
-  if (glyph === '✆') return <WhatsAppIcon size={size} color={color as string} />;
-  if (glyph === '◷') return <RemindersIcon size={size} color={color as string} />;
-  if (glyph === '✎') return <NotesIcon size={size} color={color as string} />;
-  if (glyph === '▦') return <EventsIcon size={size} color={color as string} />;
-  if (glyph === '▤') return <DocumentsIcon size={size} color={color as string} />;
-  return <Text style={{ fontSize: IS_NATIVE_TAB_BAR ? 24 : 20, fontWeight: '600', color }}>{glyph}</Text>;
+  if (glyph === '☎') return <PhoneIcon size={21} color={color as string} />;
+  if (glyph === '✆') return <WhatsAppIcon size={21} color={color as string} />;
+  if (glyph === '◷') return <RemindersIcon size={21} color={color as string} />;
+  if (glyph === '✎') return <NotesIcon size={21} color={color as string} />;
+  if (glyph === '▦') return <EventsIcon size={21} color={color as string} />;
+  if (glyph === '▤') return <DocumentsIcon size={21} color={color as string} />;
+  return <Text style={{ fontSize: 20, fontWeight: '600', color }}>{glyph}</Text>;
 }
 
 /**
@@ -114,21 +113,6 @@ function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
  * phone's screen, and eight labels will not fit across it either.
  */
 const SIDEBAR_MIN_WIDTH = 900;
-
-/**
- * The native Android/iOS app gets a bigger bottom bar than the web build:
- * larger icons and label text, a taller bar, more room around each tab, and
- * a pure black (rather than colors.text's deep blue) active icon/label on
- * the same pale blue pill — all native only, gated the same way HeaderCorner
- * and the native-only routes below are, so the web app (desktop sidebar and
- * narrow mobile browser alike) keeps its existing sizing and active colour
- * untouched. The desktop sidebar (SidebarTabBar/DesktopSidebarNav above) is
- * a fully custom-rendered component that never reads these screenOptions,
- * so none of this reaches it even on a native tablet wide enough to trigger
- * sidebar mode.
- */
-const IS_NATIVE_TAB_BAR = Platform.OS !== 'web';
-const NATIVE_TAB_ICON_SIZE = 26;
 
 /** The rail's own width (DesktopSidebarNav's ScrollView, below) — the logo
  *  is given this same width so it centres over the whole rail rather than
@@ -272,11 +256,7 @@ export default function TabsLayout() {
         // Deep blue on the pale blue pill; well past AA contrast.
         // text on blue100 measures 10.44:1, comfortably past AA (4.5:1).
         // blue500 on blue100 was only 3.09:1 and failed for low-vision users.
-        // The native app keeps the same pale blue pill, but the active
-        // icon/label is pure black rather than colors.text's deep blue; this
-        // only reaches the bottom bar (see IS_NATIVE_TAB_BAR's own comment),
-        // never the desktop sidebar's custom-rendered nav.
-        tabBarActiveTintColor: IS_NATIVE_TAB_BAR ? '#000000' : colors.text,
+        tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarActiveBackgroundColor: colors.blue100,
         tabBarPosition: sidebar ? 'left' : 'bottom',
@@ -298,10 +278,8 @@ export default function TabsLayout() {
               // icon wrapper is a fixed 28px tall and its item padding is a
               // fixed 10px (5 top + 5 bottom), both outside our control, so
               // anything less than ~64 here leaves the label almost no room
-              // and it gets squashed down to a sliver by flexShrink. The
-              // native app gets a taller bar still, to fit its larger icons
-              // and label text (see IS_NATIVE_TAB_BAR's own comment).
-              height: (IS_NATIVE_TAB_BAR ? 92 : 72) + insets.bottom,
+              // and it gets squashed down to a sliver by flexShrink.
+              height: 72 + insets.bottom,
               paddingBottom: insets.bottom,
               ...shadow.soft,
             },
@@ -328,13 +306,13 @@ export default function TabsLayout() {
               <Text
                 numberOfLines={2}
                 style={{
-                  fontSize: IS_NATIVE_TAB_BAR ? 11 : 8.5,
+                  fontSize: 8.5,
                   fontWeight: '700',
                   letterSpacing: -0.2,
-                  lineHeight: IS_NATIVE_TAB_BAR ? 13 : 10,
+                  lineHeight: 10,
                   color,
                   textAlign: 'center',
-                  marginTop: IS_NATIVE_TAB_BAR ? 4 : 2,
+                  marginTop: 2,
                 }}
               >
                 {children}
@@ -342,9 +320,7 @@ export default function TabsLayout() {
             ),
         // Every tab gets the same breadth: the rail fills its width, and in
         // the bottom bar equal flex stops a long label like "Reminders"
-        // claiming more room than "Calls". The native app gets a bit more
-        // vertical margin so the active pill doesn't read as a thin sliver
-        // inside its taller bar.
+        // claiming more room than "Calls".
         tabBarItemStyle: sidebar
           ? {
               flexDirection: 'row',
@@ -358,13 +334,7 @@ export default function TabsLayout() {
               marginHorizontal: 10,
               marginVertical: 2,
             }
-          : {
-              flex: 1,
-              borderRadius: 14,
-              marginHorizontal: 1,
-              marginVertical: IS_NATIVE_TAB_BAR ? 8 : 5,
-              justifyContent: 'center',
-            },
+          : { flex: 1, borderRadius: 14, marginHorizontal: 1, marginVertical: 5, justifyContent: 'center' },
         sceneStyle: { backgroundColor: colors.surfaceAlt },
       }}
     >
