@@ -10,7 +10,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { G, Path } from 'react-native-svg';
 import { colors, edge, radius, shadow, spacing, type } from '../theme';
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
@@ -138,20 +138,22 @@ export function IconTile({ icon, tone = 'neutral' }: { icon: string; tone?: 'neu
   );
 }
 
-/** A phone-handset glyph, traced from the caller-icon artwork supplied for
- *  this app. Drawn as one SVG path (fill color follows the `color` prop)
+/** A phone-handset glyph, vector-traced (via potrace) from the caller-icon
+ *  artwork supplied for this app, so the silhouette matches that artwork
+ *  exactly. Drawn as one SVG path (fill color follows the `color` prop)
  *  rather than the ☎ emoji, which renders as a full-colour cartoon phone
  *  on Android's default font (Samsung's One UI especially) no matter what
  *  color is requested. react-native-svg ships inside Expo Go itself, so
  *  unlike a custom native module this doesn't need a dev client to run. */
 export function PhoneIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 512 509.45">
-      <Path
-        fillRule="nonzero"
-        fill={color}
-        d="M141 209.38c17.22 31.02 37.04 60.82 62.81 88.02 25.83 27.33 57.94 52.21 99.56 73.45 3.08 1.51 6.01 1.51 8.61.47 3.97-1.51 7.99-4.78 11.97-8.75 3.07-3.07 6.9-7.99 10.92-13.38 15.99-21.05 35.81-47.16 63.76-34.1.61.28 1.09.61 1.7.89l93.27 53.64c.28.14.61.47.9.61 12.3 8.47 17.36 21.52 17.5 36.28 0 15.04-5.53 31.97-13.67 46.26-10.74 18.87-26.58 31.35-44.84 39.63-17.35 7.99-36.7 12.3-55.29 15.04-29.18 4.3-56.51 1.56-84.47-7.05-27.34-8.46-54.86-22.42-84.94-41l-2.23-1.42c-13.81-8.61-28.71-17.83-43.32-28.71-53.59-40.44-108.12-98.8-143.64-163.03C9.81 212.31-6.47 154.09 2.43 98.61 7.34 68.2 20.4 40.53 43.15 22.27 62.97 6.28 89.69-2.46 124.26.61c3.98.28 7.52 2.6 9.37 6.01l59.78 101.07c8.75 11.35 9.84 22.56 5.06 33.82-3.97 9.22-11.96 17.68-22.89 25.63-3.22 2.74-7.05 5.53-11.07 8.47-13.38 9.69-28.57 20.9-23.36 34.1l-.15-.33z"
-      />
+    <Svg width={size} height={size} viewBox="0 0 1024 1024">
+      <G transform="translate(0, 1024) scale(0.1, -0.1)">
+        <Path
+          fill={color}
+          d="M2070 9906 c-36 -8 -234 -76 -440 -151 -659 -241 -677 -249 -792 -366 -142 -145 -208 -335 -194 -559 42 -650 278 -1514 631 -2310 309 -697 759 -1445 1243 -2065 1102 -1412 2519 -2532 4012 -3173 677 -290 1387 -488 1987 -552 232 -25 419 34 579 183 117 109 143 161 319 632 206 550 213 573 226 662 20 145 -16 315 -97 453 -46 80 -159 194 -239 242 -33 20 -518 219 -1077 443 -1107 442 -1105 442 -1268 431 -106 -7 -185 -27 -277 -71 -95 -44 -139 -76 -248 -175 -342 -313 -783 -427 -1160 -298 -148 51 -254 119 -529 342 -532 430 -976 895 -1400 1465 -135 183 -187 266 -227 366 -87 219 -92 493 -13 730 58 175 168 356 299 494 96 102 136 158 180 254 62 135 80 295 50 443 -9 41 -83 253 -164 472 -82 218 -255 683 -386 1032 -130 349 -250 663 -266 697 -37 77 -113 173 -182 231 -59 49 -208 124 -279 141 -79 19 -217 22 -288 7z"
+        />
+      </G>
     </Svg>
   );
 }
