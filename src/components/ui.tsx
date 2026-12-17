@@ -10,7 +10,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { colors, edge, radius, shadow, spacing, type } from '../theme';
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
@@ -138,24 +138,20 @@ export function IconTile({ icon, tone = 'neutral' }: { icon: string; tone?: 'neu
   );
 }
 
-/** A plain phone-handset glyph — the standard call-icon silhouette used by
- *  every dialer and caller-ID app (Truecaller, the stock Phone app, and
- *  so on): a bigger rounded earpiece, a smaller rounded mouthpiece, and a
- *  curved neck between them, sitting on the diagonal. Drawn as one SVG
- *  path rather than the ☎ emoji, which renders as a full-colour cartoon
- *  phone on Android's default font (Samsung's One UI especially) no
- *  matter what color is requested. react-native-svg ships inside Expo
- *  Go itself, so unlike a custom native module this doesn't need a dev
- *  client to run. */
+/** A phone-handset glyph, traced from the caller-icon artwork supplied for
+ *  this app. Drawn as one SVG path (fill color follows the `color` prop)
+ *  rather than the ☎ emoji, which renders as a full-colour cartoon phone
+ *  on Android's default font (Samsung's One UI especially) no matter what
+ *  color is requested. react-native-svg ships inside Expo Go itself, so
+ *  unlike a custom native module this doesn't need a dev client to run. */
 export function PhoneIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Svg width={size} height={size} viewBox="0 0 512 509.45">
       <Path
-        d="M8.43,18.43 Q13.88,13.88 17.73,7.73 L16.27,6.27 Q10.12,10.12 5.57,15.57 Z"
+        fillRule="nonzero"
         fill={color}
+        d="M141 209.38c17.22 31.02 37.04 60.82 62.81 88.02 25.83 27.33 57.94 52.21 99.56 73.45 3.08 1.51 6.01 1.51 8.61.47 3.97-1.51 7.99-4.78 11.97-8.75 3.07-3.07 6.9-7.99 10.92-13.38 15.99-21.05 35.81-47.16 63.76-34.1.61.28 1.09.61 1.7.89l93.27 53.64c.28.14.61.47.9.61 12.3 8.47 17.36 21.52 17.5 36.28 0 15.04-5.53 31.97-13.67 46.26-10.74 18.87-26.58 31.35-44.84 39.63-17.35 7.99-36.7 12.3-55.29 15.04-29.18 4.3-56.51 1.56-84.47-7.05-27.34-8.46-54.86-22.42-84.94-41l-2.23-1.42c-13.81-8.61-28.71-17.83-43.32-28.71-53.59-40.44-108.12-98.8-143.64-163.03C9.81 212.31-6.47 154.09 2.43 98.61 7.34 68.2 20.4 40.53 43.15 22.27 62.97 6.28 89.69-2.46 124.26.61c3.98.28 7.52 2.6 9.37 6.01l59.78 101.07c8.75 11.35 9.84 22.56 5.06 33.82-3.97 9.22-11.96 17.68-22.89 25.63-3.22 2.74-7.05 5.53-11.07 8.47-13.38 9.69-28.57 20.9-23.36 34.1l-.15-.33z"
       />
-      <Circle cx={7} cy={17} r={4.5} fill={color} />
-      <Circle cx={17} cy={7} r={2.3} fill={color} />
     </Svg>
   );
 }
