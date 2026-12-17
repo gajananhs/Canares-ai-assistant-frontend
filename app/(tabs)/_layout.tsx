@@ -5,6 +5,7 @@ import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
 import {
+  BillingIcon,
   DocumentsIcon,
   EventsIcon,
   GearIcon,
@@ -188,6 +189,8 @@ function DesktopSidebarNav() {
                   <DocumentsIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '⚙' ? (
                   <GearIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
+                ) : item.glyph === '◈' ? (
+                  <BillingIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : (
                   <Text style={{ fontSize: 16, color: active ? colors.text : colors.textMuted }}>{item.glyph}</Text>
                 )}
