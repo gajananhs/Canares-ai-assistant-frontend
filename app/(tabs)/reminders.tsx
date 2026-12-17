@@ -1,5 +1,20 @@
-import React, { useMemo, useState } from 'react';
-import { Alert, FlatList, Linking, Platform, Pressable, RefreshControl, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  FlatList,
+  Linking,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
 import {
@@ -7,6 +22,7 @@ import {
   type CalendarConnection,
   type CalendarEvent,
   type Reminder,
+  type RecurrenceRule,
 } from '../../src/api/types';
 import { Button, Dialog, Empty, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
 import { cardDateLabel, isAllDay, splitTime, timeLabel } from '../../src/lib/datetime';
@@ -51,6 +67,33 @@ function deviceTimezone(): string {
   }
 }
 
+/** Columns for the clock-style time picker in "New reminder". */
+const WHEEL_ITEM_HEIGHT = 44;
+const WHEEL_VISIBLE_ROWS = 3;
+const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
+const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+const MERIDIEMS = ['AM', 'PM'];
+
+/** Builds today's (or, if that time has passed, tomorrow's) Date for a 12-hour clock pick. */
+function composeTimeToday(hour12: number, minute: number, meridiemIndex: number): Date {
+  let hour24 = hour12 % 12;
+  if (meridiemIndex === 1) hour24 += 12;
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour24, minute, 0, 0);
+  if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
+  return target;
+}
+
+/** "Next reminder in 20 minutes" / "...in 3 hours" / "...in 2 days", matching a native alarm screen's style. */
+function describeNext(target: Date): string {
+  const diffMin = Math.max(1, Math.round((target.getTime() - Date.now()) / 60000));
+  if (diffMin < 60) return `Next reminder in ${diffMin} minute${diffMin === 1 ? '' : 's'}`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 24) return `Next reminder in ${diffHr} hour${diffHr === 1 ? '' : 's'}`;
+  const diffDay = Math.round(diffHr / 24);
+  return `Next reminder in ${diffDay} day${diffDay === 1 ? '' : 's'}`;
+}
+
 export default function Reminders() {
   const contentWidth = useContentWidth();
   const fabBottomOffset = useFabBottomOffset();
@@ -78,6 +121,12 @@ export default function Reminders() {
 
   const [filter, setFilter] = useState<Filter>('all');
   const [newOpen, setNewOpen] = useState(false);
+  const [newMode, setNewMode] = useState<'clock' | 'text'>('clock');
+  const [newTitle, setNewTitle] = useState('');
+  const [newRecurrence, setNewRecurrence] = useState<RecurrenceRule>('none');
+  const [pickerHour, setPickerHour] = useState(7); // index into HOURS — 0 = "1"
+  const [pickerMinute, setPickerMinute] = useState(0);
+  const [pickerMeridiem, setPickerMeridiem] = useState(0); // 0 = AM, 1 = PM
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -190,6 +239,32 @@ export default function Reminders() {
     }
   }
 
+  /** Creates a reminder from the clock-style picker, title and repeat choice. */
+  async function createFromClock() {
+    const trimmedTitle = newTitle.trim();
+    if (!trimmedTitle) {
+      setFormError('Give the reminder a name.');
+      return;
+    }
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      const target = composeTimeToday(Number(HOURS[pickerHour]), pickerMinute, pickerMeridiem);
+      await remindersApi.create({
+        title: trimmedTitle,
+        scheduledAtUtc: target.toISOString(),
+        timezone: deviceTimezone(),
+        recurrenceRule: newRecurrence,
+      });
+      closeNew();
+      await data.reload({ silent: true });
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Could not create the reminder.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   /** Starts Google's consent flow; the backend handles the callback. */
   async function connectGoogle() {
     setCalendarNote(null);
@@ -249,6 +324,24 @@ export default function Reminders() {
     setNewOpen(false);
     setFormError(null);
   }
+
+  /** Defaults the clock picker to 30 minutes from now, rounded to the nearest 5. */
+  function openNew() {
+    const soon = new Date(Date.now() + 30 * 60000);
+    let hour12 = soon.getHours() % 12;
+    if (hour12 === 0) hour12 = 12;
+    setPickerHour(hour12 - 1);
+    setPickerMinute(Math.round(soon.getMinutes() / 5) * 5 % 60);
+    setPickerMeridiem(soon.getHours() >= 12 ? 1 : 0);
+    setNewTitle('');
+    setNewRecurrence('none');
+    setText('');
+    setNewMode('clock');
+    setFormError(null);
+    setNewOpen(true);
+  }
+
+  const pickedTarget = composeTimeToday(Number(HOURS[pickerHour]), pickerMinute, pickerMeridiem);
 
   const googleConfigured = !!data.data?.googleConfigured;
   const connected = !!(googleConnection && googleConnection.status === 'active');
@@ -319,7 +412,7 @@ export default function Reminders() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="New reminder"
-        onPress={() => setNewOpen(true)}
+        onPress={openNew}
         style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
       >
         <PlusIcon size={22} />
@@ -332,20 +425,101 @@ export default function Reminders() {
         actions={
           <>
             <Button title="Cancel" variant="ghost" size="small" onPress={closeNew} />
-            <Button title={submitting ? 'Adding…' : 'Add reminder'} size="small" onPress={createFromNaturalText} disabled={submitting} />
+            <Button
+              title={submitting ? 'Adding…' : 'Add reminder'}
+              size="small"
+              onPress={newMode === 'clock' ? createFromClock : createFromNaturalText}
+              disabled={submitting}
+            />
           </>
         }
       >
         <ErrorNote message={formError} />
-        <Field
-          label="Reminder"
-          value={text}
-          onChangeText={setText}
-          placeholder="Call Ramji tomorrow at 10:30"
-          onSubmitEditing={createFromNaturalText}
-          returnKeyType="done"
-        />
+        {newMode === 'clock' ? (
+          <>
+            <Text style={styles.nextLabel}>{describeNext(pickedTarget)}</Text>
+            <View style={styles.wheelRow}>
+              <WheelColumn data={HOURS} index={pickerHour} onChange={setPickerHour} width={64} />
+              <WheelColumn data={MINUTES} index={pickerMinute} onChange={setPickerMinute} width={64} />
+              <WheelColumn data={MERIDIEMS} index={pickerMeridiem} onChange={setPickerMeridiem} width={64} />
+              <View pointerEvents="none" style={[styles.wheelRule, { top: WHEEL_ITEM_HEIGHT }]} />
+              <View pointerEvents="none" style={[styles.wheelRule, { top: WHEEL_ITEM_HEIGHT * 2 }]} />
+            </View>
+            <View style={styles.filterRow}>
+              <FilterChip label="Once" active={newRecurrence === 'none'} onPress={() => setNewRecurrence('none')} />
+              <FilterChip label="Daily" active={newRecurrence === 'daily'} onPress={() => setNewRecurrence('daily')} />
+              <FilterChip label="Weekly" active={newRecurrence === 'weekly'} onPress={() => setNewRecurrence('weekly')} />
+              <FilterChip label="Monthly" active={newRecurrence === 'monthly'} onPress={() => setNewRecurrence('monthly')} />
+            </View>
+            <Field label="Reminder name" value={newTitle} onChangeText={setNewTitle} placeholder="Call Ramji" />
+            <Pressable onPress={() => setNewMode('text')}>
+              <Text style={styles.switchModeLink}>Describe it in words instead</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Field
+              label="Reminder"
+              value={text}
+              onChangeText={setText}
+              placeholder="Call Ramji tomorrow at 10:30"
+              onSubmitEditing={createFromNaturalText}
+              returnKeyType="done"
+            />
+            <Pressable onPress={() => setNewMode('clock')}>
+              <Text style={styles.switchModeLink}>Set an exact time instead</Text>
+            </Pressable>
+          </>
+        )}
       </Dialog>
+    </View>
+  );
+}
+
+/** One scrollable column of a clock-style time picker (hour, minute, or AM/PM). */
+function WheelColumn({
+  data,
+  index,
+  onChange,
+  width,
+}: {
+  data: string[];
+  index: number;
+  onChange: (index: number) => void;
+  width: number;
+}) {
+  const scrollRef = useRef<ScrollViewInstance>(null);
+
+  // Only snap the scroll position to match an externally-set index (e.g. the
+  // picker's initial default) on mount — once the user is scrolling, their
+  // gesture is what drives `index` via onMomentumScrollEnd below, so re-synced
+  // programmatic scrolling here would fight their finger.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: index * WHEEL_ITEM_HEIGHT, animated: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function handleMomentumEnd(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    const i = Math.max(0, Math.min(data.length - 1, Math.round(e.nativeEvent.contentOffset.y / WHEEL_ITEM_HEIGHT)));
+    onChange(i);
+  }
+
+  return (
+    <View style={[styles.wheelColumn, { width, height: WHEEL_ITEM_HEIGHT * WHEEL_VISIBLE_ROWS }]}>
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        snapToInterval={WHEEL_ITEM_HEIGHT}
+        decelerationRate="fast"
+        contentContainerStyle={{ paddingVertical: WHEEL_ITEM_HEIGHT }}
+        onMomentumScrollEnd={handleMomentumEnd}
+      >
+        {data.map((label, i) => (
+          <View key={label} style={styles.wheelItem}>
+            <Text style={i === index ? styles.wheelItemActive : styles.wheelItemInactive}>{label}</Text>
+          </View>
+        ))}
+      </ScrollView>
     </View>
   );
 }
@@ -576,6 +750,21 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.text, borderColor: colors.text },
   chipText: { ...type.small, fontWeight: '600', color: colors.textMuted },
   chipTextActive: { color: colors.textOnDark },
+  nextLabel: { ...type.small, color: colors.textMuted, textAlign: 'center', marginBottom: spacing.sm },
+  wheelRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: spacing.md,
+    position: 'relative',
+    marginBottom: spacing.md,
+  },
+  wheelColumn: { overflow: 'hidden' },
+  wheelItem: { height: WHEEL_ITEM_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  wheelItemActive: { fontSize: 28, fontWeight: '800', color: colors.text },
+  wheelItemInactive: { fontSize: 18, fontWeight: '500', color: colors.textMuted },
+  wheelRule: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: colors.border },
+  switchModeLink: { ...type.small, color: colors.blue500, fontWeight: '600', textAlign: 'center', marginTop: spacing.sm },
   /** Floating "new reminder" action — same round-FAB convention used on
    *  Notes, WhatsApp, Calls and Documents, bottom-right above the tab bar. */
   fab: {
