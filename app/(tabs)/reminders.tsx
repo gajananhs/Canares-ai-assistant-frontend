@@ -230,6 +230,11 @@ export default function Reminders() {
         recurrenceRule: parsed.recurrenceRule ?? 'none',
         rawNaturalText: phrase,
       });
+      // The native alarm itself is triggered from the 'reminder_created' push
+      // notification (see NotificationAlerts.tsx), not here — the backend
+      // dispatches that same notification whichever way the reminder was
+      // made (this screen, or the AI agent/voice assistant), so one path
+      // covers both instead of this screen firing the intent a second time.
       setText('');
       await data.reload({ silent: true });
     } catch (err) {
@@ -256,6 +261,8 @@ export default function Reminders() {
         timezone: deviceTimezone(),
         recurrenceRule: newRecurrence,
       });
+      // See createFromNaturalText above: the native alarm fires from the
+      // 'reminder_created' push, not from here.
       closeNew();
       await data.reload({ silent: true });
     } catch (err) {

@@ -3,6 +3,7 @@ import { AppState, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { notifications as notificationsApi } from '../api/endpoints';
 import { useAuth } from '../auth/AuthContext';
+import { openNativeAlarm } from '../lib/nativeAlarm';
 import { refreshPushRegistrationIfGranted } from '../lib/pushNotifications';
 import { registerForWebPush } from '../lib/webPush';
 import { hasCompletedPermissionsOnboarding } from '../../app/permissions-onboarding';
@@ -25,6 +26,7 @@ function routeForNotification(data: Record<string, unknown> | undefined): string
   const metadata = (data?.metadata ?? {}) as Record<string, unknown>;
   switch (type) {
     case 'reminder':
+    case 'reminder_created':
       return '/(tabs)/reminders';
     case 'calendar':
       return '/(tabs)/events';
@@ -68,6 +70,12 @@ export function NotificationAlerts() {
   const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
   const lastSeenIdRef = useRef<Set<string>>(new Set());
   const seededRef = useRef(false);
+  // A 'reminder_created' push can be handled twice for the same reminder —
+  // once by the foreground "received" listener (if the app happens to be
+  // open when it arrives) and again by the "response" listener (if the user
+  // then taps it) — so this tracks which notificationIds already opened the
+  // Clock app, to fire the native-alarm intent at most once per reminder.
+  const nativeAlarmHandledRef = useRef<Set<string>>(new Set());
   // Read by the foreground notification handler below (a ref, not state, so
   // changing it never needs to re-register the handler). Defaults true —
   // same default as the backend's own soundEnabled preference — so a device
@@ -85,6 +93,29 @@ export function NotificationAlerts() {
 
   async function voiceIsOn(): Promise<boolean> {
     return (await storage.get(voiceKey)) === '1';
+  }
+
+  /**
+   * Reminders set from anywhere — this screen's own clock picker, the
+   * natural-language box, or the AI agent/voice assistant — all funnel
+   * through the same backend dispatch of a 'reminder_created' push, so this
+   * one place is enough to also open the device's own Clock app for all of
+   * them, rather than wiring each creation path separately.
+   */
+  function maybeOpenNativeAlarm(data: Record<string, unknown> | undefined) {
+    if (!data || data.type !== 'reminder_created') return;
+    const notificationId = typeof data.notificationId === 'string' ? data.notificationId : null;
+    if (notificationId) {
+      if (nativeAlarmHandledRef.current.has(notificationId)) return;
+      nativeAlarmHandledRef.current.add(notificationId);
+    }
+    const metadata = (data.metadata ?? {}) as Record<string, unknown>;
+    const title = typeof metadata.title === 'string' ? metadata.title : 'Reminder';
+    const scheduledAtUtc = typeof metadata.scheduledAtUtc === 'string' ? metadata.scheduledAtUtc : null;
+    if (!scheduledAtUtc) return;
+    const at = new Date(scheduledAtUtc);
+    if (Number.isNaN(at.getTime())) return;
+    void openNativeAlarm(title, at);
   }
 
   async function checkForNew() {
@@ -171,8 +202,9 @@ export function NotificationAlerts() {
       });
 
       subscription = Notifications.addNotificationReceivedListener(async (event) => {
-        if (!(await voiceIsOn())) return;
         const content = event.request?.content;
+        maybeOpenNativeAlarm(content?.data as Record<string, unknown> | undefined);
+        if (!(await voiceIsOn())) return;
         speakNotification(content?.title ?? 'Notification', content?.body ?? '');
       });
 
@@ -182,6 +214,7 @@ export function NotificationAlerts() {
       // launches) all funnel through the same handler here.
       responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
         const data = response.notification.request.content.data as Record<string, unknown> | undefined;
+        maybeOpenNativeAlarm(data);
         router.push(routeForNotification(data) as never);
       });
     });
