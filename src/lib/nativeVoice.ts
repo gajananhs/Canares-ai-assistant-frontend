@@ -22,10 +22,25 @@ function loadRecognitionModule() {
   return recognitionModulePromise;
 }
 
+/**
+ * How long to wait, after the last recognition or volume update, before
+ * treating the user as done and ending the session ourselves — same
+ * rationale as speech.ts's SILENCE_MS (kept as a separate constant since the
+ * two files share no module boundary, not because the value should differ).
+ * `continuous: true` below is what stops the OS's own much shorter
+ * end-of-speech timeout from cutting someone off mid-sentence the moment
+ * they pause to think.
+ */
+const SILENCE_MS = 3000;
+
 /** Native speech-to-text is always present once built into the app (unlike a browser, there is nothing to feature-detect) — permission is requested the first time listening actually starts. */
 export function createNativeListener(handlers: ListenHandlers): Listener {
   let subscriptions: { remove(): void }[] = [];
   let active = false;
+  let finalTranscript = '';
+  let lastInterim = '';
+  let silenceTimer: ReturnType<typeof setTimeout> | null = null;
+  let suppressResult = false;
 
   function cleanup() {
     for (const sub of subscriptions) {
@@ -38,10 +53,20 @@ export function createNativeListener(handlers: ListenHandlers): Listener {
     subscriptions = [];
   }
 
+  function clearSilenceTimer() {
+    if (silenceTimer) {
+      clearTimeout(silenceTimer);
+      silenceTimer = null;
+    }
+  }
+
   return {
     start() {
       if (active) return;
       active = true;
+      finalTranscript = '';
+      lastInterim = '';
+      suppressResult = false;
       if (isExpoGo()) {
         // expo-speech-recognition isn't bundled into the Expo Go client —
         // loading it there always throws "Cannot find native module". A
@@ -68,28 +93,65 @@ export function createNativeListener(handlers: ListenHandlers): Listener {
             return;
           }
 
+          function armSilenceTimer() {
+            clearSilenceTimer();
+            silenceTimer = setTimeout(() => {
+              void loadRecognitionModule().then(({ ExpoSpeechRecognitionModule: mod }) => {
+                try {
+                  mod.stop();
+                } catch {
+                  /* already stopped */
+                }
+              });
+            }, SILENCE_MS);
+          }
+
           cleanup();
           subscriptions.push(
-            ExpoSpeechRecognitionModule.addListener('result', (event: { results?: ArrayLike<{ transcript?: string }> }) => {
-              const transcript = event.results?.[0]?.transcript?.trim();
-              if (transcript) handlers.onResult(transcript);
+            ExpoSpeechRecognitionModule.addListener(
+              'result',
+              (event: { isFinal?: boolean; results?: ArrayLike<{ transcript?: string }> }) => {
+                const piece = event.results?.[0]?.transcript?.trim() ?? '';
+                if (piece) {
+                  if (event.isFinal) {
+                    finalTranscript = finalTranscript ? `${finalTranscript} ${piece}` : piece;
+                    lastInterim = '';
+                  } else {
+                    lastInterim = piece;
+                  }
+                }
+                // Any recognition activity — including a still-interim chunk
+                // — counts as "still talking," so a mid-sentence pause resets
+                // the clock too.
+                armSilenceTimer();
+              }
+            ),
+            ExpoSpeechRecognitionModule.addListener('volumechange', (event: { value?: number }) => {
+              // value ranges roughly -2 (inaudible) to 10; clamp and normalize to 0-1.
+              const normalized = Math.max(0, Math.min(1, (event.value ?? -2) / 10));
+              handlers.onLevel?.(normalized);
             }),
             ExpoSpeechRecognitionModule.addListener('error', (event: { error?: string }) => {
               handlers.onError?.(String(event.error ?? 'unknown'));
             }),
             ExpoSpeechRecognitionModule.addListener('end', () => {
               active = false;
+              clearSilenceTimer();
               cleanup();
+              const transcript = (finalTranscript || lastInterim).trim();
+              if (transcript && !suppressResult) handlers.onResult(transcript);
               handlers.onEnd?.();
             })
           );
 
           ExpoSpeechRecognitionModule.start({
             lang: handlers.lang ?? 'en-IN',
-            interimResults: false,
+            interimResults: true,
             maxAlternatives: 1,
-            continuous: false,
+            continuous: true,
+            volumeChangeEventOptions: handlers.onLevel ? { enabled: true, intervalMillis: 100 } : undefined,
           });
+          armSilenceTimer();
         } catch {
           active = false;
           handlers.onError?.('unknown');
@@ -108,7 +170,9 @@ export function createNativeListener(handlers: ListenHandlers): Listener {
       });
     },
     abort() {
+      suppressResult = true;
       active = false;
+      clearSilenceTimer();
       cleanup();
       if (isExpoGo()) return;
       void loadRecognitionModule().then(({ ExpoSpeechRecognitionModule }) => {

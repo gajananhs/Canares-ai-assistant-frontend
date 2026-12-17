@@ -172,10 +172,12 @@ export function pickFemaleVoice<T extends VoiceLike>(voices: readonly T[], wante
 }
 
 export interface ListenHandlers {
-  /** Fired once per final phrase. */
+  /** Fired once, with everything recognized, when listening ends (manual stop or the silence timeout below) — never per interim chunk. */
   onResult: (transcript: string) => void;
   onError?: (code: string) => void;
   onEnd?: () => void;
+  /** Normalized 0-1 input level, for a live "mic wave" indicator. Fires roughly 10x/second while supported; never fires at all where level metering isn't available (callers should degrade to a non-reactive indicator, not depend on this). */
+  onLevel?: (level: number) => void;
   lang?: string;
 }
 
@@ -183,6 +185,80 @@ export interface Listener {
   start(): void;
   stop(): void;
   abort(): void;
+}
+
+/**
+ * How long to wait, after the last recognition update (interim or final),
+ * before treating the user as done and ending the session ourselves.
+ *
+ * `continuous: true` below stops the browser's own much shorter end-of-speech
+ * timeout (historically under a second in Chrome) from cutting someone off
+ * mid-sentence the moment they pause to think — recognition otherwise just
+ * keeps running. This is what takes over instead: long enough to cover a
+ * natural pause between sentences, short enough not to keep the mic open
+ * forever if someone trails off and forgets to tap stop.
+ */
+const SILENCE_MS = 3000;
+
+/**
+ * Reads a live 0-1 input level from the mic via getUserMedia + an
+ * AnalyserNode, independent of SpeechRecognition (which exposes no level of
+ * its own on the web). Shares the same "microphone" permission grant
+ * SpeechRecognition already uses for this origin, so this does not prompt a
+ * second time in practice. Best-effort: any failure here (no getUserMedia,
+ * permission issue, no AudioContext) just means onLevel never fires —
+ * listening itself must never depend on this succeeding.
+ */
+function startLevelMeter(win: Record<string, unknown>, onLevel: (level: number) => void): () => void {
+  let stopped = false;
+  let stream: MediaStream | null = null;
+  let audioCtx: AudioContext | null = null;
+  let raf: number | null = null;
+
+  const mediaDevices = (win.navigator as Navigator | undefined)?.mediaDevices;
+  const AudioCtxCtor = (win.AudioContext ?? win.webkitAudioContext) as (new () => AudioContext) | undefined;
+
+  void (async () => {
+    try {
+      if (!mediaDevices?.getUserMedia || typeof AudioCtxCtor !== 'function') return;
+      const got = await mediaDevices.getUserMedia({ audio: true });
+      if (stopped) {
+        got.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream = got;
+      audioCtx = new AudioCtxCtor();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+
+      const tick = () => {
+        if (stopped) return;
+        analyser.getByteTimeDomainData(data);
+        // RMS deviation from the 128 (silence) midpoint, normalized to ~0-1.
+        let sumSquares = 0;
+        for (let i = 0; i < data.length; i += 1) {
+          const centered = (data[i] - 128) / 128;
+          sumSquares += centered * centered;
+        }
+        const rms = Math.sqrt(sumSquares / data.length);
+        onLevel(Math.min(1, rms * 4));
+        raf = (win.requestAnimationFrame as ((cb: () => void) => number) | undefined)?.(tick) ?? null;
+      };
+      tick();
+    } catch {
+      // No mic access for metering, or no Web Audio API — listening still works without it.
+    }
+  })();
+
+  return () => {
+    stopped = true;
+    if (raf !== null) (win.cancelAnimationFrame as ((id: number) => void) | undefined)?.(raf);
+    stream?.getTracks().forEach((t) => t.stop());
+    void audioCtx?.close().catch(() => {});
+  };
 }
 
 /** Returns null when the browser cannot listen, so callers can hide the control. */
@@ -196,32 +272,85 @@ export function createListener(handlers: ListenHandlers): Listener | null {
 
   const recognition = new Ctor();
   recognition.lang = handlers.lang ?? 'en-IN';
-  recognition.continuous = false;
-  recognition.interimResults = false;
+  // continuous + interimResults: see SILENCE_MS above — this is what stops
+  // the browser ending the session on its own short pause-detection.
+  recognition.continuous = true;
+  recognition.interimResults = true;
   recognition.maxAlternatives = 1;
 
-  recognition.onresult = (event: unknown) => {
-    const results = (event as { results?: ArrayLike<ArrayLike<{ transcript?: string }>> }).results;
-    if (!results) return;
-    let text = '';
-    for (let i = 0; i < results.length; i += 1) {
-      text += results[i]?.[0]?.transcript ?? '';
+  let finalTranscript = '';
+  let lastInterim = '';
+  let silenceTimer: ReturnType<typeof setTimeout> | null = null;
+  let stopLevelMeter: (() => void) | null = null;
+  let ended = false;
+  /** Set by abort() — the browser still fires onend afterward (usually), but
+   *  an abandoned session should never deliver a transcript, just like it
+   *  never did before continuous mode made onend the one place results are
+   *  sent from. */
+  let suppressResult = false;
+
+  function clearSilenceTimer() {
+    if (silenceTimer) {
+      clearTimeout(silenceTimer);
+      silenceTimer = null;
     }
-    const trimmed = text.trim();
-    if (trimmed) handlers.onResult(trimmed);
+  }
+
+  function armSilenceTimer() {
+    clearSilenceTimer();
+    silenceTimer = setTimeout(() => {
+      try {
+        recognition.stop();
+      } catch {
+        /* already stopped */
+      }
+    }, SILENCE_MS);
+  }
+
+  recognition.onresult = (event: unknown) => {
+    const results = (event as { results?: ArrayLike<{ isFinal?: boolean; [index: number]: { transcript?: string } }> }).results;
+    if (!results) return;
+    let finalText = '';
+    let interimText = '';
+    for (let i = 0; i < results.length; i += 1) {
+      const r = results[i];
+      const piece = r?.[0]?.transcript ?? '';
+      if (r?.isFinal) finalText += piece;
+      else interimText += piece;
+    }
+    if (finalText.trim()) finalTranscript = finalText.trim();
+    lastInterim = interimText.trim();
+    // Any recognition activity — including a still-interim chunk — counts as
+    // "still talking," so a mid-sentence pause resets the clock too.
+    armSilenceTimer();
   };
   recognition.onerror = (event: unknown) => {
     handlers.onError?.(String((event as { error?: string }).error ?? 'unknown'));
   };
-  recognition.onend = () => handlers.onEnd?.();
+  recognition.onend = () => {
+    if (ended) return;
+    ended = true;
+    clearSilenceTimer();
+    stopLevelMeter?.();
+    stopLevelMeter = null;
+    const transcript = (finalTranscript || lastInterim).trim();
+    if (transcript && !suppressResult) handlers.onResult(transcript);
+    handlers.onEnd?.();
+  };
 
   return {
     start() {
+      ended = false;
+      suppressResult = false;
+      finalTranscript = '';
+      lastInterim = '';
+      if (handlers.onLevel) stopLevelMeter = startLevelMeter(win, handlers.onLevel);
       try {
         recognition.start();
       } catch {
         // start() throws if it is already running; treat that as already started.
       }
+      armSilenceTimer();
     },
     stop() {
       try {
@@ -231,6 +360,12 @@ export function createListener(handlers: ListenHandlers): Listener | null {
       }
     },
     abort() {
+      suppressResult = true;
+      clearSilenceTimer();
+      // Release the mic right away rather than waiting on the browser's own
+      // (not always reliable) 'end' event after an abort.
+      stopLevelMeter?.();
+      stopLevelMeter = null;
       try {
         recognition.abort();
       } catch {

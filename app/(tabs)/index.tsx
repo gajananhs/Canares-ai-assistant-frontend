@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -500,6 +501,49 @@ function MicGlyph({ listening }: { listening: boolean }) {
   );
 }
 
+/** Per-bar baseline heights (before the live level is added), so the five
+ *  bars read as an uneven waveform rather than a flat row even at silence. */
+const WAVE_BAR_BASE = [0.35, 0.6, 0.9, 0.55, 0.3];
+
+/**
+ * A small animated "listening" waveform: five bars that always idle-pulse
+ * (so there's visible life even where `level` never arrives — not every
+ * platform/browser can meter input, see onLevel in speech.ts/nativeVoice.ts)
+ * and additionally stretch toward `level` (0-1, live input volume) when it
+ * does. Mounted only while actually listening — see its call site.
+ */
+function MicWave({ level }: { level: number }) {
+  const idle = useRef(WAVE_BAR_BASE.map(() => new Animated.Value(0))).current;
+
+  useEffect(() => {
+    const loops = idle.map((value, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(value, { toValue: 1, duration: 420 + i * 70, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 0, duration: 420 + i * 70, useNativeDriver: false }),
+        ])
+      )
+    );
+    loops.forEach((loop) => loop.start());
+    return () => loops.forEach((loop) => loop.stop());
+    // idle holds stable Animated.Value refs for the component's lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <View style={styles.micWave} accessibilityElementsHidden importantForAccessibility="no">
+      {idle.map((value, i) => {
+        const base = WAVE_BAR_BASE[i];
+        const height = Animated.add(
+          value.interpolate({ inputRange: [0, 1], outputRange: [base * 0.5, base] }),
+          level * 0.6
+        ).interpolate({ inputRange: [0, 1.3], outputRange: [4, 22], extrapolate: 'clamp' });
+        return <Animated.View key={i} style={[styles.micWaveBar, { height }]} />;
+      })}
+    </View>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Small Font Awesome glyphs for the per-message action row below each  */
 /* assistant reply — copy and read-aloud are the only two actions here  */
@@ -825,6 +869,10 @@ export default function Assistant() {
   const [canListen, setCanListen] = useState(false);
   const [canSpeak, setCanSpeak] = useState(false);
   const [listening, setListening] = useState(false);
+  /** 0-1 live input level while listening, for the mic-wave indicator — see
+   *  onLevel in speech.ts/nativeVoice.ts. Stays 0 where level metering isn't
+   *  available; MicWave still animates a baseline pulse in that case. */
+  const [micLevel, setMicLevel] = useState(0);
   const [speaking, setSpeaking] = useState(false);
   /** Id of the message currently being read aloud via its own per-message
    *  "read aloud" button — independent of `voiceOn`'s automatic read of a
@@ -1084,7 +1132,11 @@ export default function Assistant() {
         setVoiceNoteBlocked(Platform.OS !== 'web' && isPermissionBlockedError(code));
         if (text) setVoiceNote(text);
       },
-      onEnd: () => setListening(false),
+      onEnd: () => {
+        setListening(false);
+        setMicLevel(0);
+      },
+      onLevel: (level: number) => setMicLevel(level),
     };
     const listener = Platform.OS === 'web' ? createListener(handlers) : createNativeListener(handlers);
 
@@ -1094,6 +1146,7 @@ export default function Assistant() {
     }
     listenerRef.current = listener;
     setListening(true);
+    setMicLevel(0);
     listener.start();
   }, [listening]);
 
@@ -1324,6 +1377,7 @@ export default function Assistant() {
 
             {listening || speaking || voiceNote ? (
               <View style={styles.voiceStatus}>
+                {listening ? <MicWave level={micLevel} /> : null}
                 <Text style={[styles.voiceStatusText, { flexShrink: 1 }]}>
                   {listening ? 'Listening…' : speaking ? 'Speaking…' : voiceNote}
                 </Text>
@@ -1722,6 +1776,8 @@ const styles = StyleSheet.create({
   },
   voiceStatusLink: { textDecorationLine: 'underline', fontWeight: '600' },
   voiceStatusText: { ...type.small, color: colors.blue500 },
+  micWave: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 22 },
+  micWaveBar: { width: 3, borderRadius: 2, backgroundColor: colors.blue500 },
 
   attachmentChip: {
     flexDirection: 'row',
