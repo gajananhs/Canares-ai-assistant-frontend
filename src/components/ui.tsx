@@ -141,43 +141,53 @@ export function IconTile({ icon, tone = 'neutral' }: { icon: string; tone?: 'neu
  *  symbol — the ☎ emoji it replaces renders as a full-colour cartoon phone
  *  on Android's default font (Samsung's One UI especially) no matter what
  *  color is requested, which is the opposite of the clean single-colour
- *  look a dialer or Truecaller-style call icon has. A rotated rounded bar
- *  with two end caps (nested so they inherit the bar's own rotation) reads
- *  clearly as a handset at small sizes and renders identically everywhere. */
+ *  look a dialer or Truecaller-style call icon has. Shaped after the
+ *  standard filled call glyph: a larger earpiece lobe and a smaller
+ *  mouthpiece lobe joined by a short connecting bar, the whole assembly
+ *  rotated so it reads as a handset held on the diagonal. The lobes
+ *  overlap the bar generously so the three pieces blend into one
+ *  continuous comma-like silhouette instead of a visible dumbbell. */
 export function PhoneIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
-  const barW = size * 0.62;
-  const barH = size * 0.22;
-  const cap = size * 0.36;
+  const earD = size * 0.48;
+  const mouthD = size * 0.3;
+  const barH = size * 0.34;
+  const assemblyW = size * 0.72;
+  const assemblyH = earD;
+  const barLeft = earD * 0.45;
+  const barWidth = assemblyW - barLeft - mouthD * 0.45;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View
-        style={{
-          width: barW,
-          height: barH,
-          borderRadius: barH / 2,
-          backgroundColor: color,
-          transform: [{ rotate: '-45deg' }],
-        }}
-      >
+      <View style={{ width: assemblyW, height: assemblyH, transform: [{ rotate: '-45deg' }] }}>
         <View
           style={{
             position: 'absolute',
-            left: -cap * 0.3,
-            top: -(cap - barH) / 2,
-            width: cap,
-            height: cap,
-            borderRadius: cap / 2,
+            left: 0,
+            top: (assemblyH - earD) / 2,
+            width: earD,
+            height: earD,
+            borderRadius: earD / 2,
             backgroundColor: color,
           }}
         />
         <View
           style={{
             position: 'absolute',
-            right: -cap * 0.3,
-            top: -(cap - barH) / 2,
-            width: cap,
-            height: cap,
-            borderRadius: cap / 2,
+            left: barLeft,
+            top: (assemblyH - barH) / 2,
+            width: barWidth,
+            height: barH,
+            borderRadius: barH / 2,
+            backgroundColor: color,
+          }}
+        />
+        <View
+          style={{
+            position: 'absolute',
+            right: 0,
+            top: (assemblyH - mouthD) / 2,
+            width: mouthD,
+            height: mouthD,
+            borderRadius: mouthD / 2,
             backgroundColor: color,
           }}
         />

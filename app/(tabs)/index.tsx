@@ -16,6 +16,7 @@ import {
   type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { agent as agentApi } from '../../src/api/endpoints';
 import type {
   AgentApproval,
@@ -26,7 +27,7 @@ import type {
   AgentStepStatus,
 } from '../../src/api/types';
 import { entityId } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, Loading, Pill, PlusIcon } from '../../src/components/ui';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { DashboardSummary } from '../../src/components/DashboardSummary';
 import { useAuth } from '../../src/auth/AuthContext';
@@ -53,7 +54,7 @@ import {
 import { openPermissionSettings } from '../../src/lib/permissions';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
-import { colors, edge, radius, spacing, type } from '../../src/theme';
+import { colors, edge, radius, shadow, spacing, type } from '../../src/theme';
 
 const THREAD_ID_KEY_BASE = 'canaresai.agentThreadId';
 const VOICE_KEY_BASE = 'canaresai.voiceReplies';
@@ -450,6 +451,7 @@ function MicGlyph({ listening }: { listening: boolean }) {
 }
 
 export default function Assistant() {
+  const router = useRouter();
   const { user } = useAuth();
   const threadKey = userScopedKey(THREAD_ID_KEY_BASE, user?.id ?? null);
   const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
@@ -860,15 +862,17 @@ export default function Assistant() {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
       <View style={styles.modeRow}>
-        <Pressable onPress={() => setMode('chat')} style={[styles.modeTab, mode === 'chat' && styles.modeTabActive]}>
-          <Text style={[styles.modeTabText, mode === 'chat' && styles.modeTabTextActive]}>Chat</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setMode('history')}
-          style={[styles.modeTab, mode === 'history' && styles.modeTabActive]}
-        >
-          <Text style={[styles.modeTabText, mode === 'history' && styles.modeTabTextActive]}>Task history</Text>
-        </Pressable>
+        <View style={styles.modeSegmented}>
+          <Pressable onPress={() => setMode('chat')} style={[styles.modeTab, mode === 'chat' && styles.modeTabActive]}>
+            <Text style={[styles.modeTabText, mode === 'chat' && styles.modeTabTextActive]}>Chat</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setMode('history')}
+            style={[styles.modeTab, mode === 'history' && styles.modeTabActive]}
+          >
+            <Text style={[styles.modeTabText, mode === 'history' && styles.modeTabTextActive]}>Task history</Text>
+          </Pressable>
+        </View>
         {mode === 'chat' && messages.length > 0 ? (
           <Pressable onPress={startNewConversation} style={styles.newChatButton} accessibilityRole="button">
             <Text style={styles.newChatText}>New conversation</Text>
@@ -956,37 +960,47 @@ export default function Assistant() {
             <ErrorNote message={sendError} />
 
             <View style={styles.composer}>
-              <TextInput
-                ref={inputRef}
-                style={styles.input}
-                value={draft}
-                onChangeText={setDraft}
-                placeholder={activeRun ? 'Working on it…' : 'Ask me anything, or tell me what to do'}
-                placeholderTextColor={colors.textMuted}
-                multiline
-                maxLength={4000}
-                editable={!sending && !activeRun}
-                onSubmitEditing={() => send(draft)}
-                blurOnSubmit={false}
-                returnKeyType="send"
-                submitBehavior="submit"
-              />
-              {speechReady && canListen ? (
+              <View style={styles.composerPill}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={listening ? 'Stop listening' : 'Speak to the assistant'}
-                  onPress={toggleListening}
-                  disabled={micDisabled}
-                  style={({ pressed }) => [
-                    styles.micButton,
-                    listening && styles.micListening,
-                    micDisabled && styles.sendDisabled,
-                    pressed && styles.sendPressed,
-                  ]}
+                  accessibilityLabel="Attach a document"
+                  onPress={() => router.push('/(tabs)/documents')}
+                  style={({ pressed }) => [styles.composerIconButton, pressed && styles.sendPressed]}
                 >
-                  <MicGlyph listening={listening} />
+                  <PlusIcon size={16} color={colors.textMuted} />
                 </Pressable>
-              ) : null}
+                <TextInput
+                  ref={inputRef}
+                  style={styles.input}
+                  value={draft}
+                  onChangeText={setDraft}
+                  placeholder={activeRun ? 'Working on it…' : 'Ask me anything, or tell me what to do'}
+                  placeholderTextColor={colors.textMuted}
+                  multiline
+                  maxLength={4000}
+                  editable={!sending && !activeRun}
+                  onSubmitEditing={() => send(draft)}
+                  blurOnSubmit={false}
+                  returnKeyType="send"
+                  submitBehavior="submit"
+                />
+                {speechReady && canListen ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={listening ? 'Stop listening' : 'Speak to the assistant'}
+                    onPress={toggleListening}
+                    disabled={micDisabled}
+                    style={({ pressed }) => [
+                      styles.composerIconButton,
+                      listening && styles.micListening,
+                      micDisabled && styles.sendDisabled,
+                      pressed && styles.sendPressed,
+                    ]}
+                  >
+                    <MicGlyph listening={listening} />
+                  </Pressable>
+                ) : null}
+              </View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Send to assistant"
@@ -1159,8 +1173,18 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     backgroundColor: colors.surfaceSunken,
   },
+  /** Chat/Task history toggle, styled after the same light pill-track
+   *  pattern used for the Calls screen's own All/Missed segmented
+   *  control — a raised, surface-colored active segment on a muted
+   *  track, rather than a flat tinted tab. */
+  modeSegmented: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.pill,
+    padding: 3,
+  },
   modeTab: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.pill },
-  modeTabActive: { backgroundColor: colors.blue100 },
+  modeTabActive: { backgroundColor: colors.surface, ...shadow.tiny },
   modeTabText: { ...type.small, color: colors.textMuted, fontWeight: '600' },
   modeTabTextActive: { color: colors.text },
   newChatButton: { marginLeft: 'auto' },
@@ -1263,22 +1287,42 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  input: {
+  /** One continuous rounded bar holding the attach, text, and mic controls
+   *  — a leading icon, free-flowing placeholder text, and a trailing icon,
+   *  all on a single pill surface rather than separate boxed inputs. The
+   *  send button stays outside as its own filled circle, the one accent
+   *  element on the bar. */
+  composerPill: {
     ...edge,
     flex: 1,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceRaised,
+    paddingLeft: spacing.xs,
+    paddingRight: 4,
+    paddingVertical: 4,
+  },
+  composerIconButton: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  input: {
+    flex: 1,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm + 2,
     fontSize: 13,
     color: colors.text,
     maxHeight: 120,
-    backgroundColor: colors.surfaceRaised,
+    backgroundColor: 'transparent',
   },
   sendButton: {
-    ...edge,
     width: 38,
     height: 38,
-    borderRadius: radius.lg,
+    borderRadius: radius.pill,
     backgroundColor: colors.blue500,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1306,16 +1350,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
   },
 
-  micButton: {
-    ...edge,
-    width: 38,
-    height: 38,
-    borderRadius: radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-  },
-  micListening: { backgroundColor: colors.blue500 },
+  micListening: { backgroundColor: colors.blue500, borderRadius: radius.pill },
   mic: { width: 20, height: 20, alignItems: 'center', justifyContent: 'flex-start' },
   micCapsule: {
     width: 8,
