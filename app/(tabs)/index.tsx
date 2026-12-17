@@ -1319,6 +1319,16 @@ const styles = StyleSheet.create({
     color: colors.text,
     maxHeight: 120,
     backgroundColor: 'transparent',
+    borderWidth: 0,
+    // Web renders TextInput as a plain <textarea>, which gets the
+    // browser's own focus ring on click/tap — a dark rectangle drawn
+    // outside our rounded pill, making the input look like a separate
+    // box breaking out of the composer instead of living inside it.
+    // The browser defaults a focused textarea's outline-style to
+    // "auto", and per spec that tells it to pick its own native ring
+    // width — so outlineWidth: 0 alone is ignored. Pinning the style
+    // to "solid" (still 0-width) stops it from overriding the width.
+    ...(Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : null),
   },
   sendButton: {
     width: 38,

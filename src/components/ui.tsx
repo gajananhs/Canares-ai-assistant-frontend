@@ -10,6 +10,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { colors, edge, radius, shadow, spacing, type } from '../theme';
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
@@ -137,45 +138,25 @@ export function IconTile({ icon, tone = 'neutral' }: { icon: string; tone?: 'neu
   );
 }
 
-/** A plain phone-handset glyph, drawn from Views rather than a Unicode
- *  symbol — the ☎ emoji it replaces renders as a full-colour cartoon phone
- *  on Android's default font (Samsung's One UI especially) no matter what
- *  color is requested, which is the opposite of the clean single-colour
- *  comma-shaped call icon a dialer or Truecaller uses. That icon is one
- *  smooth taper, not a bar with caps, so it's built here as a short chain
- *  of circles shrinking from a wide "earpiece" end down to a fine point,
- *  each one overlapping the next by more than half its width — close
- *  enough together that the steps disappear and the union reads as a
- *  single curved comma, then the whole chain is rotated to sit on the
- *  diagonal like a handset held to the ear. */
+/** A plain phone-handset glyph — the standard call-icon silhouette used by
+ *  every dialer and caller-ID app (Truecaller, the stock Phone app, and
+ *  so on): a bigger rounded earpiece, a smaller rounded mouthpiece, and a
+ *  curved neck between them, sitting on the diagonal. Drawn as one SVG
+ *  path rather than the ☎ emoji, which renders as a full-colour cartoon
+ *  phone on Android's default font (Samsung's One UI especially) no
+ *  matter what color is requested. react-native-svg ships inside Expo
+ *  Go itself, so unlike a custom native module this doesn't need a dev
+ *  client to run. */
 export function PhoneIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
-  const diameters = [0.5, 0.4, 0.31, 0.235, 0.17, 0.12].map((f) => f * size);
-  const overlap = 0.42; // fraction of (r[i] + r[i+1]) used as the center-to-center step
-  const centers = [diameters[0] / 2];
-  for (let i = 1; i < diameters.length; i++) {
-    centers.push(centers[i - 1] + (diameters[i - 1] / 2 + diameters[i] / 2) * overlap);
-  }
-  const assemblyW = centers[centers.length - 1] + diameters[diameters.length - 1] / 2;
-  const assemblyH = diameters[0];
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={{ width: assemblyW, height: assemblyH, transform: [{ rotate: '-48deg' }] }}>
-        {diameters.map((d, i) => (
-          <View
-            key={i}
-            style={{
-              position: 'absolute',
-              left: centers[i] - d / 2,
-              top: (assemblyH - d) / 2,
-              width: d,
-              height: d,
-              borderRadius: d / 2,
-              backgroundColor: color,
-            }}
-          />
-        ))}
-      </View>
-    </View>
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M8.43,18.43 Q13.88,13.88 17.73,7.73 L16.27,6.27 Q10.12,10.12 5.57,15.57 Z"
+        fill={color}
+      />
+      <Circle cx={7} cy={17} r={4.5} fill={color} />
+      <Circle cx={17} cy={7} r={2.3} fill={color} />
+    </Svg>
   );
 }
 
