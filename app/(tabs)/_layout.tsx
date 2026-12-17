@@ -6,17 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
 import {
   DocumentsIcon,
-  DocumentsIconOutline,
   EventsIcon,
-  EventsIconOutline,
   NotesIcon,
-  NotesIconOutline,
   PhoneIcon,
-  PhoneIconOutline,
   RemindersIcon,
-  RemindersIconOutline,
   SidebarSectionLabel,
-  WhatsAppIcon,
   WhatsAppIconFilled,
 } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
@@ -102,47 +96,19 @@ function TabIcon({ glyph, color, focused }: { glyph: string; color: ColorValue; 
   // The phone, WhatsApp, reminders, notes, events and documents glyphs get
   // drawn icons instead of the ☎/✆/◷/✎/▦/▤ characters, which render as a
   // full-colour cartoon (Android) or an unclear/generic tiny mark in most
-  // system fonts at these sizes — see PhoneIcon's, WhatsAppIcon's,
+  // system fonts at these sizes — see PhoneIcon's, WhatsAppIconFilled's,
   // RemindersIcon's, NotesIcon's, EventsIcon's and DocumentsIcon's own
   // comments.
-  // Every drawn icon switches from its outline mark to a solid filled one
-  // when its tab is active, the way WhatsApp's own tab bar does.
-  if (glyph === '☎')
-    return focused ? (
-      <PhoneIcon size={21} color={color as string} />
-    ) : (
-      <PhoneIconOutline size={21} color={color as string} />
-    );
-  if (glyph === '✆')
-    return focused ? (
-      <WhatsAppIconFilled size={21} color={color as string} />
-    ) : (
-      <WhatsAppIcon size={21} color={color as string} />
-    );
-  if (glyph === '◷')
-    return focused ? (
-      <RemindersIcon size={21} color={color as string} />
-    ) : (
-      <RemindersIconOutline size={21} color={color as string} />
-    );
-  if (glyph === '✎')
-    return focused ? (
-      <NotesIcon size={21} color={color as string} />
-    ) : (
-      <NotesIconOutline size={21} color={color as string} />
-    );
-  if (glyph === '▦')
-    return focused ? (
-      <EventsIcon size={21} color={color as string} />
-    ) : (
-      <EventsIconOutline size={21} color={color as string} />
-    );
-  if (glyph === '▤')
-    return focused ? (
-      <DocumentsIcon size={21} color={color as string} />
-    ) : (
-      <DocumentsIconOutline size={21} color={color as string} />
-    );
+  // Every drawn icon is the one shape, filled solid when its tab is active
+  // and a plain stroked outline otherwise (see PhoneIcon's `filled`-prop
+  // comment) — the same single glyph "filling in", not a swap to a
+  // different drawing.
+  if (glyph === '☎') return <PhoneIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '✆') return <WhatsAppIconFilled size={21} color={color as string} filled={focused} />;
+  if (glyph === '◷') return <RemindersIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '✎') return <NotesIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '▦') return <EventsIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '▤') return <DocumentsIcon size={21} color={color as string} filled={focused} />;
   return <Text style={{ fontSize: 20, fontWeight: '600', color }}>{glyph}</Text>;
 }
 
@@ -207,41 +173,17 @@ function DesktopSidebarNav() {
                 ]}
               >
                 {item.glyph === '☎' ? (
-                  active ? (
-                    <PhoneIcon size={16} color={colors.text} />
-                  ) : (
-                    <PhoneIconOutline size={16} color={colors.textMuted} />
-                  )
+                  <PhoneIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '✆' ? (
-                  active ? (
-                    <WhatsAppIconFilled size={16} color={colors.text} />
-                  ) : (
-                    <WhatsAppIcon size={16} color={colors.textMuted} />
-                  )
+                  <WhatsAppIconFilled size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '◷' ? (
-                  active ? (
-                    <RemindersIcon size={16} color={colors.text} />
-                  ) : (
-                    <RemindersIconOutline size={16} color={colors.textMuted} />
-                  )
+                  <RemindersIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '✎' ? (
-                  active ? (
-                    <NotesIcon size={16} color={colors.text} />
-                  ) : (
-                    <NotesIconOutline size={16} color={colors.textMuted} />
-                  )
+                  <NotesIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '▦' ? (
-                  active ? (
-                    <EventsIcon size={16} color={colors.text} />
-                  ) : (
-                    <EventsIconOutline size={16} color={colors.textMuted} />
-                  )
+                  <EventsIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '▤' ? (
-                  active ? (
-                    <DocumentsIcon size={16} color={colors.text} />
-                  ) : (
-                    <DocumentsIconOutline size={16} color={colors.textMuted} />
-                  )
+                  <DocumentsIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : (
                   <Text style={{ fontSize: 16, color: active ? colors.text : colors.textMuted }}>{item.glyph}</Text>
                 )}
