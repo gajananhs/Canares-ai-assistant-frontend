@@ -7,6 +7,7 @@ import { Logo } from '../../src/components/Logo';
 import {
   DocumentsIcon,
   EventsIcon,
+  GearIcon,
   NotesIcon,
   PhoneIcon,
   RemindersIcon,
@@ -93,21 +94,23 @@ function HeaderCorner() {
 
 /** Emoji glyphs keep the scaffold icon-library free. */
 function TabIcon({ glyph, color, focused }: { glyph: string; color: ColorValue; focused?: boolean }) {
-  // The phone, WhatsApp, reminders, notes, events and documents glyphs get
-  // drawn icons instead of the ☎/✆/◷/✎/▦/▤ characters, which render as a
-  // full-colour cartoon (Android) or an unclear/generic tiny mark in most
-  // system fonts at these sizes — see PhoneIcon's, WhatsAppIcon's,
-  // RemindersIcon's, NotesIcon's, EventsIcon's and DocumentsIcon's own
-  // comments.
-  // WhatsApp's icon is the one shape, filled solid when its tab is active
-  // and a plain stroked outline otherwise (see WhatsAppIcon's `filled`-prop
-  // comment) — not a swap to a different drawing.
-  if (glyph === '☎') return <PhoneIcon size={21} color={color as string} />;
+  // The phone, WhatsApp, reminders, notes, events, documents and settings
+  // glyphs get drawn icons instead of the ☎/✆/◷/✎/▦/▤/⚙ characters, which
+  // render as a full-colour cartoon (Android) or an unclear/generic tiny
+  // mark in most system fonts at these sizes — see PhoneIcon's,
+  // WhatsAppIcon's, RemindersIcon's, NotesIcon's, EventsIcon's,
+  // DocumentsIcon's and GearIcon's own comments.
+  // Each is Font Awesome's real matched regular (outline)/solid (filled)
+  // icon pair, swapped by `focused` — a true outline design, not a stroked
+  // hack — except Phone, WhatsApp and Settings, whose Free-tier "regular"
+  // style isn't available (see their own comments for the fallback used).
+  if (glyph === '☎') return <PhoneIcon size={21} color={color as string} filled={focused} />;
   if (glyph === '✆') return <WhatsAppIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '◷') return <RemindersIcon size={21} color={color as string} />;
-  if (glyph === '✎') return <NotesIcon size={21} color={color as string} />;
-  if (glyph === '▦') return <EventsIcon size={21} color={color as string} />;
-  if (glyph === '▤') return <DocumentsIcon size={21} color={color as string} />;
+  if (glyph === '◷') return <RemindersIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '✎') return <NotesIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '▦') return <EventsIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '▤') return <DocumentsIcon size={21} color={color as string} filled={focused} />;
+  if (glyph === '⚙') return <GearIcon size={21} color={color as string} filled={focused} />;
   return <Text style={{ fontSize: 20, fontWeight: '600', color }}>{glyph}</Text>;
 }
 
@@ -172,17 +175,19 @@ function DesktopSidebarNav() {
                 ]}
               >
                 {item.glyph === '☎' ? (
-                  <PhoneIcon size={16} color={active ? colors.text : colors.textMuted} />
+                  <PhoneIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '✆' ? (
                   <WhatsAppIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '◷' ? (
-                  <RemindersIcon size={16} color={active ? colors.text : colors.textMuted} />
+                  <RemindersIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '✎' ? (
-                  <NotesIcon size={16} color={active ? colors.text : colors.textMuted} />
+                  <NotesIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '▦' ? (
-                  <EventsIcon size={16} color={active ? colors.text : colors.textMuted} />
+                  <EventsIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : item.glyph === '▤' ? (
-                  <DocumentsIcon size={16} color={active ? colors.text : colors.textMuted} />
+                  <DocumentsIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
+                ) : item.glyph === '⚙' ? (
+                  <GearIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 ) : (
                   <Text style={{ fontSize: 16, color: active ? colors.text : colors.textMuted }}>{item.glyph}</Text>
                 )}
@@ -354,17 +359,17 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="calls"
-        options={{ title: 'Calls', tabBarIcon: ({ color }) => <TabIcon glyph="☎" color={color} /> }}
+        options={{ title: 'Calls', tabBarIcon: ({ color, focused }) => <TabIcon glyph="☎" color={color} focused={focused} /> }}
       />
       <Tabs.Screen
         name="reminders"
-        options={{ title: 'Reminders', tabBarIcon: ({ color }) => <TabIcon glyph="◷" color={color} /> }}
+        options={{ title: 'Reminders', tabBarIcon: ({ color, focused }) => <TabIcon glyph="◷" color={color} focused={focused} /> }}
       />
       <Tabs.Screen
         name="events"
         options={{
           title: 'Events',
-          tabBarIcon: ({ color }) => <TabIcon glyph="▦" color={color} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon glyph="▦" color={color} focused={focused} />,
           // Android app: reachable from the More tab's Productivity group
           // instead of the bar (href: null keeps the route/deep-link
           // working, just hidden from the tab bar). Web's sidebar lists
@@ -385,7 +390,7 @@ export default function TabsLayout() {
         name="notes"
         options={{
           title: 'Notes',
-          tabBarIcon: ({ color }) => <TabIcon glyph="✎" color={color} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon glyph="✎" color={color} focused={focused} />,
           // Android app: reachable from the header icon instead of the bar
           // (href: null keeps the route/deep-link working, just hidden from
           // the tab bar). Web keeps it listed as a normal tab.
@@ -394,13 +399,13 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="documents"
-        options={{ title: 'Documents', tabBarIcon: ({ color }) => <TabIcon glyph="▤" color={color} /> }}
+        options={{ title: 'Documents', tabBarIcon: ({ color, focused }) => <TabIcon glyph="▤" color={color} focused={focused} /> }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: 'Settings',
-          tabBarIcon: ({ color }) => <TabIcon glyph="⚙" color={color} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon glyph="⚙" color={color} focused={focused} />,
           href: Platform.OS !== 'web' ? null : undefined,
         }}
       />
