@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -19,12 +20,12 @@ import {
 } from '../../src/lib/documentAnalysis';
 import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill, StatStrip } from '../../src/components/ui';
+import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill, PlusIcon, StatStrip, useFabBottomOffset } from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
-import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /**
  * The backend stores whatever the provider said, which for Gemini is a raw
@@ -65,6 +66,7 @@ function humanSize(bytes?: number): string {
 export default function Documents() {
   const list = useApi<DocumentItem[]>(() => documentsApi.list(), []);
   const contentWidth = useContentWidth();
+  const fabBottomOffset = useFabBottomOffset();
   const [uploading, setUploading] = useState(false);
   /** Fraction 0–1 while a file is actually transferring; null the rest of the time. */
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -313,9 +315,9 @@ export default function Documents() {
   const docs = list.data ?? [];
 
   return (
+    <View style={styles.root}>
     <ScrollView
-      style={styles.root}
-      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
+      contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 88 }]}
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => list.reload({ silent: true })} />}
     >
       <Card>
@@ -323,7 +325,6 @@ export default function Documents() {
         <Body muted>PDFs, images and Office files go to the backend for OCR and AI analysis.</Body>
         <View style={{ height: spacing.md }} />
         <ErrorNote message={error ?? list.error} />
-        <Button title="Choose file" onPress={pickAndUpload} loading={uploading} size="small" />
         {uploading ? (
           <View style={styles.progressWrap}>
             <View style={styles.progressTrack}>
@@ -462,6 +463,21 @@ export default function Documents() {
         )}
       </Card>
     </ScrollView>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Choose file to upload"
+        onPress={pickAndUpload}
+        disabled={uploading}
+        style={({ pressed }) => [
+          styles.fab,
+          { bottom: fabBottomOffset + spacing.lg },
+          (pressed || uploading) && styles.fabPressed,
+        ]}
+      >
+        <PlusIcon size={26} />
+      </Pressable>
+    </View>
   );
 }
 
@@ -514,4 +530,16 @@ const styles = StyleSheet.create({
   },
   progressFill: { height: '100%', backgroundColor: colors.blue500, borderRadius: radius.sm },
   progressLabel: { ...type.small, color: colors.textMuted },
+  fab: {
+    position: 'absolute',
+    right: spacing.lg,
+    width: 56,
+    height: 56,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue500,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.lifted,
+  },
+  fabPressed: { backgroundColor: colors.blue400 },
 });
