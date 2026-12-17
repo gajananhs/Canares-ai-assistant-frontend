@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { H1, IconTile, NotesIcon, SidebarSectionLabel, WhatsAppIcon } from '../../src/components/ui';
+import { EventsIcon, H1, IconTile, NotesIcon, SidebarSectionLabel, WhatsAppIcon } from '../../src/components/ui';
 import { colors, radius, spacing, type } from '../../src/theme';
 import { NAV_GROUPS } from './_layout';
 
@@ -45,6 +45,8 @@ export default function More() {
                     <WhatsAppIcon size={17} color={colors.text} />
                   ) : item.glyph === '✎' ? (
                     <NotesIcon size={17} color={colors.text} />
+                  ) : item.glyph === '▦' ? (
+                    <EventsIcon size={17} color={colors.text} />
                   ) : (
                     item.glyph
                   )
