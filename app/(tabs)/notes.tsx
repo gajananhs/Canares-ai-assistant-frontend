@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Body, Button, Empty, ErrorNote, H2, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import { Body, Button, Empty, ErrorNote, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
 import { notes as notesApi } from '../../src/api/endpoints';
 import { friendlyError } from '../../src/lib/errors';
 import {
@@ -31,6 +31,24 @@ function when(iso: string): string {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+/** Full date/time for the open note's meta row, e.g. "17 Dec 2026, 11:38 am". */
+function whenFull(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/** Character count, the one meta number this plain text/title note actually has. */
+function charCount(title: string, body: string): number {
+  return title.length + body.length;
 }
 
 export default function Notes() {
@@ -152,11 +170,27 @@ export default function Notes() {
         style={styles.root}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.editorHead}>
-            <H2>{isNew ? 'New note' : 'Edit note'}</H2>
-            <Text style={styles.stamp}>{isNew ? '' : `Edited ${when(editing.updatedAt)}`}</Text>
+        <View style={styles.editorTopBar}>
+          <Pressable onPress={cancel} style={styles.editorTopAction} disabled={busy}>
+            <Text style={styles.editorTopActionText}>Cancel</Text>
+          </Pressable>
+          <View style={styles.editorTopRight}>
+            {!isNew ? (
+              <Pressable onPress={() => void remove(editing.id)} style={styles.editorTopAction} disabled={busy}>
+                <Text style={[styles.editorTopActionText, styles.actionDanger]}>
+                  {busy ? 'Deleting…' : 'Delete'}
+                </Text>
+              </Pressable>
+            ) : null}
+            <Button title={busy ? 'Saving…' : 'Save'} size="small" onPress={() => void save()} disabled={!canSave} />
           </View>
+        </View>
+
+        <ScrollView contentContainerStyle={styles.content}>
+          <Text style={styles.editorMeta}>
+            {isNew ? 'New note' : whenFull(editing.updatedAt)}
+            {!isNew ? `  ·  ${charCount(title, body)}` : ''}
+          </Text>
 
           <TextInput
             style={styles.titleInput}
@@ -177,19 +211,6 @@ export default function Notes() {
           />
 
           {error ? <ErrorNote message={error} /> : null}
-
-          <View style={styles.editorActions}>
-            <Button title={busy ? 'Saving…' : 'Save'} size="small" onPress={() => void save()} disabled={!canSave} />
-            <Button title="Cancel" variant="ghost" size="small" onPress={cancel} />
-            {!isNew ? (
-              <Button
-                title="Delete"
-                variant="linkDanger"
-                size="small"
-                onPress={() => void remove(editing.id)}
-              />
-            ) : null}
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     );
@@ -202,8 +223,10 @@ export default function Notes() {
         contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + 88 }]}
       >
         <View style={styles.listHead}>
-          {saved ? <Text style={styles.saved}>{saved}</Text> : null}
+          <Text style={styles.pageTitle}>Notes</Text>
+          <Text style={styles.pageSubtitle}>{notes.length} {notes.length === 1 ? 'note' : 'notes'}</Text>
         </View>
+        {saved ? <Text style={styles.saved}>{saved}</Text> : null}
 
         {notes.length > 0 ? (
           <TextInput
@@ -220,22 +243,24 @@ export default function Notes() {
         ) : visible.length === 0 ? (
           <Empty title="Nothing matches" hint="Try a different word." />
         ) : (
-          visible.map((note) => (
-            <Pressable
-              key={note.id}
-              accessibilityRole="button"
-              onPress={() => startEdit(note)}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-            >
-              <Text style={styles.rowTitle}>{noteHeading(note)}</Text>
-              {notePreview(note) ? (
-                <Text style={styles.rowPreview} numberOfLines={2}>
-                  {notePreview(note)}
+          <View style={styles.list}>
+            {visible.map((note) => (
+              <Pressable
+                key={note.id}
+                accessibilityRole="button"
+                onPress={() => startEdit(note)}
+                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              >
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {noteHeading(note)}
                 </Text>
-              ) : null}
-              <Text style={styles.rowStamp}>{when(note.updatedAt)}</Text>
-            </Pressable>
-          ))
+                <Text style={styles.rowMeta} numberOfLines={1}>
+                  {when(note.updatedAt)}
+                  {notePreview(note) ? `  ${notePreview(note)}` : ''}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
         )}
 
         {notes.length > 0 ? (
@@ -257,51 +282,60 @@ export default function Notes() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
-  listHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, justifyContent: 'flex-end' },
-  saved: { ...type.small, color: colors.successText },
+  content: { padding: spacing.lg, paddingBottom: spacing.xl },
+  listHead: { marginBottom: spacing.md },
+  pageTitle: { ...type.h1, fontSize: 30, lineHeight: 36, color: colors.text },
+  pageSubtitle: { ...type.small, color: colors.textMuted, marginTop: 2 },
+  saved: { ...type.small, color: colors.successText, marginBottom: spacing.sm },
   search: {
-    ...edge,
     backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.sm,
+    borderRadius: radius.pill,
     color: colors.text,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
     ...type.body,
   },
+  list: { backgroundColor: colors.surface, borderRadius: radius.lg, ...edge, overflow: 'hidden' },
   row: {
-    ...edge,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    gap: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    gap: 2,
   },
   rowPressed: { backgroundColor: colors.surfaceRaised },
-  rowTitle: { ...type.body, color: colors.text, fontWeight: '600' },
-  rowPreview: { ...type.small, color: colors.textMuted },
-  rowStamp: { ...type.small, color: colors.textMuted, marginTop: 2 },
-  editorHead: { gap: 2 },
-  stamp: { ...type.small, color: colors.textMuted },
-  titleInput: {
-    ...edge,
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.sm,
-    color: colors.text,
-    paddingHorizontal: spacing.sm,
+  rowTitle: { ...type.body, color: colors.text, fontWeight: '700' },
+  rowMeta: { ...type.small, color: colors.textMuted },
+  editorTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    ...type.body,
-    fontWeight: '600',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
+    backgroundColor: colors.surface,
+  },
+  editorTopRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  editorTopAction: { paddingVertical: spacing.xs, paddingHorizontal: spacing.xs },
+  editorTopActionText: { ...type.body, color: colors.blue500, fontWeight: '600' },
+  actionDanger: { color: colors.danger },
+  editorMeta: { ...type.small, color: colors.textMuted, marginBottom: spacing.md },
+  titleInput: {
+    color: colors.text,
+    paddingVertical: spacing.xs,
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700',
   },
   bodyInput: {
-    ...edge,
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.sm,
     color: colors.text,
-    padding: spacing.sm,
-    minHeight: 260,
+    paddingVertical: spacing.sm,
+    minHeight: 400,
     ...type.body,
+    lineHeight: 22,
   },
-  editorActions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', justifyContent: 'flex-end' },
   fab: {
     position: 'absolute',
     right: spacing.lg,
