@@ -17,7 +17,7 @@ import { useAuth } from '../../src/auth/AuthContext';
 import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
-import { Body, Button, Card, Dialog, Empty, ErrorNote, H2, IconTile, Loading, Pill, PlusIcon } from '../../src/components/ui';
+import { Body, Button, Card, Dialog, Empty, ErrorNote, H2, IconTile, Loading, Pill, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
 import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
@@ -171,6 +171,7 @@ export default function Whatsapp() {
   const [openPhone, setOpenPhone] = useState<string | null>(null);
   const [startOpen, setStartOpen] = useState(false);
   const tabBarHeight = useBottomTabBarHeight();
+  const fabBottomOffset = useFabBottomOffset();
 
   if (data.loading) return <Loading label="Loading WhatsApp…" />;
 
@@ -279,7 +280,7 @@ export default function Whatsapp() {
           accessibilityRole="button"
           accessibilityLabel="Start a conversation"
           onPress={() => setStartOpen(true)}
-          style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
+          style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
         >
           <PlusIcon size={26} />
         </Pressable>

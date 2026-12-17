@@ -11,7 +11,29 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, edge, radius, shadow, spacing, type } from '../theme';
+
+/**
+ * How far above the screen's bottom edge a floating action button (or
+ * stack of them) should sit, so it rests just clear of the bottom tab bar.
+ *
+ * The tab bar's own rendered height is `72 + insets.bottom` (see
+ * app/(tabs)/_layout.tsx's non-sidebar tabBarStyle) — but
+ * `useBottomTabBarHeight()` (from expo-router/js-tabs), which the FAB
+ * screens previously read this from, has been observed to under-report
+ * that height in native Android release builds specifically: the tab bar
+ * itself picks up `insets.bottom` correctly, but the measured-height
+ * context the hook exposes isn't always in sync with it, leaving the FABs
+ * floating well above the bar instead of just clear of it (web, where
+ * insets.bottom is 0, isn't affected, which is why it only showed up in
+ * the Android build). Computing the offset directly from the same formula
+ * the tab bar itself uses sidesteps that mismatch on every platform.
+ */
+export function useFabBottomOffset(extra: number = 0): number {
+  const insets = useSafeAreaInsets();
+  return 72 + insets.bottom + extra;
+}
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   return <View style={[styles.screen, style]}>{children}</View>;

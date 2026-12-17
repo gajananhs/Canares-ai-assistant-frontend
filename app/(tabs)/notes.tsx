@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Body, Button, Empty, ErrorNote, H2, Loading, PlusIcon } from '../../src/components/ui';
+import { Body, Button, Empty, ErrorNote, H2, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
 import { notes as notesApi } from '../../src/api/endpoints';
 import { friendlyError } from '../../src/lib/errors';
 import {
@@ -35,6 +35,7 @@ function when(iso: string): string {
 
 export default function Notes() {
   const tabBarHeight = useBottomTabBarHeight();
+  const fabBottomOffset = useFabBottomOffset();
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -246,7 +247,7 @@ export default function Notes() {
         accessibilityRole="button"
         accessibilityLabel="New note"
         onPress={startNew}
-        style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
+        style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
       >
         <PlusIcon size={26} />
       </Pressable>

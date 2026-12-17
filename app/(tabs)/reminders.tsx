@@ -9,7 +9,7 @@ import {
   type CalendarEvent,
   type Reminder,
 } from '../../src/api/types';
-import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill, PlusIcon } from '../../src/components/ui';
+import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
 import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
@@ -81,6 +81,7 @@ export default function Reminders() {
   const [calendarBusy, setCalendarBusy] = useState(false);
   const [calendarNote, setCalendarNote] = useState<string | null>(null);
   const tabBarHeight = useBottomTabBarHeight();
+  const fabBottomOffset = useFabBottomOffset();
 
   const googleConnection: CalendarConnection | null = useMemo(() => {
     const list = data.data?.connections ?? [];
@@ -335,7 +336,7 @@ export default function Reminders() {
         accessibilityRole="button"
         accessibilityLabel="New reminder"
         onPress={() => setNewOpen(true)}
-        style={({ pressed }) => [styles.fab, { bottom: tabBarHeight + spacing.lg }, pressed && styles.fabPressed]}
+        style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
       >
         <PlusIcon size={22} />
       </Pressable>

@@ -15,7 +15,7 @@ import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill, PhoneIcon, PlusIcon, MessageIcon } from '../../src/components/ui';
+import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill, PhoneIcon, PlusIcon, MessageIcon, useFabBottomOffset } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
@@ -200,6 +200,7 @@ export default function Calls() {
   const [simError, setSimError] = useState<string | null>(null);
   const [simResult, setSimResult] = useState<string | null>(null);
   const tabBarHeight = useBottomTabBarHeight();
+  const fabBottomOffset = useFabBottomOffset();
 
   const [dialOpen, setDialOpen] = useState(false);
   const [dialNumber, setDialNumber] = useState('');
@@ -453,7 +454,7 @@ export default function Calls() {
         onPress={() => setSmsOpen(true)}
         style={({ pressed }) => [
           styles.fab,
-          { bottom: tabBarHeight + spacing.lg + 2 * (56 + spacing.md) },
+          { bottom: fabBottomOffset + spacing.lg + 2 * (56 + spacing.md) },
           pressed && styles.fabPressed,
         ]}
       >
@@ -466,7 +467,7 @@ export default function Calls() {
         onPress={() => setSimOpen(true)}
         style={({ pressed }) => [
           styles.fab,
-          { bottom: tabBarHeight + spacing.lg + 56 + spacing.md },
+          { bottom: fabBottomOffset + spacing.lg + 56 + spacing.md },
           pressed && styles.fabPressed,
         ]}
       >
@@ -480,7 +481,7 @@ export default function Calls() {
         style={({ pressed }) => [
           styles.fab,
           styles.dialFab,
-          { bottom: tabBarHeight + spacing.lg },
+          { bottom: fabBottomOffset + spacing.lg },
           pressed && styles.dialFabPressed,
         ]}
       >
