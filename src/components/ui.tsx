@@ -141,56 +141,39 @@ export function IconTile({ icon, tone = 'neutral' }: { icon: string; tone?: 'neu
  *  symbol — the ☎ emoji it replaces renders as a full-colour cartoon phone
  *  on Android's default font (Samsung's One UI especially) no matter what
  *  color is requested, which is the opposite of the clean single-colour
- *  look a dialer or Truecaller-style call icon has. Shaped after the
- *  standard filled call glyph: a larger earpiece lobe and a smaller
- *  mouthpiece lobe joined by a short connecting bar, the whole assembly
- *  rotated so it reads as a handset held on the diagonal. The lobes
- *  overlap the bar generously so the three pieces blend into one
- *  continuous comma-like silhouette instead of a visible dumbbell. */
+ *  comma-shaped call icon a dialer or Truecaller uses. That icon is one
+ *  smooth taper, not a bar with caps, so it's built here as a short chain
+ *  of circles shrinking from a wide "earpiece" end down to a fine point,
+ *  each one overlapping the next by more than half its width — close
+ *  enough together that the steps disappear and the union reads as a
+ *  single curved comma, then the whole chain is rotated to sit on the
+ *  diagonal like a handset held to the ear. */
 export function PhoneIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
-  const earD = size * 0.48;
-  const mouthD = size * 0.3;
-  const barH = size * 0.34;
-  const assemblyW = size * 0.72;
-  const assemblyH = earD;
-  const barLeft = earD * 0.45;
-  const barWidth = assemblyW - barLeft - mouthD * 0.45;
+  const diameters = [0.5, 0.4, 0.31, 0.235, 0.17, 0.12].map((f) => f * size);
+  const overlap = 0.42; // fraction of (r[i] + r[i+1]) used as the center-to-center step
+  const centers = [diameters[0] / 2];
+  for (let i = 1; i < diameters.length; i++) {
+    centers.push(centers[i - 1] + (diameters[i - 1] / 2 + diameters[i] / 2) * overlap);
+  }
+  const assemblyW = centers[centers.length - 1] + diameters[diameters.length - 1] / 2;
+  const assemblyH = diameters[0];
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={{ width: assemblyW, height: assemblyH, transform: [{ rotate: '-45deg' }] }}>
-        <View
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: (assemblyH - earD) / 2,
-            width: earD,
-            height: earD,
-            borderRadius: earD / 2,
-            backgroundColor: color,
-          }}
-        />
-        <View
-          style={{
-            position: 'absolute',
-            left: barLeft,
-            top: (assemblyH - barH) / 2,
-            width: barWidth,
-            height: barH,
-            borderRadius: barH / 2,
-            backgroundColor: color,
-          }}
-        />
-        <View
-          style={{
-            position: 'absolute',
-            right: 0,
-            top: (assemblyH - mouthD) / 2,
-            width: mouthD,
-            height: mouthD,
-            borderRadius: mouthD / 2,
-            backgroundColor: color,
-          }}
-        />
+      <View style={{ width: assemblyW, height: assemblyH, transform: [{ rotate: '-48deg' }] }}>
+        {diameters.map((d, i) => (
+          <View
+            key={i}
+            style={{
+              position: 'absolute',
+              left: centers[i] - d / 2,
+              top: (assemblyH - d) / 2,
+              width: d,
+              height: d,
+              borderRadius: d / 2,
+              backgroundColor: color,
+            }}
+          />
+        ))}
       </View>
     </View>
   );
