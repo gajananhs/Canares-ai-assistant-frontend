@@ -116,15 +116,16 @@ function TabIcon({ glyph, color }: { glyph: string; color: ColorValue }) {
 const SIDEBAR_MIN_WIDTH = 900;
 
 /**
- * The native Android/iOS app gets a bigger, higher-contrast bottom bar than
- * the web build: larger icons and label text, a taller bar, and an active
- * tab that inverts to a solid black pill with white icon/label — all native
- * only, gated the same way HeaderCorner and the native-only routes below
- * are, so the web app (desktop sidebar and narrow mobile browser alike)
- * keeps its existing pale-blue active pill untouched. The desktop sidebar
- * (SidebarTabBar/DesktopSidebarNav above) is a fully custom-rendered
- * component that never reads these screenOptions, so none of this reaches
- * it even on a native tablet wide enough to trigger sidebar mode.
+ * The native Android/iOS app gets a bigger bottom bar than the web build:
+ * larger icons and label text, a taller bar, more room around each tab, and
+ * a pure black (rather than colors.text's deep blue) active icon/label on
+ * the same pale blue pill — all native only, gated the same way HeaderCorner
+ * and the native-only routes below are, so the web app (desktop sidebar and
+ * narrow mobile browser alike) keeps its existing sizing and active colour
+ * untouched. The desktop sidebar (SidebarTabBar/DesktopSidebarNav above) is
+ * a fully custom-rendered component that never reads these screenOptions,
+ * so none of this reaches it even on a native tablet wide enough to trigger
+ * sidebar mode.
  */
 const IS_NATIVE_TAB_BAR = Platform.OS !== 'web';
 const NATIVE_TAB_ICON_SIZE = 26;
@@ -271,13 +272,13 @@ export default function TabsLayout() {
         // Deep blue on the pale blue pill; well past AA contrast.
         // text on blue100 measures 10.44:1, comfortably past AA (4.5:1).
         // blue500 on blue100 was only 3.09:1 and failed for low-vision users.
-        // The native app instead inverts to a solid black pill with a white
-        // icon/label on the active tab (still well past AA contrast); this
+        // The native app keeps the same pale blue pill, but the active
+        // icon/label is pure black rather than colors.text's deep blue; this
         // only reaches the bottom bar (see IS_NATIVE_TAB_BAR's own comment),
         // never the desktop sidebar's custom-rendered nav.
-        tabBarActiveTintColor: IS_NATIVE_TAB_BAR ? '#FFFFFF' : colors.text,
+        tabBarActiveTintColor: IS_NATIVE_TAB_BAR ? '#000000' : colors.text,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarActiveBackgroundColor: IS_NATIVE_TAB_BAR ? '#000000' : colors.blue100,
+        tabBarActiveBackgroundColor: colors.blue100,
         tabBarPosition: sidebar ? 'left' : 'bottom',
         // The material variant lays the rail out as a navigation rail, where
         // each item spans the rail's width; the default uikit variant sizes
