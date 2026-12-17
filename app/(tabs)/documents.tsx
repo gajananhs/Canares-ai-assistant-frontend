@@ -20,7 +20,7 @@ import {
 } from '../../src/lib/documentAnalysis';
 import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
-import { Button, Card, Empty, ErrorNote, FilePdfIcon, H2, IconTile, Loading, Pill, PlusIcon, StatStrip, useFabBottomOffset } from '../../src/components/ui';
+import { Button, Card, Empty, ErrorNote, FilePdfIcon, FileWordIcon, H2, IconTile, Loading, Pill, PlusIcon, StatStrip, useFabBottomOffset } from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
@@ -47,7 +47,7 @@ function fileIcon(doc: DocumentItem): string | React.ReactNode {
   if (mime === 'application/pdf' || /\.pdf$/i.test(name)) return <FilePdfIcon />;
   if (mime.startsWith('image/')) return '🖼';
   if (mime.includes('zip') || /\.(zip|rar|7z)$/i.test(name)) return '🗜';
-  if (mime.includes('word') || /\.(docx?|rtf)$/i.test(name)) return '📝';
+  if (mime.includes('word') || /\.(docx?|rtf)$/i.test(name)) return <FileWordIcon />;
   if (mime.includes('sheet') || mime.includes('csv') || /\.(xlsx?|csv)$/i.test(name)) return '📊';
   return '📄';
 }
