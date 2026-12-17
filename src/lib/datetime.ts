@@ -66,3 +66,33 @@ export function describeWhen(start: Date, end: Date | null, allDay: boolean): st
   if (!end || end.getTime() === start.getTime()) return from;
   return `${from} – ${timeLabel(end)}`;
 }
+
+/**
+ * Splits a timed entry's clock time into its digits and AM/PM suffix, for a
+ * UI that styles them separately (large bold digits, a smaller meridiem
+ * badge beside them). `meridiem` is null for an all-day entry, which has no
+ * time of its own — `main` carries "All day" instead.
+ */
+export function splitTime(date: Date, allDay: boolean): { main: string; meridiem: string | null } {
+  if (allDay) return { main: 'All day', meridiem: null };
+  const parts = new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).formatToParts(date);
+  const hour = parts.find((p) => p.type === 'hour')?.value ?? '';
+  const minute = parts.find((p) => p.type === 'minute')?.value ?? '';
+  const meridiem = parts.find((p) => p.type === 'dayPeriod')?.value ?? '';
+  return { main: `${hour}:${minute}`, meridiem: meridiem || null };
+}
+
+/** Short, all-caps "MON, DEC 14" date label for a timeline card's meta line. */
+export function cardDateLabel(date: Date, allDay: boolean): string {
+  const label = date.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(allDay ? { timeZone: 'UTC' } : {}),
+  });
+  return label.toUpperCase();
+}

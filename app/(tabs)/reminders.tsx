@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, FlatList, Linking, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { useBottomTabBarHeight } from 'expo-router/js-tabs';
+import { Alert, FlatList, Linking, Platform, Pressable, RefreshControl, StyleSheet, Switch, Text, View } from 'react-native';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
 import {
@@ -9,8 +8,8 @@ import {
   type CalendarEvent,
   type Reminder,
 } from '../../src/api/types';
-import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
-import { dayKey, describeWhen, isAllDay, timeLabel } from '../../src/lib/datetime';
+import { Button, Dialog, Empty, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import { cardDateLabel, isAllDay, splitTime, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
@@ -33,6 +32,8 @@ type TimelineItem =
       allDay: boolean;
     };
 
+type Filter = 'all' | 'reminders' | 'events';
+
 /** How far the projected timeline reaches. */
 const WINDOW_BACK_DAYS = 1;
 const WINDOW_FORWARD_DAYS = 120;
@@ -52,6 +53,7 @@ function deviceTimezone(): string {
 
 export default function Reminders() {
   const contentWidth = useContentWidth();
+  const fabBottomOffset = useFabBottomOffset();
   const data = useApi(
     async () => {
       // Calendar is optional: if it isn't connected or configured, reminders
@@ -74,14 +76,13 @@ export default function Reminders() {
     []
   );
 
+  const [filter, setFilter] = useState<Filter>('all');
   const [newOpen, setNewOpen] = useState(false);
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [calendarBusy, setCalendarBusy] = useState(false);
   const [calendarNote, setCalendarNote] = useState<string | null>(null);
-  const tabBarHeight = useBottomTabBarHeight();
-  const fabBottomOffset = useFabBottomOffset();
 
   const googleConnection: CalendarConnection | null = useMemo(() => {
     const list = data.data?.connections ?? [];
@@ -154,6 +155,13 @@ export default function Reminders() {
     return items.sort((a, b) => a.at.getTime() - b.at.getTime());
   }, [data.data?.reminders, data.data?.events]);
 
+  const reminderCount = useMemo(() => timeline.filter((i) => i.kind === 'reminder').length, [timeline]);
+  const eventCount = useMemo(() => timeline.filter((i) => i.kind === 'event').length, [timeline]);
+  const filteredTimeline = useMemo(
+    () => (filter === 'all' ? timeline : timeline.filter((i) => i.kind === (filter === 'reminders' ? 'reminder' : 'event'))),
+    [timeline, filter]
+  );
+
   /** Sends the phrase to the backend, where Gemini extracts title and time. */
   async function createFromNaturalText() {
     const phrase = text.trim();
@@ -203,7 +211,7 @@ export default function Reminders() {
     setCalendarBusy(true);
     try {
       await calendarApi.sync();
-      setCalendarNote('Sync queued. Events appear once the backend finishes — pull down to refresh.');
+      setCalendarNote('Sync queued • pull down to refresh');
     } catch (err) {
       setCalendarNote(err instanceof ApiError ? err.message : 'Sync failed.');
     } finally {
@@ -237,100 +245,76 @@ export default function Reminders() {
 
   if (data.loading) return <Loading label="Loading your schedule…" />;
 
-  let lastDay = '';
-
   function closeNew() {
     setNewOpen(false);
     setFormError(null);
   }
 
+  const googleConfigured = !!data.data?.googleConfigured;
+  const connected = !!(googleConnection && googleConnection.status === 'active');
+  const emailSuffix = connected && googleConnection?.accountEmail ? ` (${googleConnection.accountEmail})` : '';
+  const statusText = !googleConfigured
+    ? 'Calendar sync is not set up on the backend.'
+    : calendarNote
+      ? calendarNote
+      : connected
+        ? `${googleConnection?.lastSyncedAt ? `Last synced ${new Date(googleConnection.lastSyncedAt).toLocaleString()}` : 'Connected, not synced yet'}${emailSuffix} • pull down to refresh`
+        : 'Connect Google Calendar to pull in your events.';
+  const syncButtonLabel = connected ? (calendarBusy ? 'Syncing…' : 'Sync now') : calendarBusy ? 'Connecting…' : 'Connect';
+  const onSyncButtonPress = connected ? syncGoogle : connectGoogle;
+
   return (
     <View style={styles.root}>
-    <FlatList
-      style={styles.root}
-      contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: tabBarHeight + 88 }]}
-      data={timeline}
-      keyExtractor={(item) => item.id}
-      refreshControl={
-        <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
-      }
-      ListHeaderComponent={
-        <>
-          <Card>
-            <H2>Google Calendar</H2>
-            {!data.data?.googleConfigured ? (
-              <Body muted>
-                Not available — the backend has no Google OAuth credentials set
-                (GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REDIRECT_URI).
-              </Body>
-            ) : googleConnection && googleConnection.status === 'active' ? (
-              <>
-                <View style={styles.pillRow}>
-                  <Pill text="Connected" tone="good" />
-                  {googleConnection.accountEmail ? <Pill text={googleConnection.accountEmail} /> : null}
-                </View>
-                <Body muted>
-                  {googleConnection.lastSyncedAt
-                    ? `Last synced ${new Date(googleConnection.lastSyncedAt).toLocaleString()}`
-                    : 'Not synced yet.'}
-                </Body>
-                <View style={{ height: spacing.md }} />
-                <Button title="Sync now" variant="secondary" onPress={syncGoogle} loading={calendarBusy} size="small" />
-              </>
-            ) : (
-              <>
-                <Body muted>
-                  Connect your Google account to pull calendar events into this timeline.
-                </Body>
-                <View style={{ height: spacing.md }} />
-                <Button title="Connect Google Calendar" onPress={connectGoogle} loading={calendarBusy} />
-              </>
-            )}
-            {calendarNote ? <Text style={styles.note}>{calendarNote}</Text> : null}
-            <ErrorNote message={data.error ?? data.data?.calendarError ?? null} />
-          </Card>
-
-          {timeline.length > 0 ? (
-            <View style={styles.legend}>
-              <Pill text={`${data.data?.reminders.length ?? 0} reminders`} />
-              <Pill text={`${data.data?.events.length ?? 0} calendar events`} tone="good" />
-            </View>
-          ) : null}
-        </>
-      }
-      ListEmptyComponent={
-        <Empty title="Nothing scheduled" hint="Tap the + button to add a reminder, or connect Google Calendar." />
-      }
-      renderItem={({ item }) => {
-        const day = dayKey(item.at, item.allDay);
-        const showDay = day !== lastDay;
-        lastDay = day;
-
-        return (
+      <FlatList
+        style={{ flex: 1 }}
+        contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 88 }]}
+        data={filteredTimeline}
+        keyExtractor={(item) => item.id}
+        refreshControl={
+          <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
+        }
+        ListHeaderComponent={
           <>
-            {showDay ? <Text style={styles.dayHeading}>{day}</Text> : null}
-            {item.kind === 'reminder' ? (
-              <ReminderRow
-                reminder={item.reminder}
-                at={item.at}
-                repeat={item.repeat}
-                onComplete={complete}
-                onDelete={remove}
-                onUpdate={update}
-              />
-            ) : (
-              <EventRow
-                event={item.event}
-                at={item.at}
-                end={item.end}
-                repeat={item.repeat}
-                allDay={item.allDay}
-              />
-            )}
+            <Text style={styles.pageTitle}>Reminders</Text>
+            <View style={styles.syncRow}>
+              <Text style={styles.syncStatus}>{statusText}</Text>
+              {googleConfigured ? (
+                <Pressable
+                  onPress={onSyncButtonPress}
+                  disabled={calendarBusy}
+                  style={({ pressed }) => [styles.syncButton, (pressed || calendarBusy) && styles.syncButtonPressed]}
+                >
+                  <Text style={styles.syncButtonText}>{syncButtonLabel}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            <ErrorNote message={data.error ?? data.data?.calendarError ?? null} />
+
+            <View style={styles.filterRow}>
+              <FilterChip label={`All (${reminderCount + eventCount})`} active={filter === 'all'} onPress={() => setFilter('all')} />
+              <FilterChip label={`Reminders (${reminderCount})`} active={filter === 'reminders'} onPress={() => setFilter('reminders')} />
+              <FilterChip label={`Events (${eventCount})`} active={filter === 'events'} onPress={() => setFilter('events')} />
+            </View>
           </>
-        );
-      }}
-    />
+        }
+        ListEmptyComponent={
+          <Empty title="Nothing scheduled" hint="Tap the + button to add a reminder, or connect Google Calendar." />
+        }
+        renderItem={({ item }) =>
+          item.kind === 'reminder' ? (
+            <ReminderRow
+              reminder={item.reminder}
+              at={item.at}
+              repeat={item.repeat}
+              onComplete={complete}
+              onDelete={remove}
+              onUpdate={update}
+            />
+          ) : (
+            <EventRow event={item.event} at={item.at} end={item.end} repeat={item.repeat} allDay={item.allDay} />
+          )
+        }
+      />
 
       <Pressable
         accessibilityRole="button"
@@ -363,6 +347,15 @@ export default function Reminders() {
         />
       </Dialog>
     </View>
+  );
+}
+
+/** Segmented filter pill — dark/filled when selected, outlined otherwise. */
+function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.chip, active && styles.chipActive]}>
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -431,60 +424,68 @@ function ReminderRow({
 
   if (editing) {
     return (
-      <View style={[styles.item, styles.itemReminder]}>
-        <View style={styles.itemMain}>
-          <Field label="Title" value={title} onChangeText={setTitle} />
-          <Field
-            label="Reschedule to (leave blank to keep the current time)"
-            value={when}
-            onChangeText={setWhen}
-            placeholder="tomorrow at 3pm"
-          />
-          <Text style={styles.itemMeta}>Currently {timeLabel(at)}</Text>
-          <ErrorNote message={error} />
-          <View style={styles.editActions}>
-            <Pressable onPress={() => setEditing(false)} style={styles.action} disabled={busy}>
-              <Text style={styles.actionText}>Cancel</Text>
-            </Pressable>
-            <Button title="Save" onPress={save} loading={busy} size="small" />
-          </View>
+      <View style={styles.card}>
+        <Field label="Title" value={title} onChangeText={setTitle} />
+        <Field
+          label="Reschedule to (leave blank to keep the current time)"
+          value={when}
+          onChangeText={setWhen}
+          placeholder="tomorrow at 3pm"
+        />
+        <Text style={styles.editCurrent}>Currently {timeLabel(at)}</Text>
+        <ErrorNote message={error} />
+        <View style={styles.editActions}>
+          <Pressable onPress={() => setEditing(false)} style={styles.action} disabled={busy}>
+            <Text style={styles.actionText}>Cancel</Text>
+          </Pressable>
+          <Button title="Save" onPress={save} loading={busy} size="small" />
         </View>
       </View>
     );
   }
 
+  const time = splitTime(at, false);
+  const recurrenceSuffix =
+    reminder.recurrenceRule && reminder.recurrenceRule !== 'none' ? ` • repeats ${reminder.recurrenceRule}` : '';
+
   return (
-    <View style={[styles.item, styles.itemReminder]}>
-      <IconTile icon="⏰" tone={done ? 'good' : 'neutral'} />
-      <View style={styles.itemMain}>
-        <View style={styles.pillRow}>
-          <Pill text="Reminder" />
-          {reminder.recurrenceRule && reminder.recurrenceRule !== 'none' ? (
-            <Pill text={repeat ? `repeats ${reminder.recurrenceRule}` : reminder.recurrenceRule} />
-          ) : null}
-          {done ? <Pill text="done" tone="good" /> : null}
+    <View style={styles.card}>
+      <View style={styles.cardTop}>
+        <View style={styles.timeBlock}>
+          <Text style={styles.timeMain}>{time.main}</Text>
+          {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
         </View>
-        <Text style={[styles.itemTitle, done && styles.itemTitleDone]}>{reminder.title}</Text>
-        <Text style={styles.itemMeta}>{timeLabel(at)}</Text>
+        {repeat ? null : done ? (
+          <View style={styles.doneBadge}>
+            <Text style={styles.doneBadgeText}>✓ Done</Text>
+          </View>
+        ) : (
+          <Switch
+            value={false}
+            onValueChange={() => onComplete(reminder)}
+            trackColor={{ false: colors.surfaceRaised, true: colors.success }}
+            thumbColor={colors.surface}
+          />
+        )}
       </View>
-      {/* Done, Edit and Delete act on the whole series, so they belong on the
-          stored occurrence only — repeating them on every projected date
-          would imply a per-occurrence action the backend does not support. */}
-      {repeat ? null : (
-        <View style={styles.itemActions}>
-          {!done ? (
-            <Pressable onPress={() => onComplete(reminder)} style={styles.action}>
-              <Text style={styles.actionText}>Done</Text>
+      <View style={styles.cardBottom}>
+        <Text style={styles.cardMeta} numberOfLines={2}>
+          {cardDateLabel(at, false)} • {reminder.title} • Reminder{recurrenceSuffix}
+        </Text>
+        {/* Edit and Delete act on the whole series, so they belong on the
+            stored occurrence only — repeating them on every projected date
+            would imply a per-occurrence action the backend does not support. */}
+        {repeat ? null : (
+          <View style={styles.cardActions}>
+            <Pressable onPress={startEdit} style={styles.action}>
+              <Text style={styles.actionText}>Edit</Text>
             </Pressable>
-          ) : null}
-          <Pressable onPress={startEdit} style={styles.action}>
-            <Text style={styles.actionText}>Edit</Text>
-          </Pressable>
-          <Pressable onPress={() => onDelete(reminder)} style={styles.action}>
-            <Text style={[styles.actionText, styles.actionDanger]}>Delete</Text>
-          </Pressable>
-        </View>
-      )}
+            <Pressable onPress={() => onDelete(reminder)} style={styles.action}>
+              <Text style={[styles.actionText, styles.actionDanger]}>Delete</Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -503,28 +504,42 @@ function EventRow({
   allDay: boolean;
 }) {
   const conflicts = event.conflicts ?? [];
+  const time = splitTime(at, allDay);
+  const untilSuffix = !allDay && end && end.getTime() !== at.getTime() ? ` • until ${timeLabel(end)}` : '';
+  const repeatSuffix = repeat ? ' • repeats' : '';
+  const conflictSuffix =
+    !repeat && conflicts.length > 0 ? ` • ${conflicts.length} clash${conflicts.length > 1 ? 'es' : ''}` : '';
+
   return (
-    <View style={[styles.item, styles.itemEvent]}>
-      <IconTile icon="📅" tone="good" />
-      <View style={styles.itemMain}>
-        <View style={styles.pillRow}>
-          <Pill text={event.source === 'google' ? 'Google Calendar' : 'Event'} tone="good" />
-          {repeat ? <Pill text="repeat" /> : null}
-          {!repeat && conflicts.length > 0 ? (
-            <Pill text={`${conflicts.length} clash${conflicts.length > 1 ? 'es' : ''}`} tone="warn" />
-          ) : null}
+    <View style={styles.card}>
+      <View style={styles.cardTop}>
+        <View style={styles.timeBlock}>
+          <Text style={styles.timeMain}>{time.main}</Text>
+          {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
         </View>
-        <Text style={styles.itemTitle}>{event.title}</Text>
-        <Text style={styles.itemMeta}>{describeWhen(at, end, allDay)}</Text>
-        {event.description ? (
-          <Text style={styles.itemBody} numberOfLines={2}>
-            {event.description}
-          </Text>
-        ) : null}
-        {!repeat && conflicts.length > 0 ? (
-          <Text style={styles.conflict}>Overlaps: {conflicts.map((c) => c.title).join(', ')}</Text>
-        ) : null}
+        {/* Calendar events are read-only data from Google — there is no
+            "done" state for the backend to persist, so this toggle, unlike
+            a reminder's, never does anything; it stays off and inert. */}
+        <Switch
+          value={false}
+          disabled
+          trackColor={{ false: colors.surfaceRaised, true: colors.success }}
+          thumbColor={colors.surface}
+        />
       </View>
+      <View style={styles.cardBottom}>
+        <Text style={styles.cardMeta} numberOfLines={2}>
+          {cardDateLabel(at, allDay)} • {event.title} • Event{untilSuffix}{repeatSuffix}{conflictSuffix}
+        </Text>
+      </View>
+      {event.description ? (
+        <Text style={styles.cardBody} numberOfLines={2}>
+          {event.description}
+        </Text>
+      ) : null}
+      {!repeat && conflicts.length > 0 ? (
+        <Text style={styles.conflict}>Overlaps: {conflicts.map((c) => c.title).join(', ')}</Text>
+      ) : null}
     </View>
   );
 }
@@ -532,8 +547,37 @@ function EventRow({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  pageTitle: { ...type.h1, fontSize: 30, lineHeight: 36, color: colors.text, marginBottom: spacing.sm },
+  syncRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  syncStatus: { ...type.small, color: colors.textMuted, flex: 1 },
+  syncButton: {
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceRaised,
+  },
+  syncButtonPressed: { backgroundColor: colors.border },
+  syncButtonText: { ...type.small, fontWeight: '700', color: colors.text },
+  filterRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg, flexWrap: 'wrap' },
+  chip: {
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chipActive: { backgroundColor: colors.text, borderColor: colors.text },
+  chipText: { ...type.small, fontWeight: '600', color: colors.textMuted },
+  chipTextActive: { color: colors.textOnDark },
   /** Floating "new reminder" action — same round-FAB convention used on
-   *  Notes, WhatsApp and Calls, bottom-right above the tab bar. */
+   *  Notes, WhatsApp, Calls and Documents, bottom-right above the tab bar. */
   fab: {
     position: 'absolute',
     right: spacing.lg,
@@ -546,39 +590,35 @@ const styles = StyleSheet.create({
     ...shadow.lifted,
   },
   fabPressed: { backgroundColor: colors.blue400 },
-  note: { ...type.small, color: colors.blue500, marginTop: spacing.md },
-  legend: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md, flexWrap: 'wrap' },
-  dayHeading: {
-    ...type.label,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  item: {
+  card: {
     ...edge,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderLeftWidth: 3,
+    borderRadius: radius.lg,
     padding: spacing.lg,
-    marginBottom: spacing.sm,
-    flexDirection: 'row',
-    gap: spacing.md,
-    alignItems: 'flex-start',
+    marginBottom: spacing.md,
+    ...shadow.soft,
   },
-  itemReminder: { borderLeftColor: colors.blue500 },
-  itemEvent: { borderLeftColor: colors.success },
-  itemMain: { flex: 1, gap: spacing.xs },
-  pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
-  itemTitle: { ...type.body, color: colors.text, fontWeight: '600' },
-  itemTitleDone: { textDecorationLine: 'line-through', color: colors.textMuted },
-  itemMeta: { ...type.small, color: colors.textMuted },
-  itemBody: { ...type.small, color: colors.text },
-  conflict: { ...type.small, color: colors.warningText },
-  itemActions: { gap: spacing.sm, alignItems: 'flex-end' },
+  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
+  timeBlock: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  timeMain: { fontSize: 32, lineHeight: 36, fontWeight: '800', color: colors.text },
+  timeMeridiem: { ...type.label, fontWeight: '700', color: colors.textMuted, marginBottom: 5 },
+  doneBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.successSoft,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+  },
+  doneBadgeText: { ...type.small, fontWeight: '700', color: colors.successText },
+  cardBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  cardMeta: { ...type.small, color: colors.textMuted, flex: 1 },
+  cardBody: { ...type.small, color: colors.text, marginTop: spacing.xs },
+  conflict: { ...type.small, color: colors.warningText, marginTop: spacing.xs },
+  cardActions: { flexDirection: 'row', gap: spacing.md },
   editActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xs },
-  action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.sm },
+  editCurrent: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
+  action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.xs },
   actionText: { ...type.small, color: colors.blue500, fontWeight: '600' },
   actionDanger: { color: colors.danger },
 });
