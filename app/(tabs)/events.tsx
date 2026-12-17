@@ -3,13 +3,23 @@ import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } 
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi } from '../../src/api/endpoints';
 import { entityId, type CalendarConnection, type CalendarEvent } from '../../src/api/types';
-import { Body, Button, Card, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill } from '../../src/components/ui';
-import { dayKey, describeWhen, isAllDay } from '../../src/lib/datetime';
+import { Button, Dialog, Empty, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import { MonthBanner } from '../../src/components/MonthBanner';
+import {
+  addDays,
+  describeWhen,
+  isAllDay,
+  mondayOf,
+  startOfDay,
+  timeLabel,
+  weekRangeLabel,
+  weekdayAbbrev,
+} from '../../src/lib/datetime';
 import { expandEventOccurrences } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
-import { colors, radius, spacing, type, edge } from '../../src/theme';
+import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /** One occurrence of a calendar event, ready to render. */
 interface Occurrence {
@@ -24,8 +34,71 @@ interface Occurrence {
 const UPCOMING_FORWARD_DAYS = 180;
 const PAST_BACK_DAYS = 90;
 
+/** Local calendar-day the occurrence is read as — UTC day for an all-day
+ *  entry (so it stays on the date its organiser picked), local day otherwise. */
+function dayBucketDate(occ: Occurrence): Date {
+  if (occ.allDay) return new Date(occ.at.getUTCFullYear(), occ.at.getUTCMonth(), occ.at.getUTCDate());
+  return startOfDay(occ.at);
+}
+
+function dayBucketKey(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+type AgendaRow =
+  | { kind: 'month'; key: string; date: Date }
+  | { kind: 'week'; key: string; weekStart: Date }
+  | { kind: 'day'; key: string; date: Date; occurrences: Occurrence[] };
+
+/**
+ * Lays occurrences into a day-by-day agenda: every Mon–Sun week gets its own
+ * range divider (even an empty one), a month banner appears the moment the
+ * day-by-day walk crosses into a new month (which can land mid-week), and
+ * only days that actually have something scheduled get their own row.
+ */
+function buildAgendaRows(occurrences: Occurrence[], windowStart: Date, windowEnd: Date): AgendaRow[] {
+  const byDay = new Map<string, Occurrence[]>();
+  for (const occ of occurrences) {
+    const key = dayBucketKey(dayBucketDate(occ));
+    const list = byDay.get(key);
+    if (list) list.push(occ);
+    else byDay.set(key, [occ]);
+  }
+
+  const rows: AgendaRow[] = [];
+  let currentMonthKey = '';
+  let cursor = mondayOf(windowStart);
+  const end = startOfDay(windowEnd);
+
+  while (cursor.getTime() <= end.getTime()) {
+    const weekStart = cursor;
+    rows.push({ kind: 'week', key: `week-${weekStart.getTime()}`, weekStart });
+
+    for (let i = 0; i < 7; i++) {
+      const day = addDays(weekStart, i);
+      if (day.getTime() > end.getTime()) break;
+
+      const monthKey = `${day.getFullYear()}-${day.getMonth()}`;
+      if (monthKey !== currentMonthKey) {
+        currentMonthKey = monthKey;
+        rows.push({ kind: 'month', key: `month-${monthKey}`, date: day });
+      }
+
+      const dayOccurrences = byDay.get(dayBucketKey(day));
+      if (dayOccurrences?.length) {
+        rows.push({ kind: 'day', key: `day-${day.getTime()}`, date: day, occurrences: dayOccurrences });
+      }
+    }
+
+    cursor = addDays(weekStart, 7);
+  }
+
+  return rows;
+}
+
 export default function Events() {
   const contentWidth = useContentWidth();
+  const fabBottomOffset = useFabBottomOffset();
   const data = useApi(
     async () => {
       const [eventsRes, connectionsRes] = await Promise.allSettled([
@@ -47,6 +120,11 @@ export default function Events() {
   const [showPast, setShowPast] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newWhen, setNewWhen] = useState('');
+  const [newError, setNewError] = useState<string | null>(null);
+  const [newBusy, setNewBusy] = useState(false);
 
   const connection: CalendarConnection | null = useMemo(() => {
     const list = data.data?.connections ?? [];
@@ -106,7 +184,12 @@ export default function Events() {
     return { upcoming: u, past: p.reverse() };
   }, [occurrences]);
 
-  const visible = showPast ? past : upcoming;
+  const agendaRows = useMemo(() => {
+    if (!upcoming.length) return [];
+    const windowStart = startOfDay(new Date());
+    const windowEnd = addDays(windowStart, UPCOMING_FORWARD_DAYS);
+    return buildAgendaRows(upcoming, windowStart, windowEnd);
+  }, [upcoming]);
 
   async function connectGoogle() {
     setNote(null);
@@ -127,7 +210,7 @@ export default function Events() {
     setBusy(true);
     try {
       await calendarApi.sync();
-      setNote('Sync queued. Pull down to refresh in a few seconds.');
+      setNote('Sync queued • pull down to refresh');
     } catch (err) {
       setNote(err instanceof ApiError ? err.message : 'Sync failed.');
     } finally {
@@ -145,89 +228,162 @@ export default function Events() {
     await data.reload({ silent: true });
   }
 
+  function closeNew() {
+    setNewOpen(false);
+    setNewTitle('');
+    setNewWhen('');
+    setNewError(null);
+  }
+
+  async function createNew() {
+    const trimmedTitle = newTitle.trim();
+    if (!trimmedTitle) {
+      setNewError('Give the event a name.');
+      return;
+    }
+    const parsed = parseLocalDateTime(newWhen.trim() || 'today');
+    if (!parsed) {
+      setNewError('Could not work out that date/time. Try something like "tomorrow at 3pm".');
+      return;
+    }
+    setNewError(null);
+    setNewBusy(true);
+    try {
+      let startAt: string;
+      let endAt: string;
+      if (parsed.hasExplicitTime) {
+        startAt = parsed.date.toISOString();
+        endAt = new Date(parsed.date.getTime() + 60 * 60 * 1000).toISOString();
+      } else {
+        // No clock time given — make it a whole-day entry, same UTC-midnight
+        // convention isAllDay() already reads back (see datetime.ts).
+        const dayStart = Date.UTC(parsed.date.getFullYear(), parsed.date.getMonth(), parsed.date.getDate());
+        startAt = new Date(dayStart).toISOString();
+        endAt = new Date(dayStart + 86_400_000).toISOString();
+      }
+      await calendarApi.createEvent({ title: trimmedTitle, startAt, endAt });
+      closeNew();
+      await data.reload({ silent: true });
+    } catch (err) {
+      setNewError(err instanceof ApiError ? err.message : 'Could not create the event.');
+    } finally {
+      setNewBusy(false);
+    }
+  }
+
   if (data.loading) return <Loading label="Loading events…" />;
 
-  let lastDay = '';
+  let lastPastDay = '';
 
   return (
-    <FlatList
-      style={styles.root}
-      contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
-      data={visible}
-      keyExtractor={(item) => item.id}
-      refreshControl={
-        <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
-      }
-      ListHeaderComponent={
-        <>
-          <Card>
-            <H2>Google Calendar</H2>
-            {!data.data?.googleConfigured ? (
-              <Body muted>
-                Not available — the backend has no Google OAuth credentials set.
-              </Body>
-            ) : connected ? (
-              <>
-                <View style={styles.pillRow}>
-                  <Pill text="Connected" tone="good" />
-                  {connection?.accountEmail ? <Pill text={connection.accountEmail} /> : null}
-                  <Pill text={`${occurrences.length} occurrences`} />
-                </View>
-                <Body muted>
-                  {connection?.lastSyncedAt
-                    ? `Last synced ${new Date(connection.lastSyncedAt).toLocaleString()}`
-                    : 'Not synced yet.'}
-                </Body>
-                <View style={{ height: spacing.md }} />
-                <Button title="Sync now" variant="secondary" onPress={syncNow} loading={busy} size="small" />
-              </>
-            ) : (
-              <>
-                <Body muted>Connect your Google account to see your calendar here.</Body>
-                <View style={{ height: spacing.md }} />
-                <Button title="Connect Google Calendar" onPress={connectGoogle} loading={busy} />
-              </>
-            )}
+    <View style={styles.root}>
+      <FlatList
+        style={{ flex: 1 }}
+        contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 88 }]}
+        data={showPast ? past : agendaRows}
+        keyExtractor={(item: any) => (showPast ? item.id : item.key)}
+        refreshControl={
+          <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
+        }
+        ListHeaderComponent={
+          <>
+            <View style={styles.syncRow}>
+              <Text style={styles.syncStatus}>
+                {!data.data?.googleConfigured
+                  ? 'Google Calendar not configured'
+                  : connected
+                    ? connection?.accountEmail
+                      ? `Synced · ${connection.accountEmail}`
+                      : 'Synced with Google Calendar'
+                    : 'Google Calendar not connected'}
+              </Text>
+              {data.data?.googleConfigured ? (
+                <Pressable
+                  onPress={connected ? syncNow : connectGoogle}
+                  disabled={busy}
+                  style={({ pressed }) => [styles.syncButton, pressed && styles.syncButtonPressed]}
+                >
+                  <Text style={styles.syncButtonText}>{connected ? 'Sync now' : 'Connect'}</Text>
+                </Pressable>
+              ) : null}
+            </View>
             {note ? <Text style={styles.note}>{note}</Text> : null}
             <ErrorNote
-              message={
-                data.error ?? (data.data?.eventsFailed ? 'Could not load calendar events.' : null)
+              message={data.error ?? (data.data?.eventsFailed ? 'Could not load calendar events.' : null)}
+            />
+
+            <View style={styles.toggleRow}>
+              <Toggle label={`Upcoming (${upcoming.length})`} active={!showPast} onPress={() => setShowPast(false)} />
+              <Toggle label={`Past (${past.length})`} active={showPast} onPress={() => setShowPast(true)} />
+            </View>
+          </>
+        }
+        ListEmptyComponent={
+          connected || !data.data?.googleConfigured ? (
+            <Empty
+              title={showPast ? 'No past events' : 'No upcoming events'}
+              hint={
+                showPast
+                  ? 'Events from the last 90 days appear here.'
+                  : 'Tap the + button to add one, or connect Google Calendar above.'
               }
             />
-          </Card>
+          ) : (
+            <Empty title="Nothing to show" hint="Connect Google Calendar above." />
+          )
+        }
+        renderItem={({ item }) => {
+          if (showPast) {
+            const occ = item as Occurrence;
+            const heading = weekdayAbbrev(occ.at) + ' ' + occ.at.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+            const showHeading = heading !== lastPastDay;
+            lastPastDay = heading;
+            return (
+              <>
+                {showHeading ? <Text style={styles.pastDayHeading}>{heading}</Text> : null}
+                <EventPill occurrence={occ} onUpdate={updateEvent} onDelete={removeEvent} />
+              </>
+            );
+          }
+          const row = item as AgendaRow;
+          if (row.kind === 'month') return <MonthBanner date={row.date} />;
+          if (row.kind === 'week') return <Text style={styles.weekLabel}>{weekRangeLabel(row.weekStart)}</Text>;
+          return <DayBlock date={row.date} occurrences={row.occurrences} onUpdate={updateEvent} onDelete={removeEvent} />;
+        }}
+      />
 
-          <View style={styles.toggleRow}>
-            <Toggle label={`Upcoming (${upcoming.length})`} active={!showPast} onPress={() => setShowPast(false)} />
-            <Toggle label={`Past (${past.length})`} active={showPast} onPress={() => setShowPast(true)} />
-          </View>
-        </>
-      }
-      ListEmptyComponent={
-        connected ? (
-          <Empty
-            title={showPast ? 'No past events' : 'No upcoming events'}
-            hint={
-              showPast
-                ? 'Events from the last 90 days appear here.'
-                : 'Add an event in Google Calendar, then Sync now. Google Reminders and Tasks are a separate service and do not sync.'
-            }
-          />
-        ) : (
-          <Empty title="Nothing to show" hint="Connect Google Calendar above." />
-        )
-      }
-      renderItem={({ item }) => {
-        const heading = dayKey(item.at, item.allDay);
-        const showHeading = heading !== lastDay;
-        lastDay = heading;
-        return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="New event"
+        onPress={() => setNewOpen(true)}
+        style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
+      >
+        <PlusIcon size={22} />
+      </Pressable>
+
+      <Dialog
+        visible={newOpen}
+        onClose={closeNew}
+        title="New event"
+        actions={
           <>
-            {showHeading ? <Text style={styles.dayHeading}>{heading}</Text> : null}
-            <EventCard occurrence={item} onUpdate={updateEvent} onDelete={removeEvent} />
+            <Pressable onPress={closeNew} style={styles.action} disabled={newBusy}>
+              <Text style={styles.actionText}>Cancel</Text>
+            </Pressable>
+            <Button title="Save" onPress={createNew} loading={newBusy} size="small" />
           </>
-        );
-      }}
-    />
+        }
+      >
+        <Field label="Title" value={newTitle} onChangeText={setNewTitle} placeholder="Team sync" />
+        <Field
+          label="When (leave blank for today, all day)"
+          value={newWhen}
+          onChangeText={setNewWhen}
+          placeholder="tomorrow at 3pm"
+        />
+        <ErrorNote message={newError} />
+      </Dialog>
+    </View>
   );
 }
 
@@ -243,7 +399,38 @@ function Toggle({ label, active, onPress }: { label: string; active: boolean; on
   );
 }
 
-function EventCard({
+/** Left-hand "Fri / 1" column, and its stack of event pills to the right. */
+function DayBlock({
+  date,
+  occurrences,
+  onUpdate,
+  onDelete,
+}: {
+  date: Date;
+  occurrences: Occurrence[];
+  onUpdate: (event: CalendarEvent, patch: Partial<CalendarEvent>) => Promise<void>;
+  onDelete: (event: CalendarEvent) => Promise<void>;
+}) {
+  return (
+    <View style={styles.dayBlock}>
+      <View style={styles.dayLabel}>
+        <Text style={styles.dayAbbrev}>{weekdayAbbrev(date)}</Text>
+        <Text style={styles.dayNumber}>{date.getDate()}</Text>
+      </View>
+      <View style={styles.dayPills}>
+        {occurrences.map((occ) => (
+          <EventPill key={occ.id} occurrence={occ} onUpdate={onUpdate} onDelete={onDelete} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** Closed: a single colored pill with just the title. Tapped: expands in
+ *  place to the full detail/edit panel the old EventCard used to show
+ *  permanently — kept, not reinvented, just tucked behind a tap so the
+ *  agenda reads as densely as the reference layout. */
+function EventPill({
   occurrence,
   onUpdate,
   onDelete,
@@ -254,7 +441,9 @@ function EventCard({
 }) {
   const { event, at, end, allDay, repeat } = occurrence;
   const conflicts = event.conflicts ?? [];
+  const tone = event.source === 'google' ? colors.success : colors.blue500;
 
+  const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(event.title);
   const [when, setWhen] = useState('');
@@ -282,7 +471,6 @@ function EventCard({
         setError('Could not work out that time. Try something like "tomorrow at 3pm".');
         return;
       }
-      // Reschedule keeps the event's own duration — only the start moves.
       const originalStart = new Date(event.startAt);
       const originalEnd = new Date(event.endAt);
       const durationMs =
@@ -319,88 +507,87 @@ function EventCard({
     }
   }
 
-  if (editing) {
-    return (
-      <View style={styles.item}>
-        <View style={styles.itemMain}>
-          <Field label="Title" value={title} onChangeText={setTitle} />
-          <Field
-            label="Reschedule to (leave blank to keep the current time)"
-            value={when}
-            onChangeText={setWhen}
-            placeholder="tomorrow at 3pm"
-          />
-          <Text style={styles.itemMeta}>Currently {describeWhen(at, end, allDay)}</Text>
-          <ErrorNote message={error} />
-          <View style={styles.editActions}>
-            <Pressable onPress={() => setEditing(false)} style={styles.action} disabled={busy}>
-              <Text style={styles.actionText}>Cancel</Text>
-            </Pressable>
-            <Button title="Save" onPress={save} loading={busy} size="small" />
-          </View>
-        </View>
-      </View>
-    );
-  }
-
   return (
-    <View style={styles.item}>
-      <IconTile icon="📅" tone={event.source === 'google' ? 'good' : 'warn'} />
-      <View style={styles.itemMain}>
-        <View style={styles.pillRow}>
-          <Pill
-            text={event.source === 'google' ? 'Google Calendar' : 'Local only'}
-            tone={event.source === 'google' ? 'good' : 'warn'}
-          />
-          {allDay ? <Pill text="all day" /> : null}
-          {repeat ? <Pill text="repeat" /> : null}
-          {!repeat && conflicts.length > 0 ? (
-            <Pill text={`${conflicts.length} clash${conflicts.length > 1 ? 'es' : ''}`} tone="warn" />
-          ) : null}
-        </View>
+    <View style={styles.pillWrap}>
+      <Pressable
+        onPress={() => setExpanded((v) => !v)}
+        style={({ pressed }) => [styles.pill, { backgroundColor: tone }, pressed && { opacity: 0.85 }]}
+      >
+        <Text style={styles.pillText} numberOfLines={1}>
+          {event.title}
+          {!allDay ? `  ·  ${timeLabel(at)}` : ''}
+        </Text>
+      </Pressable>
 
-        <Text style={styles.itemTitle}>{event.title}</Text>
-        <Text style={styles.itemMeta}>{describeWhen(at, end, allDay)}</Text>
-
-        {event.source !== 'google' ? (
-          <Text style={styles.localOnly}>
-            Not on Google Calendar, so it will not appear on your other devices.
-          </Text>
-        ) : null}
-
-        {event.description ? (
-          <Text style={styles.itemBody} numberOfLines={3}>
-            {event.description}
-          </Text>
-        ) : null}
-
-        {!repeat && conflicts.length > 0 ? (
-          <Text style={styles.conflict}>Overlaps: {conflicts.map((c) => c.title).join(', ')}</Text>
-        ) : null}
-
-        <ErrorNote message={error} />
-
-        {/* Edit and Delete act on the stored event, not a single projected
-            occurrence — same convention as the Reminders tab. */}
-        {repeat ? null : (
-          <View style={styles.itemActions}>
-            <Pressable onPress={startEdit} style={styles.action}>
-              <Text style={styles.actionText}>Edit</Text>
-            </Pressable>
-            <Pressable onPress={remove} style={styles.action} disabled={busy}>
-              <Text style={[styles.actionText, styles.actionDanger]}>{busy ? 'Deleting…' : 'Delete'}</Text>
-            </Pressable>
+      {expanded ? (
+        editing ? (
+          <View style={styles.detail}>
+            <Field label="Title" value={title} onChangeText={setTitle} />
+            <Field
+              label="Reschedule to (leave blank to keep the current time)"
+              value={when}
+              onChangeText={setWhen}
+              placeholder="tomorrow at 3pm"
+            />
+            <Text style={styles.detailMeta}>Currently {describeWhen(at, end, allDay)}</Text>
+            <ErrorNote message={error} />
+            <View style={styles.editActions}>
+              <Pressable onPress={() => setEditing(false)} style={styles.action} disabled={busy}>
+                <Text style={styles.actionText}>Cancel</Text>
+              </Pressable>
+              <Button title="Save" onPress={save} loading={busy} size="small" />
+            </View>
           </View>
-        )}
-      </View>
+        ) : (
+          <View style={styles.detail}>
+            <Text style={styles.detailMeta}>
+              {describeWhen(at, end, allDay)} · {event.source === 'google' ? 'Google Calendar' : 'Local only'}
+              {repeat ? ' · repeats' : ''}
+            </Text>
+            {event.source !== 'google' ? (
+              <Text style={styles.localOnly}>Not on Google Calendar, so it will not appear on your other devices.</Text>
+            ) : null}
+            {event.description ? (
+              <Text style={styles.detailBody} numberOfLines={4}>
+                {event.description}
+              </Text>
+            ) : null}
+            {!repeat && conflicts.length > 0 ? (
+              <Text style={styles.conflict}>Overlaps: {conflicts.map((c) => c.title).join(', ')}</Text>
+            ) : null}
+            <ErrorNote message={error} />
+            {repeat ? null : (
+              <View style={styles.editActions}>
+                <Pressable onPress={startEdit} style={styles.action}>
+                  <Text style={styles.actionText}>Edit</Text>
+                </Pressable>
+                <Pressable onPress={remove} style={styles.action} disabled={busy}>
+                  <Text style={[styles.actionText, styles.actionDanger]}>{busy ? 'Deleting…' : 'Delete'}</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        )
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surfaceAlt },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  note: { ...type.small, color: colors.blue500, marginTop: spacing.md },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl * 2, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  note: { ...type.small, color: colors.blue500, marginTop: spacing.sm },
+  syncRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
+  syncStatus: { ...type.small, color: colors.textMuted, flexShrink: 1, marginRight: spacing.md },
+  syncButton: {
+    ...edge,
+    backgroundColor: colors.surface,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+  },
+  syncButtonPressed: { backgroundColor: colors.surfaceRaised },
+  syncButtonText: { ...type.small, fontWeight: '700', color: colors.blue500 },
   toggleRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   toggle: {
     ...edge,
@@ -412,7 +599,38 @@ const styles = StyleSheet.create({
   toggleActive: { backgroundColor: colors.blue100 },
   toggleText: { ...type.small, color: colors.textMuted, fontWeight: '600' },
   toggleTextActive: { color: colors.text },
-  dayHeading: {
+
+  weekLabel: { ...type.small, color: colors.textMuted, marginTop: spacing.md, marginBottom: spacing.sm },
+
+  dayBlock: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md, alignItems: 'flex-start' },
+  dayLabel: { width: 40, alignItems: 'center' },
+  dayAbbrev: { ...type.label, color: colors.textMuted },
+  dayNumber: { fontSize: 22, lineHeight: 26, fontWeight: '700', color: colors.text },
+  dayPills: { flex: 1, gap: spacing.sm },
+
+  pillWrap: {},
+  pill: { borderRadius: radius.pill, paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
+  pillText: { ...type.body, color: colors.textOnDark, fontWeight: '600' },
+
+  detail: {
+    ...edge,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    marginTop: spacing.xs,
+    gap: spacing.xs,
+    ...shadow.soft,
+  },
+  detailMeta: { ...type.small, color: colors.textMuted },
+  detailBody: { ...type.small, color: colors.text },
+  conflict: { ...type.small, color: colors.warningText },
+  localOnly: { ...type.small, color: colors.warningText },
+  editActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xs },
+  action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.sm },
+  actionText: { ...type.small, color: colors.blue500, fontWeight: '600' },
+  actionDanger: { color: colors.danger },
+
+  pastDayHeading: {
     ...type.label,
     color: colors.textMuted,
     textTransform: 'uppercase',
@@ -420,28 +638,17 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     marginBottom: spacing.sm,
   },
-  item: {
-    ...edge,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.success,
-    padding: spacing.lg,
-    marginBottom: spacing.sm,
-    flexDirection: 'row',
-    gap: spacing.md,
-    alignItems: 'flex-start',
+
+  fab: {
+    position: 'absolute',
+    right: spacing.lg,
+    width: 56,
+    height: 56,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue500,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.lifted,
   },
-  itemMain: { flex: 1, gap: spacing.xs },
-  pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
-  itemTitle: { ...type.body, color: colors.text, fontWeight: '600' },
-  itemMeta: { ...type.small, color: colors.textMuted },
-  itemBody: { ...type.small, color: colors.text },
-  conflict: { ...type.small, color: colors.warningText },
-  localOnly: { ...type.small, color: colors.warningText },
-  itemActions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xs },
-  editActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xs },
-  action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.sm },
-  actionText: { ...type.small, color: colors.blue500, fontWeight: '600' },
-  actionDanger: { color: colors.danger },
+  fabPressed: { backgroundColor: colors.blue400 },
 });

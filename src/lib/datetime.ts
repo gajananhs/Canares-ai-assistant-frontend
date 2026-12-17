@@ -96,3 +96,54 @@ export function cardDateLabel(date: Date, allDay: boolean): string {
   });
   return label.toUpperCase();
 }
+
+/** Local midnight for the given day — a clean anchor for day-by-day math. */
+export function startOfDay(date: Date): Date {
+  const out = new Date(date);
+  out.setHours(0, 0, 0, 0);
+  return out;
+}
+
+/** A new Date `n` days from `date` (negative goes backward), time-of-day kept. */
+export function addDays(date: Date, n: number): Date {
+  const out = new Date(date);
+  out.setDate(out.getDate() + n);
+  return out;
+}
+
+/** The Monday (local midnight) of the Mon–Sun week containing `date`. */
+export function mondayOf(date: Date): Date {
+  const start = startOfDay(date);
+  // getDay(): 0 = Sunday .. 6 = Saturday. Days since the week's Monday.
+  const sinceMonday = (start.getDay() + 6) % 7;
+  return addDays(start, -sinceMonday);
+}
+
+/** "Fri" — the day-of-week abbreviation for an agenda row's left column. */
+export function weekdayAbbrev(date: Date): string {
+  return date.toLocaleDateString(undefined, { weekday: 'short' });
+}
+
+/** "January 2027" — a month banner's heading. */
+export function monthYearLabel(date: Date): string {
+  return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+}
+
+/**
+ * The collapsed-week divider label for the Mon–Sun week starting at
+ * `weekStart`, e.g. "4–10 Jan 2027" when the week sits inside one month, or
+ * "26 Apr – 2 May 2027" when it straddles two — matching how a day-by-day
+ * agenda marks a week's span whether or not anything is scheduled in it.
+ */
+export function weekRangeLabel(weekStart: Date): string {
+  const weekEnd = addDays(weekStart, 6);
+  const sameMonth = weekStart.getMonth() === weekEnd.getMonth() && weekStart.getFullYear() === weekEnd.getFullYear();
+  const year = weekEnd.getFullYear();
+  if (sameMonth) {
+    const month = weekEnd.toLocaleDateString(undefined, { month: 'short' });
+    return `${weekStart.getDate()}\u2013${weekEnd.getDate()} ${month} ${year}`;
+  }
+  const startLabel = weekStart.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const endLabel = weekEnd.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return `${startLabel} \u2013 ${endLabel} ${year}`;
+}
