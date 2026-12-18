@@ -1917,22 +1917,23 @@ const styles = StyleSheet.create({
   attachmentStatusError: { color: colors.dangerText },
   attachmentDismiss: { ...type.body, color: colors.textMuted, paddingHorizontal: spacing.xs },
 
-  /** The strip of page the composer floats on: same white as the thread
-   *  above it, with room on every side for the card's shadow to show. */
+  /** The strip the composer floats in. Transparent rather than an opaque
+   *  page-colored band, so whatever is scrolled up underneath it (e.g. a
+   *  run's error note) stays visible through it instead of being covered. */
   composerDock: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
-    backgroundColor: colors.page,
+    backgroundColor: 'transparent',
     maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
   },
-  /** The composer itself: one white, generously rounded card lifted off the
-   *  page by a soft shadow, holding the field and all of its buttons. This
-   *  is the one floating surface on the screen. */
+  /** The composer card itself: also transparent, for the same reason —
+   *  the border and shadow alone still mark its edges and lift it off the
+   *  page, without the solid white panel blocking what's behind it. */
   composerCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: 'transparent',
     borderRadius: 30,
     minHeight: COMPOSER_REST_HEIGHT,
     borderWidth: 1,
