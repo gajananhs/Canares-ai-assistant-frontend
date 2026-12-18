@@ -7,7 +7,6 @@ import type { Task, TaskPriority } from '../../src/api/types';
 import {
   Button,
   Dialog,
-  Empty,
   ErrorNote,
   Field,
   Loading,
@@ -241,9 +240,8 @@ export default function Tasks() {
 
         <ErrorNote message={error} />
 
-        {topLevel.length === 0 ? (
-          <Empty title="No tasks yet" hint="Press the + button to add your first one." />
-        ) : (
+        {/* An empty list shows nothing: no "No tasks yet" message. */}
+        {topLevel.length === 0 ? null : (
           <View style={styles.list}>
             {topLevel.map((t) => {
               const id = taskId(t);
