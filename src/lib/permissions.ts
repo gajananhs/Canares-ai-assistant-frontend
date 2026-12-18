@@ -33,25 +33,31 @@
  */
 import { Platform } from 'react-native';
 import * as Linking from 'expo-linking';
-import Constants, { AppOwnership } from 'expo-constants';
+import Constants, { AppOwnership, ExecutionEnvironment } from 'expo-constants';
 import { detectSpeech } from './speech';
 
 /**
  * True only inside the Expo Go client app — false in a real dev-client or
  * production build, where `expo-speech-recognition`'s native module is
- * actually compiled in. `executionEnvironment` alone can't tell these apart
- * (both report 'storeClient'), so this checks two Expo-Go-specific signals:
+ * actually compiled in.
  *
- *  - `expoGoConfig`, non-deprecated, populated only when running in Expo Go
- *    (null in a dev client or a production build) — the primary signal.
- *  - `appOwnership === 'expo'` as a fallback. It's marked deprecated and,
- *    per Expo's own SDK changelog ("Remove most of Constants.appOwnership"),
- *    may no longer be populated on some versions — which is exactly what
- *    happened here: this was the only signal checked at first, and it
- *    silently stayed false on-device even inside real Expo Go, so the
- *    import was still attempted and still crashed. Kept as a second signal
- *    rather than removed, in case it's still populated on some platform/SDK
- *    combination `expoGoConfig` isn't.
+ * `executionEnvironment` is the primary signal: it is 'storeClient' in Expo
+ * Go, and 'standalone' in any build EAS makes from this project (preview and
+ * production alike). The one case where 'storeClient' doesn't mean Expo Go
+ * is an `expo-dev-client` development build — this project has no
+ * `expo-dev-client` dependency and no `developmentClient` build profile, so
+ * that case doesn't arise here; if a dev-client profile is ever added, this
+ * check needs revisiting.
+ *
+ * `expoGoConfig` was tried first and dropped: its doc comment calls it
+ * non-deprecated and Expo-Go-only, but the actual getter returns the
+ * embedded manifest object (truthy) for ANY build that isn't using EAS
+ * Update — which this project isn't (no `updates`/`runtimeVersion` in
+ * app.config.js) — so it read true in real preview/production installs too,
+ * which is exactly why the mic always answered "needs the full app build"
+ * even inside the full app build. `appOwnership` is kept only as a last
+ * fallback for older/edge SDK combinations; per Expo's own changelog
+ * ("Remove most of Constants.appOwnership") it may not be populated at all.
  *
  * Expo Go ships only the standard Expo SDK's own native modules, never a
  * third-party one like this, so loading it there always throws "Cannot
@@ -59,7 +65,10 @@ import { detectSpeech } from './speech';
  * the app degrades to 'unsupported' instead of surfacing that as an error.
  */
 export function isExpoGo(): boolean {
-  return Constants.expoGoConfig != null || Constants.appOwnership === AppOwnership.Expo;
+  return (
+    Constants.executionEnvironment === ExecutionEnvironment.StoreClient ||
+    Constants.appOwnership === AppOwnership.Expo
+  );
 }
 
 export type PermissionKind = 'notifications' | 'microphone' | 'contacts';
