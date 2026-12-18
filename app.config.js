@@ -27,6 +27,14 @@ export default {
       // with a SecurityException without it; it is a normal-level permission,
       // granted at install with no prompt.
       permissions: ['android.permission.POST_NOTIFICATIONS', 'com.android.alarm.permission.SET_ALARM'],
+      // "pan" shifts the whole screen up so the focused field stays above
+      // the keyboard, instead of resizing the window. SDK 58's edge-to-edge
+      // default fought with React Native's own KeyboardAvoidingView under
+      // the default "resize" mode: the two disagreed on how much room the
+      // keyboard took, and the chat composer ended up rendered partly
+      // behind it while typing. With "pan", Android alone decides the
+      // shift and there's nothing left for KeyboardAvoidingView to fight.
+      softwareKeyboardLayoutMode: 'pan',
       blockedPermissions: [
         'android.permission.SYSTEM_ALERT_WINDOW',
         'android.permission.READ_EXTERNAL_STORAGE',

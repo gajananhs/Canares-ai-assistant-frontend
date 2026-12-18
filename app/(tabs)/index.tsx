@@ -1426,9 +1426,13 @@ export default function Assistant() {
   const sendDisabled = listening ? false : sending || !!activeRun || draft.trim().length < 1;
 
   return (
+    // Android now handles the keyboard itself (app.config.js sets
+    // softwareKeyboardLayoutMode: 'pan'), so this only needs to do anything
+    // on iOS — a second, RN-driven shift on top of Android's own was what
+    // left the composer sitting partly behind the keyboard while typing.
     <KeyboardAvoidingView
       style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
       {mode === 'chat' ? (
