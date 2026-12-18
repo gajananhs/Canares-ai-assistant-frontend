@@ -10,7 +10,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { Text, TextInput } from '../../src/components/Text';
 import { useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -193,21 +193,6 @@ function DialpadGlyph({ color = colors.textOnDark }: { color?: string }) {
   );
 }
 
-/** An address-book card: a rounded card with a person on it and index tabs
- *  down the side, for the Contacts half of the bar under the list. */
-function ContactsGlyph({ size = 24, color = colors.text, filled = false }: { size?: number; color?: string; filled?: boolean }) {
-  const inner = filled ? colors.page : color;
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Rect x={4} y={3} width={15} height={18} rx={3} fill={filled ? color : 'none'} stroke={color} strokeWidth={1.7} />
-      <Circle cx={11.5} cy={10} r={2.4} fill={filled ? inner : 'none'} stroke={inner} strokeWidth={1.5} />
-      <Path d="M7.5 17c.6-2.2 2.2-3.3 4-3.3s3.4 1.1 4 3.3" fill="none" stroke={inner} strokeWidth={1.5} strokeLinecap="round" />
-      <Line x1={21.2} y1={7} x2={21.2} y2={9.5} stroke={color} strokeWidth={1.7} strokeLinecap="round" />
-      <Line x1={21.2} y1={12.5} x2={21.2} y2={15} stroke={color} strokeWidth={1.7} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
 /** "2:05 pm" for today, "Yesterday" for yesterday, else the date as
  *  16/12/2026 — the same tiering a phone's own recent-calls list uses. */
 function formatCallListTime(iso?: string): string {
@@ -272,9 +257,10 @@ export default function Calls() {
   const [placingCall, setPlacingCall] = useState<string | null>(null); // number currently being dialled, or null
   const [callError, setCallError] = useState<string | null>(null);
 
-  /** The screen follows a phone's own call app. `tab` is the bar under the
-   *  list (Calls / Contacts); `filter` is the All / Missed switch in the
-   *  header, which only applies to the call log. */
+  /** The screen follows a phone's own call app. `tab` is which list is
+   *  showing, the call log or the saved contacts (switched from the header's
+   *  ⋮ menu); `filter` is the All / Missed switch in the header, which only
+   *  applies to the call log. */
   const [tab, setTab] = useState<'calls' | 'contacts'>('calls');
   const [filter, setFilter] = useState<'all' | 'missed'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -587,35 +573,24 @@ export default function Calls() {
         </Pressable>
       </View>
 
-      {/* Calls / Contacts, as the bar at the foot of a phone's call app. It
-          sits directly above this app's own navigation bar. */}
-      <View style={styles.tabs}>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityState={{ selected: tab === 'calls' }}
-          onPress={() => setTab('calls')}
-          style={styles.tabItem}
-        >
-          <PhoneIcon size={21} color={tab === 'calls' ? colors.text : colors.textMuted} filled={tab === 'calls'} />
-          <Text style={[styles.tabLabel, tab === 'calls' && styles.tabLabelActive]}>Calls</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityState={{ selected: tab === 'contacts' }}
-          onPress={() => setTab('contacts')}
-          style={styles.tabItem}
-        >
-          <ContactsGlyph size={23} color={tab === 'contacts' ? colors.text : colors.textMuted} filled={tab === 'contacts'} />
-          <Text style={[styles.tabLabel, tab === 'contacts' && styles.tabLabelActive]}>Contacts</Text>
-        </Pressable>
-      </View>
-
-      {/* The header's ⋮ menu: the two actions that used to be extra round
-          buttons floating over the list. */}
+      {/* The header's ⋮ menu: switching between the call log and the saved
+          contacts, and the two actions that used to be extra round buttons
+          floating over the list. */}
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.menuLayer}>
           <Pressable accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
           <View style={[styles.menu, { top: insets.top + 44 }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setMenuOpen(false);
+                setQuery('');
+                setTab(tab === 'calls' ? 'contacts' : 'calls');
+              }}
+              style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+            >
+              <Text style={styles.menuText}>{tab === 'calls' ? 'Contacts' : 'Call log'}</Text>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -865,7 +840,7 @@ const styles = StyleSheet.create({
   },
   avatarText: { fontSize: 16, fontWeight: '600', color: colors.blue500 },
   contactCall: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  /** The one floating button: the green keypad, bottom right above the bar. */
+  /** The one floating button: the green keypad, bottom right. */
   dialFab: {
     position: 'absolute',
     right: spacing.lg,
@@ -879,15 +854,6 @@ const styles = StyleSheet.create({
     ...shadow.soft,
   },
   dialFabPressed: { backgroundColor: '#0E9A30' },
-  tabs: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSoft,
-    backgroundColor: colors.surfaceAlt,
-  },
-  tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 9 },
-  tabLabel: { fontSize: 12, lineHeight: 15, color: colors.textMuted },
-  tabLabelActive: { color: colors.text, fontWeight: '500' },
   menuLayer: { flex: 1 },
   menu: {
     position: 'absolute',
