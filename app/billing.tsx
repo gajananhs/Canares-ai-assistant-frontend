@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../src/components/Text';
 import { Stack } from 'expo-router';
 import { ApiError } from '../src/api/client';
 import { subscriptions } from '../src/api/endpoints';
@@ -283,7 +284,7 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   note: { ...type.small, color: colors.success, marginBottom: spacing.md },
   pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', marginBottom: spacing.sm },

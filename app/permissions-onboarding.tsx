@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { router } from 'expo-router';
-import { AppState, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../src/components/Text';
 import { Body, Button, Card, H1, H2, Pill } from '../src/components/ui';
 import {
   checkPermission,
@@ -197,7 +198,7 @@ export default function PermissionsOnboarding() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surfaceAlt },
+  screen: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.xl, paddingTop: spacing.xxl, gap: spacing.lg, maxWidth: 480, alignSelf: 'center', width: '100%' },
   list: { gap: spacing.md },
   row: { gap: spacing.sm },

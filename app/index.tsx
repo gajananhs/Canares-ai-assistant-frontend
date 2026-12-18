@@ -39,5 +39,5 @@ export default function Index() {
 }
 
 const styles = StyleSheet.create({
-  splash: { flex: 1, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  splash: { flex: 1, backgroundColor: colors.page, alignItems: 'center', justifyContent: 'center' },
 });

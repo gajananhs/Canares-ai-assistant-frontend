@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import { useRouter } from 'expo-router';
 import { calls as callsApi, documents as documentsApi, reminders as remindersApi } from '../api/endpoints';
 import type { Call, DocumentItem, Reminder } from '../api/types';

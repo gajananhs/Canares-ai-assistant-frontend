@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { Text } from './Text';
 import { colors, spacing, type } from '../theme';
 
 /**

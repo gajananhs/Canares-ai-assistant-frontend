@@ -5,10 +5,9 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
+import { Text, TextInput } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { friendlyError } from '../../src/lib/errors';
 import {
@@ -20,7 +19,7 @@ import {
 import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
 import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
-import { Button, Card, Empty, ErrorNote, FileExcelIcon, FileImageIcon, FilePdfIcon, FileWordIcon, H2, IconTile, Loading, Pill, PlusIcon, StatStrip, useFabBottomOffset } from '../../src/components/ui';
+import { Button, Empty, ErrorNote, FileExcelIcon, FileImageIcon, FilePdfIcon, FileWordIcon, IconTile, Loading, Pill, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
@@ -128,8 +127,9 @@ export default function Documents() {
   }
 
   /**
-   * Re-runs extraction/summarization on the backend for a document stuck in
-   * `failed` — the existing, already-safe retry path (documentsService
+   * Re-runs extraction/summarization on the backend — for a document stuck
+   * in `failed`, or an image to be read afresh ("Re-read"). It is the
+   * existing, already-safe retry path (documentsService
    * .triggerAnalysis → re-enqueues the same idempotent worker job that ran on
    * upload; it clears and rewrites pages/chunks/analysis rather than
    * appending to them, so running it again can't duplicate anything).
@@ -301,17 +301,10 @@ export default function Documents() {
         </View>
       ) : null}
 
-      <Card>
-        <H2>Library</H2>
-        {docs.length > 0 ? (
-          <StatStrip
-            stats={[
-              { value: docs.filter((d) => d.status === 'completed').length, label: 'Processed' },
-              { value: docs.filter((d) => d.status === 'queued' || d.status === 'processing').length, label: 'Processing' },
-              { value: docs.filter((d) => d.status === 'failed').length, label: 'Needs review' },
-            ]}
-          />
-        ) : null}
+      {/* The library sits straight on the page — same white, no card
+          frame around it — as a plain list of files. */}
+      <View>
+        <Text style={styles.pageTitle}>Library</Text>
         {docs.length === 0 ? (
           <Empty title="No documents yet" hint="Upload one to get started." />
         ) : (
@@ -358,6 +351,15 @@ export default function Documents() {
                       {analyses[entityId(doc)]?.state === 'done' ? 'Re-analyze' : 'Analyze'}
                     </Text>
                   )}
+                  {/* An image is read by a vision model when it is uploaded;
+                      this runs that reading again — for a photo that was
+                      uploaded before image reading worked, or one whose
+                      description came out thin. */}
+                  {doc.status === 'completed' && (doc.mimeType ?? '').startsWith('image/') ? (
+                    <Text style={styles.action} onPress={() => retryProcessing(doc)}>
+                      {retryingId === entityId(doc) ? 'Reading…' : 'Re-read'}
+                    </Text>
+                  ) : null}
                   <Text style={[styles.action, styles.actionDanger]} onPress={() => remove(doc)}>
                     Delete
                   </Text>
@@ -418,7 +420,7 @@ export default function Documents() {
             </View>
           ))
         )}
-      </Card>
+      </View>
     </ScrollView>
 
       <Pressable
@@ -461,7 +463,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     ...type.small,
   },
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
+  pageTitle: { ...type.title, color: colors.text, marginBottom: spacing.sm },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: {
     borderBottomWidth: 1, borderBottomColor: colors.borderSoft,

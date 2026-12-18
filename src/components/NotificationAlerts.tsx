@@ -1,9 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { router } from 'expo-router';
-import { notifications as notificationsApi } from '../api/endpoints';
+import { notifications as notificationsApi, reminders as remindersApi } from '../api/endpoints';
+import { entityId } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { openNativeAlarm } from '../lib/nativeAlarm';
+import { ensureNativeAlarm, syncNativeAlarms } from '../lib/nativeAlarm';
+import { expandSimpleRecurrence } from '../lib/recurrence';
 import { refreshPushRegistrationIfGranted } from '../lib/pushNotifications';
 import { registerForWebPush } from '../lib/webPush';
 import { hasCompletedPermissionsOnboarding } from '../../app/permissions-onboarding';
@@ -62,20 +64,14 @@ function routeForNotification(data: Record<string, unknown> | undefined): string
  *    configured) — see pushNotifications.ts for why that can fail on
  *    native too.
  *
- * Both are gated on the same "Voice replies" toggle the Assistant tab
- * already has (speaking is opt-in there, so it stays opt-in everywhere).
+ * Speaking is gated on the "Voice replies" switch in Settings (it is opt-in
+ * for the assistant's own replies, so it stays opt-in everywhere).
  */
 export function NotificationAlerts() {
   const { user } = useAuth();
   const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
   const lastSeenIdRef = useRef<Set<string>>(new Set());
   const seededRef = useRef(false);
-  // A 'reminder_created' push can be handled twice for the same reminder —
-  // once by the foreground "received" listener (if the app happens to be
-  // open when it arrives) and again by the "response" listener (if the user
-  // then taps it) — so this tracks which notificationIds already opened the
-  // Clock app, to fire the native-alarm intent at most once per reminder.
-  const nativeAlarmHandledRef = useRef<Set<string>>(new Set());
   // Read by the foreground notification handler below (a ref, not state, so
   // changing it never needs to re-register the handler). Defaults true —
   // same default as the backend's own soundEnabled preference — so a device
@@ -96,26 +92,53 @@ export function NotificationAlerts() {
   }
 
   /**
-   * Reminders set from anywhere — this screen's own clock picker, the
-   * natural-language box, or the AI agent/voice assistant — all funnel
-   * through the same backend dispatch of a 'reminder_created' push, so this
-   * one place is enough to also open the device's own Clock app for all of
-   * them, rather than wiring each creation path separately.
+   * A reminder made by the assistant (chat, voice, WhatsApp) never passes
+   * through the Reminders screen, so the backend announces every new or
+   * rescheduled reminder with a 'reminder_created' push, and this turns it
+   * into an alarm in the phone's Clock app. ensureNativeAlarm itself makes
+   * sure one reminder becomes one alarm, however many times it is announced
+   * (received, then tapped) or whichever screen got there first.
    */
-  function maybeOpenNativeAlarm(data: Record<string, unknown> | undefined) {
+  function maybeSetNativeAlarm(data: Record<string, unknown> | undefined) {
     if (!data || data.type !== 'reminder_created') return;
-    const notificationId = typeof data.notificationId === 'string' ? data.notificationId : null;
-    if (notificationId) {
-      if (nativeAlarmHandledRef.current.has(notificationId)) return;
-      nativeAlarmHandledRef.current.add(notificationId);
-    }
     const metadata = (data.metadata ?? {}) as Record<string, unknown>;
     const title = typeof metadata.title === 'string' ? metadata.title : 'Reminder';
+    const reminderId = typeof metadata.reminderId === 'string' ? metadata.reminderId : null;
     const scheduledAtUtc = typeof metadata.scheduledAtUtc === 'string' ? metadata.scheduledAtUtc : null;
-    if (!scheduledAtUtc) return;
+    if (!reminderId || !scheduledAtUtc) return;
     const at = new Date(scheduledAtUtc);
     if (Number.isNaN(at.getTime())) return;
-    void openNativeAlarm(title, at);
+    void ensureNativeAlarm({ id: reminderId, title, at });
+  }
+
+  /**
+   * The Clock app can only be told an hour and a minute, so an alarm is
+   * only set once a reminder is within a day of being due (see
+   * nativeAlarm.ts). This is the catch-up: each time the app opens or comes
+   * back to the foreground, every scheduled reminder's next occurrence is
+   * offered again, and the ones that have come inside that day get their
+   * alarm then. It is also what covers a reminder whose push never arrived.
+   */
+  async function syncAlarmsFromReminders() {
+    if (Platform.OS !== 'android') return;
+    try {
+      const list = await remindersApi.list();
+      const now = new Date();
+      const dayAhead = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const requests = [];
+      for (const reminder of list) {
+        if (reminder.status !== 'scheduled') continue;
+        const first = new Date(reminder.scheduledAtUtc);
+        if (Number.isNaN(first.getTime())) continue;
+        const upcoming = expandSimpleRecurrence(first, reminder.recurrenceRule ?? 'none', now, dayAhead).find(
+          (date) => date.getTime() > now.getTime()
+        );
+        if (upcoming) requests.push({ id: entityId(reminder), title: reminder.title, at: upcoming });
+      }
+      await syncNativeAlarms(requests);
+    } catch {
+      /* best-effort — the next foreground or the push itself tries again */
+    }
   }
 
   async function checkForNew() {
@@ -153,11 +176,15 @@ export function NotificationAlerts() {
     if (!user) return;
     void checkForNew();
     void refreshSoundPreference();
+    void syncAlarmsFromReminders();
     // Settings' "Enable sound" toggle has no push of its own to this
     // listener, so pick up a change made while backgrounded the same way
     // MicrophoneCard re-checks its own permission: on returning to the app.
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refreshSoundPreference();
+      if (state === 'active') {
+        void refreshSoundPreference();
+        void syncAlarmsFromReminders();
+      }
     });
     return () => sub.remove();
   }, [user?.id]);
@@ -203,7 +230,7 @@ export function NotificationAlerts() {
 
       subscription = Notifications.addNotificationReceivedListener(async (event) => {
         const content = event.request?.content;
-        maybeOpenNativeAlarm(content?.data as Record<string, unknown> | undefined);
+        maybeSetNativeAlarm(content?.data as Record<string, unknown> | undefined);
         if (!(await voiceIsOn())) return;
         speakNotification(content?.title ?? 'Notification', content?.body ?? '');
       });
@@ -214,7 +241,7 @@ export function NotificationAlerts() {
       // launches) all funnel through the same handler here.
       responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
         const data = response.notification.request.content.data as Record<string, unknown> | undefined;
-        maybeOpenNativeAlarm(data);
+        maybeSetNativeAlarm(data);
         router.push(routeForNotification(data) as never);
       });
     });

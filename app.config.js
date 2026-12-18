@@ -22,7 +22,11 @@ export default {
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: '#EEF1F7',
       },
-      permissions: ['android.permission.POST_NOTIFICATIONS'],
+      // SET_ALARM is what lets a reminder land in the phone's own Clock app
+      // (see src/lib/nativeAlarm.ts). Android refuses the AlarmClock intent
+      // with a SecurityException without it; it is a normal-level permission,
+      // granted at install with no prompt.
+      permissions: ['android.permission.POST_NOTIFICATIONS', 'com.android.alarm.permission.SET_ALARM'],
       blockedPermissions: [
         'android.permission.SYSTEM_ALERT_WINDOW',
         'android.permission.READ_EXTERNAL_STORAGE',
@@ -46,6 +50,39 @@ export default {
         },
       ],
       'expo-status-bar',
+      // Roboto is built into the app rather than left to the phone: several
+      // Android makers replace the system font, so "the default font" is not
+      // the same face on every device. Registering the weights as one family
+      // is what lets a style say fontFamily 'Roboto' with any fontWeight
+      // (see src/theme.ts and src/components/Text.tsx).
+      [
+        'expo-font',
+        {
+          android: {
+            fonts: [
+              {
+                fontFamily: 'Roboto',
+                fontDefinitions: [
+                  { path: './assets/fonts/Roboto_400Regular.ttf', weight: 400 },
+                  { path: './assets/fonts/Roboto_400Regular_Italic.ttf', weight: 400, style: 'italic' },
+                  { path: './assets/fonts/Roboto_500Medium.ttf', weight: 500 },
+                  { path: './assets/fonts/Roboto_600SemiBold.ttf', weight: 600 },
+                  { path: './assets/fonts/Roboto_700Bold.ttf', weight: 700 },
+                ],
+              },
+            ],
+          },
+          ios: {
+            fonts: [
+              './assets/fonts/Roboto_400Regular.ttf',
+              './assets/fonts/Roboto_400Regular_Italic.ttf',
+              './assets/fonts/Roboto_500Medium.ttf',
+              './assets/fonts/Roboto_600SemiBold.ttf',
+              './assets/fonts/Roboto_700Bold.ttf',
+            ],
+          },
+        },
+      ],
       [
         'expo-splash-screen',
         {

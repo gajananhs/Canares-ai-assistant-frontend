@@ -4,12 +4,11 @@ import {
   Modal as RNModal,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   type TextInputProps,
   View,
   type ViewStyle,
 } from 'react-native';
+import { Text, TextInput } from './Text';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, edge, radius, shadow, spacing, type } from '../theme';
@@ -168,11 +167,15 @@ export function IconTile({
 
 /** The phone-handset glyph, Font Awesome's solid "phone" mark. Font Awesome's
  *  Free tier doesn't include a "regular" (outline) style for this glyph (only
- *  Pro does), so the inactive tab falls back to a plain stroked outline of
- *  the same solid path rather than a true matched outline design. Drawn as
- *  an SVG path rather than the ☎ emoji, which renders as a full-colour
- *  cartoon phone on Android's default font (Samsung's One UI especially) no
- *  matter what color is requested. */
+ *  Pro does), so the inactive tab draws the same path as an outline instead.
+ *  The outline is 44 units wide in a 512 box — the same line weight Font
+ *  Awesome's own "regular" icons use — so it sits level with the alarm,
+ *  folder and calendar outlines beside it in the tab bar rather than looking
+ *  hairline-thin next to them. The viewBox is padded on every side because a
+ *  stroke is centred on the path's edge and this path runs right up to the
+ *  box, so half the line would otherwise be cut off. Drawn as an SVG path
+ *  rather than the ☎ emoji, which renders as a full-colour cartoon phone on
+ *  Android's default font no matter what color is requested. */
 export function PhoneIcon({
   size = 22,
   color = colors.textOnDark,
@@ -185,11 +188,11 @@ export function PhoneIcon({
   const d =
     'M160.2 25C152.3 6.1 131.7-3.9 112.1 1.4l-5.5 1.5c-64.6 17.6-119.8 80.2-103.7 156.4 37.1 175 174.8 312.7 349.8 349.8 76.3 16.2 138.8-39.1 156.4-103.7l1.5-5.5c5.4-19.7-4.7-40.3-23.5-48.1l-97.3-40.5c-16.5-6.9-35.6-2.1-47 11.8l-38.6 47.2C233.9 335.4 177.3 277 144.8 205.3L189 169.3c13.9-11.3 18.6-30.4 11.8-47L160.2 25z';
   return (
-    <Svg width={size} height={size} viewBox="0 0 512 512">
+    <Svg width={size} height={size} viewBox="-26 -26 564 564">
       <Path
         fill={filled ? color : 'none'}
         stroke={filled ? 'none' : color}
-        strokeWidth={filled ? 0 : 18}
+        strokeWidth={filled ? 0 : 44}
         strokeLinejoin="round"
         d={d}
       />
@@ -262,14 +265,12 @@ export function RemindersIcon({
 }
 
 /**
- * The tasks glyph — a checklist card, drawn from plain rounded-rect/bar
- * primitives rather than a Font Awesome glyph (no exact path data on hand
- * for this one, and inventing path data risks a malformed/wrong-looking
- * icon). Inactive tab: a hollow card frame around three solid list bars.
- * Active tab: the same card filled solid, with the three bars cut out of it
- * via the even-odd fill rule, so they read as notches rather than a flat
- * fill — the same "frame vs solid" active/inactive pairing the other tab
- * icons use.
+ * The tasks glyph: a clipboard. Inactive is an outlined board with a solid
+ * clip; active is the same board filled in. It is drawn here in the rounded,
+ * heavy-lined manner of Font Awesome's "Jelly" clipboard rather than copied
+ * from it: Jelly is a Font Awesome Pro+ pack, so its path data is not
+ * something this project can fetch or ship without the owner's kit. Swap
+ * the three paths below for the kit's own if that is ever added.
  */
 export function TasksIcon({
   size = 22,
@@ -280,21 +281,22 @@ export function TasksIcon({
   color?: string;
   filled?: boolean;
 }) {
-  const outerSquare =
-    'M152 64H360C408.2 64 448 103.8 448 152V360C448 408.2 408.2 448 360 448H152C103.8 448 64 408.2 64 360V152C64 103.8 103.8 64 152 64Z';
-  const innerRing =
-    'M152 104H360C386.5 104 408 125.5 408 152V360C408 386.5 386.5 408 360 408H152C125.5 408 104 386.5 104 360V152C104 125.5 125.5 104 152 104Z';
-  const bars = 'M150 168H362V196H150Z' + 'M150 242H362V270H150Z' + 'M150 316H296V344H150Z';
+  const board =
+    'M148 96H364A76 76 0 0 1 440 172V412A76 76 0 0 1 364 488H148A76 76 0 0 1 72 412V172A76 76 0 0 1 148 96Z';
+  // A bite out of the board's top edge, a little larger than the clip, so
+  // the filled board and the clip sitting in it stay two distinct shapes.
+  const notch = 'M156 96H356A60 52 0 0 1 296 148H216A60 52 0 0 1 156 96Z';
+  const clip =
+    'M216 28H296A44 44 0 0 1 340 72V88A44 44 0 0 1 296 132H216A44 44 0 0 1 172 88V72A44 44 0 0 1 216 28Z';
+  const clipHole = 'M238 70a18 18 0 1 0 36 0a18 18 0 1 0 -36 0Z';
   return (
     <Svg width={size} height={size} viewBox="0 0 512 512">
       {filled ? (
-        <Path fill={color} fillRule="evenodd" d={outerSquare + bars} />
+        <Path fill={color} fillRule="evenodd" d={board + notch} />
       ) : (
-        <>
-          <Path fill={color} fillRule="evenodd" d={outerSquare + innerRing} />
-          <Path fill={color} d={bars} />
-        </>
+        <Path fill="none" stroke={color} strokeWidth={40} strokeLinejoin="round" d={board} />
       )}
+      <Path fill={color} fillRule="evenodd" d={clip + clipHole} />
     </Svg>
   );
 }
@@ -385,12 +387,14 @@ export function GearIcon({
 }) {
   const d =
     'M195.1 9.5C198.1-5.3 211.2-16 226.4-16l59.8 0c15.2 0 28.3 10.7 31.3 25.5L332 79.5c14.1 6 27.3 13.7 39.3 22.8l67.8-22.5c14.4-4.8 30.2 1.2 37.8 14.4l29.9 51.8c7.6 13.2 4.9 29.8-6.5 39.9L447 233.3c.9 7.4 1.3 15 1.3 22.7s-.5 15.3-1.3 22.7l53.4 47.5c11.4 10.1 14 26.8 6.5 39.9l-29.9 51.8c-7.6 13.1-23.4 19.2-37.8 14.4l-67.8-22.5c-12.1 9.1-25.3 16.7-39.3 22.8l-14.4 69.9c-3.1 14.9-16.2 25.5-31.3 25.5l-59.8 0c-15.2 0-28.3-10.7-31.3-25.5l-14.4-69.9c-14.1-6-27.2-13.7-39.3-22.8L73.5 432.3c-14.4 4.8-30.2-1.2-37.8-14.4L5.8 366.1c-7.6-13.2-4.9-29.8 6.5-39.9l53.4-47.5c-.9-7.4-1.3-15-1.3-22.7s.5-15.3 1.3-22.7L12.3 185.8c-11.4-10.1-14-26.8-6.5-39.9L35.7 94.1c7.6-13.2 23.4-19.2 37.8-14.4l67.8 22.5c12.1-9.1 25.3-16.7 39.3-22.8L195.1 9.5zM256.3 336a80 80 0 1 0 -.6-160 80 80 0 1 0 .6 160z';
+  // Padded for the same reason as PhoneIcon: the outline is centred on the
+  // path's edge, and this path already runs slightly past a 512 box.
   return (
-    <Svg width={size} height={size} viewBox="0 0 512 512">
+    <Svg width={size} height={size} viewBox="-40 -40 592 592">
       <Path
         fill={filled ? color : 'none'}
         stroke={filled ? 'none' : color}
-        strokeWidth={filled ? 0 : 18}
+        strokeWidth={filled ? 0 : 40}
         strokeLinejoin="round"
         d={d}
       />
@@ -414,11 +418,11 @@ export function AssistantIcon({
   const d =
     'M352 64C352 46.3 337.7 32 320 32C302.3 32 288 46.3 288 64L288 128L192 128C139 128 96 171 96 224L96 448C96 501 139 544 192 544L448 544C501 544 544 501 544 448L544 224C544 171 501 128 448 128L352 128L352 64zM160 432C160 418.7 170.7 408 184 408L216 408C229.3 408 240 418.7 240 432C240 445.3 229.3 456 216 456L184 456C170.7 456 160 445.3 160 432zM280 432C280 418.7 290.7 408 304 408L336 408C349.3 408 360 418.7 360 432C360 445.3 349.3 456 336 456L304 456C290.7 456 280 445.3 280 432zM400 432C400 418.7 410.7 408 424 408L456 408C469.3 408 480 418.7 480 432C480 445.3 469.3 456 456 456L424 456C410.7 456 400 445.3 400 432zM224 240C250.5 240 272 261.5 272 288C272 314.5 250.5 336 224 336C197.5 336 176 314.5 176 288C176 261.5 197.5 240 224 240zM368 288C368 261.5 389.5 240 416 240C442.5 240 464 261.5 464 288C464 314.5 442.5 336 416 336C389.5 336 368 314.5 368 288zM64 288C64 270.3 49.7 256 32 256C14.3 256 0 270.3 0 288L0 384C0 401.7 14.3 416 32 416C49.7 416 64 401.7 64 384L64 288zM608 256C590.3 256 576 270.3 576 288L576 384C576 401.7 590.3 416 608 416C625.7 416 640 401.7 640 384L640 288C640 270.3 625.7 256 608 256z';
   return (
-    <Svg width={size} height={size} viewBox="0 0 640 640">
+    <Svg width={size} height={size} viewBox="-20 -20 680 680">
       <Path
         fill={filled ? color : 'none'}
         stroke={filled ? 'none' : color}
-        strokeWidth={filled ? 0 : 22}
+        strokeWidth={filled ? 0 : 34}
         strokeLinejoin="round"
         d={d}
       />
@@ -445,6 +449,100 @@ export function BillingIcon({
     <Svg width={size} height={size} viewBox="0 0 512 512">
       <Path fill={color} d={d} />
     </Svg>
+  );
+}
+
+/**
+ * The icon for one navigation entry, chosen by the entry's glyph in
+ * NAV_GROUPS (app/(tabs)/_layout.tsx). The bottom bar, the desktop rail and
+ * the More screen all go through this one function, so an icon changed here
+ * changes everywhere at once — the More screen used to keep its own shorter
+ * list and so went on showing the bare ⚙ and ◈ characters for Settings and
+ * Billing after their icons had been drawn.
+ */
+export function NavIcon({
+  glyph,
+  size = 21,
+  color = colors.text,
+  filled = false,
+}: {
+  glyph: string;
+  size?: number;
+  color?: string;
+  filled?: boolean;
+}) {
+  switch (glyph) {
+    case '☎':
+      return <PhoneIcon size={size} color={color} filled={filled} />;
+    case '✆':
+      return <WhatsAppIcon size={size} color={color} filled={filled} />;
+    case '◷':
+      return <RemindersIcon size={size} color={color} filled={filled} />;
+    case '☑':
+      return <TasksIcon size={size} color={color} filled={filled} />;
+    case '✎':
+      return <NotesIcon size={size} color={color} filled={filled} />;
+    case '▦':
+      return <EventsIcon size={size} color={color} filled={filled} />;
+    case '▤':
+      return <DocumentsIcon size={size} color={color} filled={filled} />;
+    case '⚙':
+      return <GearIcon size={size} color={color} filled={filled} />;
+    case '◈':
+      return <BillingIcon size={size} color={color} filled={filled} />;
+    case '✦':
+      return <AssistantIcon size={size} color={color} filled={filled} />;
+    case '⋯':
+      return <MoreIcon size={size} color={color} />;
+    default:
+      return <Text style={{ fontSize: size - 1, fontWeight: '600', color }}>{glyph}</Text>;
+  }
+}
+
+/** Three dots in a row, for the More tab — drawn so it does not depend on
+ *  which symbol font a phone happens to have. */
+export function MoreIcon({ size = 22, color = colors.text }: { size?: number; color?: string }) {
+  const dot = Math.max(3, size * 0.19);
+  return (
+    <View style={{ width: size, height: size, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: dot * 0.75 }}>
+      {[0, 1, 2].map((i) => (
+        <View key={i} style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * A two-or-three way switch between views of one screen (Chat / Task
+ * history, Logs / Contacts): a pale pill track with the chosen option lifted
+ * onto white. It sits centred in the header in place of a page title.
+ */
+export function SegmentedToggle<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View style={styles.segmented} accessibilityRole="tablist">
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            onPress={() => onChange(option.value)}
+            style={[styles.segment, active && styles.segmentActive]}
+          >
+            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -634,19 +732,21 @@ export function Dialog({
 }) {
   return (
     <RNModal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      {/* No accessibilityRole here: react-native-web renders a role="button"
-          Pressable as an actual <button> on web, and any Dialog with Button
-          children (the normal case — see Cancel/confirm actions) would then
-          put real <button> elements inside this one, which browsers reject
-          as invalid HTML and React warns about. The backdrop is a dismiss
-          area, not a control someone tabs to, so it doesn't need the role. */}
-      <Pressable accessibilityLabel="Close dialog" style={styles.dialogBackdrop} onPress={onClose}>
-        <Pressable style={styles.dialogCard} onPress={(e) => e.stopPropagation()}>
+      {/* The dimmed backdrop is a sibling lying behind the card, not a
+          Pressable wrapped around it. Wrapped around, every touch that began
+          inside the card was first claimed by that outer Pressable, and on
+          Android a scrolling child (the time wheels in "New reminder") then
+          never got the drag, so it could not be scrolled at all. As a
+          sibling the backdrop only ever sees touches that land outside the
+          card, which is also exactly when it should close the dialog. */}
+      <View style={styles.dialogBackdrop}>
+        <Pressable accessibilityLabel="Close dialog" style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={styles.dialogCard}>
           {title ? <H2>{title}</H2> : null}
           <View style={styles.dialogBody}>{children}</View>
           {actions ? <View style={styles.dialogActions}>{actions}</View> : null}
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </RNModal>
   );
 }
@@ -698,7 +798,7 @@ export function SidebarSectionLabel({ children }: { children: React.ReactNode })
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surfaceAlt },
+  screen: { flex: 1, backgroundColor: colors.page },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -847,6 +947,16 @@ const styles = StyleSheet.create({
   },
   pageHeaderText: { gap: 2 },
   pageHeaderActions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.pill,
+    padding: 3,
+  },
+  segment: { paddingVertical: 7, paddingHorizontal: spacing.lg, borderRadius: radius.pill },
+  segmentActive: { backgroundColor: colors.surface, ...shadow.tiny },
+  segmentText: { ...type.body, color: colors.textMuted, fontWeight: '600' },
+  segmentTextActive: { color: colors.text },
   sidebarSectionLabel: {
     ...type.label,
     color: colors.textMuted,

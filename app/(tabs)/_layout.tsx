@@ -1,22 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
-import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type ColorValue } from 'react-native';
+import { Platform, Pressable, ScrollView, useWindowDimensions, View, type ColorValue } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
-import {
-  AssistantIcon,
-  BillingIcon,
-  DocumentsIcon,
-  EventsIcon,
-  GearIcon,
-  NotesIcon,
-  PhoneIcon,
-  RemindersIcon,
-  SidebarSectionLabel,
-  TasksIcon,
-  WhatsAppIcon,
-} from '../../src/components/ui';
+import { NavIcon, SidebarSectionLabel } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
 import { colors, shadow, spacing } from '../../src/theme';
 
@@ -25,7 +14,7 @@ import { colors, shadow, spacing } from '../../src/theme';
  * Knowledge/Account). One list drives both the desktop sidebar (grouped,
  * everything visible — see DesktopSidebarNav) and the Android "More" screen
  * (app/(tabs)/more.tsx, which filters this same list down to the items not
- * already pinned to the bottom bar or the header icons). `path` is the full
+ * already pinned to the bottom bar). `path` is the full
  * route href; `billing` lives outside the (tabs) group so it isn't a Tabs.Screen
  * name like the others.
  */
@@ -60,64 +49,59 @@ export const NAV_GROUPS: {
   },
 ];
 
+/** Height of the header's one row, when a screen puts something in it. */
+const HEADER_ROW_HEIGHT = 52;
+
 /**
- * Android-app-only: Notes and Settings move up here as header icons (see
- * `href: null` on their Tabs.Screen below) so the bottom bar isn't crowded.
- * Gated to native so the web app — where the tab bar/sidebar has plenty of
- * room and desktop users expect every section listed — is untouched.
+ * The header every tab shares. It carries no page title and no shortcut
+ * icons: the bottom bar (or the desktop rail) already says which section is
+ * open. What it does carry is whatever a screen hands it through
+ * `navigation.setOptions` — `headerTitle` is drawn centred (the Assistant's
+ * Chat / Task history switch, Calls' Logs / Contacts switch) and
+ * `headerRight` at the right edge. A screen that sets neither gets only the
+ * strip that keeps its content clear of the phone's status bar.
  */
-function HeaderCorner() {
-  const router = useRouter();
+function AppHeader({
+  options,
+}: {
+  options: {
+    headerTitle?: unknown;
+    headerRight?: unknown;
+  };
+}) {
+  const insets = useSafeAreaInsets();
+  const center =
+    typeof options.headerTitle === 'function'
+      ? (options.headerTitle as (props: { children: string; tintColor?: string }) => React.ReactNode)({
+          children: '',
+          tintColor: colors.text,
+        })
+      : null;
+  const right =
+    typeof options.headerRight === 'function'
+      ? (options.headerRight as (props: { tintColor?: string }) => React.ReactNode)({ tintColor: colors.text })
+      : null;
   return (
-    <View style={{ flexDirection: 'row', gap: 4, marginRight: 8 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Notes"
-        onPress={() => router.push('/(tabs)/notes')}
-        style={({ pressed }) => [
-          { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-          pressed && { backgroundColor: colors.surfaceRaised },
-        ]}
-      >
-        <NotesIcon size={18} color={colors.text} />
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Settings"
-        onPress={() => router.push('/(tabs)/settings')}
-        style={({ pressed }) => [
-          { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-          pressed && { backgroundColor: colors.surfaceRaised },
-        ]}
-      >
-        <Text style={{ fontSize: 18, color: colors.text }}>⚙</Text>
-      </Pressable>
+    <View style={{ backgroundColor: colors.page, paddingTop: insets.top }}>
+      {center || right ? (
+        <View style={{ height: HEADER_ROW_HEIGHT, alignItems: 'center', justifyContent: 'center' }}>
+          {center}
+          {right ? (
+            <View style={{ position: 'absolute', right: spacing.sm, top: 0, bottom: 0, justifyContent: 'center' }}>
+              {right}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
 
-/** Emoji glyphs keep the scaffold icon-library free. */
+/** A bottom-bar or rail icon: the outline when the tab is idle, the filled
+ *  form when it is the open one. Which drawing goes with which glyph lives
+ *  in NavIcon (src/components/ui.tsx), shared with the More screen. */
 function TabIcon({ glyph, color, focused }: { glyph: string; color: ColorValue; focused?: boolean }) {
-  // The phone, WhatsApp, reminders, tasks, notes, events, documents and
-  // settings glyphs get drawn icons instead of the ☎/✆/◷/☑/✎/▦/▤/⚙
-  // characters, which render as a full-colour cartoon (Android) or an
-  // unclear/generic tiny mark in most system fonts at these sizes — see
-  // PhoneIcon's, WhatsAppIcon's, RemindersIcon's, TasksIcon's, NotesIcon's,
-  // EventsIcon's, DocumentsIcon's and GearIcon's own comments.
-  // Each is Font Awesome's real matched regular (outline)/solid (filled)
-  // icon pair, swapped by `focused` — a true outline design, not a stroked
-  // hack — except Phone, WhatsApp and Settings, whose Free-tier "regular"
-  // style isn't available (see their own comments for the fallback used).
-  if (glyph === '☎') return <PhoneIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '✆') return <WhatsAppIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '◷') return <RemindersIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '☑') return <TasksIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '✎') return <NotesIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '▦') return <EventsIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '▤') return <DocumentsIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '⚙') return <GearIcon size={21} color={color as string} filled={focused} />;
-  if (glyph === '✦') return <AssistantIcon size={21} color={color as string} filled={focused} />;
-  return <Text style={{ fontSize: 20, fontWeight: '600', color }}>{glyph}</Text>;
+  return <NavIcon glyph={glyph} size={21} color={color as string} filled={focused} />;
 }
 
 /**
@@ -180,27 +164,7 @@ function DesktopSidebarNav() {
                   },
                 ]}
               >
-                {item.glyph === '☎' ? (
-                  <PhoneIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
-                ) : item.glyph === '✆' ? (
-                  <WhatsAppIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
-                ) : item.glyph === '◷' ? (
-                  <RemindersIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
-                ) : item.glyph === '✎' ? (
-                  <NotesIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
-                ) : item.glyph === '▦' ? (
-                  <EventsIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
-                ) : item.glyph === '▤' ? (
-                  <DocumentsIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
-                ) : item.glyph === '⚙' ? (
-                  <GearIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
-                ) : item.glyph === '◈' ? (
-                  <BillingIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
-                ) : item.glyph === '✦' ? (
-                  <AssistantIcon size={16} color={active ? colors.text : colors.textMuted} filled={active} />
-                ) : (
-                  <Text style={{ fontSize: 16, color: active ? colors.text : colors.textMuted }}>{item.glyph}</Text>
-                )}
+                <NavIcon glyph={item.glyph} size={16} color={active ? colors.text : colors.textMuted} filled={active} />
                 <Text style={{ fontSize: 14, fontWeight: '600', color: active ? colors.text : colors.textMuted }}>
                   {item.title}
                 </Text>
@@ -268,13 +232,8 @@ export default function TabsLayout() {
     <Tabs
       tabBar={sidebar ? (tabBarProps) => <SidebarTabBar {...tabBarProps} /> : undefined}
       screenOptions={{
-        headerStyle: { backgroundColor: colors.surfaceSunken },
-        headerShadowVisible: false,
-        headerTintColor: colors.text,
-        headerTitleStyle: { fontWeight: '600', fontSize: 15, color: colors.text },
-        // Android-app-only header icons (see HeaderCorner above); the web
-        // app keeps its default header with no right-side icons.
-        headerRight: Platform.OS !== 'web' ? () => <HeaderCorner /> : undefined,
+        // One shared header with no titles in it — see AppHeader above.
+        header: ({ options }) => <AppHeader options={options} />,
         // Deep blue on the pale blue pill; well past AA contrast.
         // text on blue100 measures 10.44:1, comfortably past AA (4.5:1).
         // blue500 on blue100 was only 3.09:1 and failed for low-vision users.
@@ -357,7 +316,7 @@ export default function TabsLayout() {
               marginVertical: 2,
             }
           : { flex: 1, borderRadius: 14, marginHorizontal: 1, marginVertical: 5, justifyContent: 'center' },
-        sceneStyle: { backgroundColor: colors.surfaceAlt },
+        sceneStyle: { backgroundColor: colors.page },
       }}
     >
       <Tabs.Screen
@@ -410,7 +369,7 @@ export default function TabsLayout() {
         options={{
           title: 'Notes',
           tabBarIcon: ({ color, focused }) => <TabIcon glyph="✎" color={color} focused={focused} />,
-          // Android app: reachable from the header icon instead of the bar
+          // Android app: reachable from the More tab's Productivity group
           // (href: null keeps the route/deep-link working, just hidden from
           // the tab bar). Web keeps it listed as a normal tab.
           href: Platform.OS !== 'web' ? null : undefined,
@@ -432,7 +391,7 @@ export default function TabsLayout() {
         name="more"
         options={{
           title: 'More',
-          tabBarIcon: ({ color }) => <TabIcon glyph="▸" color={color} />,
+          tabBarIcon: ({ color }) => <TabIcon glyph="⋯" color={color} />,
           // Android-app-only bottom-bar entry: a grouped directory of
           // everything that doesn't fit the bar (see more.tsx). The
           // desktop sidebar already lists every section directly via

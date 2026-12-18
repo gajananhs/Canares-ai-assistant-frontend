@@ -1,16 +1,15 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
-import { EventsIcon, H1, IconTile, NotesIcon, SidebarSectionLabel, WhatsAppIcon } from '../../src/components/ui';
+import { IconTile, NavIcon, SidebarSectionLabel } from '../../src/components/ui';
 import { colors, radius, spacing, type } from '../../src/theme';
 import { NAV_GROUPS } from './_layout';
 
 // Assistant/Calls/Reminders/Documents are already pinned to the bottom bar
-// (see _layout.tsx); listing them again here would just be noise. Notes and
-// Settings also have their own header-icon shortcuts, but stay listed below
-// too — this screen is meant to be the one complete, reliable directory, so
-// a section a person half-remembers is always findable here even if they
-// never noticed the smaller icons.
+// (see _layout.tsx); listing them again here would just be noise. Everything
+// else — Notes and Settings included, now that the header carries no
+// shortcut icons — is reached from this screen.
 const PRIMARY_TAB_NAMES = new Set(['index', 'calls', 'reminders', 'documents']);
 
 /**
@@ -28,7 +27,7 @@ export default function More() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <H1>More</H1>
+      <Text style={styles.pageTitle}>More</Text>
       {groups.map((group) => (
         <View key={group.label}>
           <SidebarSectionLabel>{group.label}</SidebarSectionLabel>
@@ -39,19 +38,7 @@ export default function More() {
               onPress={() => router.push(item.path as never)}
               style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             >
-              <IconTile
-                icon={
-                  item.glyph === '✆' ? (
-                    <WhatsAppIcon size={17} color={colors.text} />
-                  ) : item.glyph === '✎' ? (
-                    <NotesIcon size={17} color={colors.text} />
-                  ) : item.glyph === '▦' ? (
-                    <EventsIcon size={17} color={colors.text} />
-                  ) : (
-                    item.glyph
-                  )
-                }
-              />
+              <IconTile icon={<NavIcon glyph={item.glyph} size={17} color={colors.text} />} />
               <Text style={styles.rowTitle}>{item.title}</Text>
               <Text style={styles.chevron}>›</Text>
             </Pressable>
@@ -63,7 +50,7 @@ export default function More() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, paddingBottom: spacing.xl },
   row: {
     flexDirection: 'row',
@@ -76,6 +63,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  pageTitle: { ...type.title, color: colors.text },
   rowPressed: { backgroundColor: colors.surfaceRaised },
   rowTitle: { ...type.body, color: colors.text, fontWeight: '600', flex: 1 },
   chevron: { ...type.h2, color: colors.textMuted },

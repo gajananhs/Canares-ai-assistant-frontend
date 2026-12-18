@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -7,18 +7,18 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
+import { Text, TextInput } from '../../src/components/Text';
 import { useBottomTabBarHeight } from 'expo-router/js-tabs';
+import { useNavigation } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Body, Button, Card, Dialog, Empty, ErrorNote, Field, H2, IconTile, Loading, Pill, PhoneIcon, PlusIcon, MessageIcon, useFabBottomOffset } from '../../src/components/ui';
+import { Button, Dialog, ErrorNote, Field, IconTile, Loading, Pill, PhoneIcon, PlusIcon, MessageIcon, SegmentedToggle, useFabBottomOffset } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
-import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
+import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /** Opens the device contact picker (after the usual permission dance) and
@@ -173,10 +173,6 @@ function contactNameFor(number: string, contacts: Contact[]): string {
 
 export default function Calls() {
   const contentWidth = useContentWidth();
-  // Phone stays single column (each card full-width, as before); tablet and
-  // up pairs them up two-across — there's enough room once the content
-  // column itself is allowed to widen past 720 (see useContentWidth).
-  const twoCol = useBreakpoint() !== 'phone';
   const data = useApi(
     async () => {
       const [callsRes, contactsRes, smsRes] = await Promise.allSettled([
@@ -207,8 +203,27 @@ export default function Calls() {
   const [placingCall, setPlacingCall] = useState<string | null>(null); // number currently being dialled, or null
   const [callError, setCallError] = useState<string | null>(null);
 
-  const [callFilter, setCallFilter] = useState<'all' | 'missed'>('all');
+  /** Which of the screen's two lists is showing: the call log (with any
+   *  text messages under it) or the saved contacts. The switch itself sits
+   *  centred in the shared header — see the layout effect below. */
+  const [view, setView] = useState<'logs' | 'contacts'>('logs');
   const [detailCall, setDetailCall] = useState<Call | null>(null);
+
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerTitle: () => (
+        <SegmentedToggle
+          options={[
+            { value: 'logs', label: 'Logs' },
+            { value: 'contacts', label: 'Contacts' },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+      ),
+    });
+  }, [navigation, view]);
 
   /** Places a real outbound call via Twilio. The callee hears the same AI
    *  assistant an inbound caller would. */
@@ -322,7 +337,6 @@ export default function Calls() {
     setCallError(null);
   }
 
-  const visibleCalls = callFilter === 'missed' ? callLog.filter(isMissed) : callLog;
 
   return (
     <View style={styles.root}>
@@ -333,34 +347,9 @@ export default function Calls() {
     >
       <ErrorNote message={data.error} />
 
-      <View style={twoCol ? styles.cardGrid : undefined}>
-      <Card style={twoCol ? styles.gridCard : undefined}>
-        <View style={styles.segmented}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Show all calls"
-            onPress={() => setCallFilter('all')}
-            style={[styles.segment, callFilter === 'all' && styles.segmentActive]}
-          >
-            <Text style={[styles.segmentText, callFilter === 'all' && styles.segmentTextActive]}>All</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Show missed calls"
-            onPress={() => setCallFilter('missed')}
-            style={[styles.segment, callFilter === 'missed' && styles.segmentActive]}
-          >
-            <Text style={[styles.segmentText, callFilter === 'missed' && styles.segmentTextActive]}>Missed</Text>
-          </Pressable>
-        </View>
-
-        {visibleCalls.length === 0 ? (
-          <Empty
-            title={callFilter === 'missed' ? 'No missed calls' : 'No calls yet'}
-            hint={callFilter === 'missed' ? 'Calls the assistant couldn’t complete will show up here.' : 'Place a call or run a simulation to see one here.'}
-          />
-        ) : (
-          visibleCalls.map((call, i) => {
+      {view === 'logs' ? (
+        <>
+          {callLog.map((call, i) => {
             const number = otherPartyNumber(call);
             const { glyph, color } = callDirectionGlyph(call);
             const missed = isMissed(call);
@@ -393,59 +382,49 @@ export default function Calls() {
                 </View>
               </Pressable>
             );
-          })
-        )}
-      </Card>
+          })}
 
-      {smsMessages.length > 0 && (
-        <Card style={twoCol ? styles.gridCard : undefined}>
-          <H2>Text messages</H2>
-          <View style={styles.smsList}>
-            {smsMessages.map((msg, i) => (
-              <View key={entityId(msg) || String(i)} style={styles.row}>
-                <IconTile icon={msg.direction === 'inbound' ? '📥' : '📤'} />
-                <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle}>{msg.direction === 'inbound' ? msg.fromNumber : msg.toNumber}</Text>
-                  {msg.createdAt ? <Text style={styles.rowMeta}>{new Date(msg.createdAt).toLocaleString()}</Text> : null}
-                  <Text style={styles.rowBody}>{msg.body}</Text>
+          {smsMessages.length > 0 ? (
+            <>
+              <Text style={styles.sectionLabel}>Text messages</Text>
+              {smsMessages.map((msg, i) => (
+                <View key={entityId(msg) || String(i)} style={styles.row}>
+                  <IconTile icon={msg.direction === 'inbound' ? '📥' : '📤'} />
+                  <View style={styles.rowMain}>
+                    <Text style={styles.rowTitle}>{msg.direction === 'inbound' ? msg.fromNumber : msg.toNumber}</Text>
+                    {msg.createdAt ? <Text style={styles.rowMeta}>{new Date(msg.createdAt).toLocaleString()}</Text> : null}
+                    <Text style={styles.rowBody}>{msg.body}</Text>
+                  </View>
+                  {msg.status ? <Pill text={msg.status} /> : null}
                 </View>
-                {msg.status ? <Pill text={msg.status} /> : null}
+              ))}
+            </>
+          ) : null}
+        </>
+      ) : (
+        contacts.map((contact, i) => {
+          const id = entityId(contact) || String(i);
+          return (
+            <View key={id} style={styles.row}>
+              <IconTile icon="👤" />
+              <View style={styles.rowMain}>
+                <Text style={styles.rowTitle}>{contact.name}</Text>
+                <Text style={styles.rowMeta}>{contact.phoneNumber}</Text>
               </View>
-            ))}
-          </View>
-        </Card>
+              <View style={styles.contactRowActions}>
+                <Pill text={contact.vipRouting} />
+                <Button
+                  title="Call"
+                  variant="secondary"
+                  size="small"
+                  loading={placingCall === contact.phoneNumber}
+                  onPress={() => void placeCall(contact.phoneNumber, id)}
+                />
+              </View>
+            </View>
+          );
+        })
       )}
-
-      <Card style={twoCol ? styles.gridCard : undefined}>
-        <H2>Contacts</H2>
-        {contacts.length === 0 ? (
-          <Body muted>No VIP contacts configured.</Body>
-        ) : (
-          contacts.map((contact, i) => {
-            const id = entityId(contact) || String(i);
-            return (
-              <View key={id} style={styles.row}>
-                <IconTile icon="👤" />
-                <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle}>{contact.name}</Text>
-                  <Text style={styles.rowMeta}>{contact.phoneNumber}</Text>
-                </View>
-                <View style={styles.contactRowActions}>
-                  <Pill text={contact.vipRouting} />
-                  <Button
-                    title="Call"
-                    variant="secondary"
-                    size="small"
-                    loading={placingCall === contact.phoneNumber}
-                    onPress={() => void placeCall(contact.phoneNumber, id)}
-                  />
-                </View>
-              </View>
-            );
-          })
-        )}
-      </Card>
-      </View>
     </ScrollView>
 
       <Pressable
@@ -632,15 +611,9 @@ export default function Calls() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
-  // Tablet and up: the five cards pair up two-across instead of stacking
-  // full-width. Each Card keeps its own marginBottom for the gap between
-  // wrapped rows; space-between supplies the horizontal gutter between
-  // columns, so there's no calc()-style width math to keep in sync.
-  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  gridCard: { width: '48%' },
   phoneRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   phoneInput: {
     ...edge,
@@ -676,21 +649,8 @@ const styles = StyleSheet.create({
    *  did — green, distinct from the blue text/simulate FABs above it. */
   dialFab: { backgroundColor: colors.success },
   dialFabPressed: { backgroundColor: colors.successText },
-  /** All/Missed segmented toggle, styled after the phone app's own —
-   *  a light pill track with a raised white (or here, surface-colored)
-   *  selected segment, not our usual Pill status badge. */
-  segmented: {
-    flexDirection: 'row',
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.pill,
-    padding: 3,
-    alignSelf: 'center',
-    marginBottom: spacing.md,
-  },
-  segment: { paddingVertical: 6, paddingHorizontal: spacing.lg, borderRadius: radius.pill },
-  segmentActive: { backgroundColor: colors.surface, ...shadow.tiny },
-  segmentText: { ...type.small, color: colors.textMuted, fontWeight: '600' },
-  segmentTextActive: { color: colors.text },
+  /** A quiet heading between the call log and the text messages below it. */
+  sectionLabel: { ...type.label, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.xs },
   callRow: {
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSoft,
@@ -727,7 +687,6 @@ const styles = StyleSheet.create({
   },
   dialRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
   contactRowActions: { alignItems: 'flex-end', gap: spacing.xs },
-  smsList: { marginTop: spacing.md },
   result: {
     ...edge,
     marginTop: spacing.md,

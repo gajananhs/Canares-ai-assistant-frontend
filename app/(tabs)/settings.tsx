@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { AppState, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Text, TextInput } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { API_BASE_URL, ApiError } from '../../src/api/client';
@@ -17,6 +18,7 @@ import {
   type PermissionCheckResult,
 } from '../../src/lib/permissions';
 import { registerForWebPush } from '../../src/lib/webPush';
+import { storage, userScopedKey } from '../../src/lib/storage';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
@@ -102,6 +104,8 @@ export default function Settings() {
           data.setData(data.data ? { ...data.data, prefs: prefs as Record<string, unknown> } : data.data)
         }
       />
+
+      <VoiceRepliesCard userId={user?.id ?? null} />
 
       <MicrophoneCard />
 
@@ -343,8 +347,8 @@ function NotificationsCard({
       <H2>Notifications</H2>
       <View style={{ marginBottom: spacing.sm }}>
         <Body muted>
-          New WhatsApp messages, due reminders and upcoming events can alert you here. Turn on "Voice replies" in the
-          Assistant tab to have them read aloud too.
+          New WhatsApp messages, due reminders and upcoming events can alert you here. Turn on "Voice replies"
+          under Voice below to have them read aloud too.
         </Body>
       </View>
 
@@ -484,6 +488,51 @@ function NotificationsCard({
       </View>
 
       <ErrorNote message={prefError} />
+    </Card>
+  );
+}
+
+/** Same key the Assistant tab and the notification reader use (see
+ *  app/(tabs)/index.tsx and NotificationAlerts.tsx): '1' means on. */
+const VOICE_KEY_BASE = 'canaresai.voiceReplies';
+
+/**
+ * "Voice replies": whether the assistant reads its answers (and incoming
+ * alerts) aloud. This used to be a small text toggle under the chat box;
+ * it lives here now so the chat screen is only the conversation. The choice
+ * is kept on this device, per signed-in account. The Assistant tab re-reads
+ * it each time it comes back into view, so a change made here applies to
+ * the very next reply.
+ */
+function VoiceRepliesCard({ userId }: { userId: string | null }) {
+  const key = userScopedKey(VOICE_KEY_BASE, userId);
+  const [on, setOn] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void storage.get(key).then((saved) => {
+      if (!cancelled) setOn(saved === '1');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+
+  function change(next: boolean) {
+    setOn(next);
+    void storage.set(key, next ? '1' : '0');
+  }
+
+  return (
+    <Card>
+      <H2>Voice</H2>
+      <View style={{ marginBottom: spacing.sm }}>
+        <Body muted>
+          Reads the assistant's replies and new alerts aloud. When you ask by voice, it listens again after
+          answering, so you can keep talking.
+        </Body>
+      </View>
+      <SettingsToggle icon="🗣" label="Voice replies" value={on} onValueChange={change} />
     </Card>
   );
 }
@@ -734,7 +783,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   divider: { height: 1, backgroundColor: colors.borderSoft, marginVertical: spacing.md },
   row: {

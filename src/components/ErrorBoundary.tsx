@@ -1,5 +1,6 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
+import { Text } from './Text';
 import { Button, Card, H2 } from './ui';
 import { colors, spacing, type } from '../theme';
 
@@ -41,7 +42,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 }
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   message: { ...type.small, color: colors.textMuted, marginBottom: spacing.lg },
 });

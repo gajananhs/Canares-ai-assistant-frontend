@@ -5,10 +5,9 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
+import { Text, TextInput } from '../../src/components/Text';
 import { Body, Button, Empty, ErrorNote, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
 import { notes as notesApi } from '../../src/api/endpoints';
 import { friendlyError } from '../../src/lib/errors';
@@ -238,9 +237,7 @@ export default function Notes() {
           />
         ) : null}
 
-        {notes.length === 0 ? (
-          <Empty title="No notes yet" hint="Press the + button to write your first one." />
-        ) : visible.length === 0 ? (
+        {notes.length === 0 ? null : visible.length === 0 ? (
           <Empty title="Nothing matches" hint="Try a different word." />
         ) : (
           <View style={styles.list}>
@@ -281,10 +278,10 @@ export default function Notes() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, paddingBottom: spacing.xl },
   listHead: { marginBottom: spacing.md },
-  pageTitle: { ...type.h1, fontSize: 30, lineHeight: 36, color: colors.text },
+  pageTitle: { ...type.title, color: colors.text },
   pageSubtitle: { ...type.small, color: colors.textMuted, marginTop: 2 },
   saved: { ...type.small, color: colors.successText, marginBottom: spacing.sm },
   search: {

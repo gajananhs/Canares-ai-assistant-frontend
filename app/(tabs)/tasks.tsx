@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { tasks as tasksApi } from '../../src/api/endpoints';
 import type { Task, TaskPriority } from '../../src/api/types';
@@ -413,10 +414,10 @@ function TaskRow({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, alignSelf: 'center', width: '100%' },
   listHead: { marginBottom: spacing.md },
-  pageTitle: { ...type.h1, fontSize: 30, lineHeight: 36, color: colors.text },
+  pageTitle: { ...type.title, color: colors.text },
   pageSubtitle: { ...type.small, color: colors.textMuted, marginTop: 2 },
   list: { backgroundColor: colors.surface, borderRadius: radius.lg, ...edge, overflow: 'hidden' },
   row: {

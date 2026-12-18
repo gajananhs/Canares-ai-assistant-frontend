@@ -13,8 +13,12 @@
 import { Platform, type ViewStyle } from 'react-native';
 
 export const colors = {
-  // Canvas and surfaces — cool off-white, not stark white-on-white.
-  surfaceAlt: '#F3F5F9', // page background
+  // Every screen sits on plain white, the same white as its cards, so a
+  // card and the page behind it read as one surface (hairlines separate).
+  page: '#FFFFFF',
+  // A cool off-white for the few things that must still sit apart from a
+  // white surface: toggle tracks, pressed rows, indented sub-rows.
+  surfaceAlt: '#F3F5F9',
   surface: '#FFFFFF', // cards
   surfaceRaised: '#EEF1F7', // inputs, chips, pressed states, icon tiles
   surfaceSunken: '#FFFFFF', // header, tab bar — same white, separated by a hairline
@@ -26,6 +30,8 @@ export const colors = {
   // One accent: a precise steel blue, echoing the Canares "Union" mark.
   blue500: '#3E6FE0',
   blue400: '#6A90EB',
+  // The composer's send button: a soft blue disc with a dark arrow.
+  blue200: '#C3D5FB',
   blue100: '#E2E9FC',
 
   text: '#1C2333',
@@ -88,18 +94,18 @@ export const radius = {
   pill: 999,
 } as const;
 
-export const font = {
-  heading: 'SpaceGrotesk_600SemiBold',
-  headingBold: 'SpaceGrotesk_700Bold',
-  body: 'Inter_400Regular',
-  bodyMedium: 'Inter_500Medium',
-  bodySemiBold: 'Inter_600SemiBold',
-} as const;
-
-const fontFamily = Platform.select({
-  web: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
-  default: undefined,
-});
+/**
+ * One typeface for the whole app: Roboto. On Android it is built into the
+ * app (the expo-font plugin entry in app.config.js registers the weights as
+ * one family, so fontWeight picks the right file); on web it is loaded by
+ * app/+html.tsx, with the system stack behind it while it arrives.
+ * src/components/Text.tsx applies it to every Text and TextInput, so a
+ * style never has to name the family itself.
+ */
+export const fontFamily = Platform.select({
+  web: "Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
+  default: 'Roboto',
+}) as string;
 
 /** Monospace for IDs, timestamps and other machine-read values — web only. */
 const monoFamily = Platform.select({
@@ -108,6 +114,9 @@ const monoFamily = Platform.select({
 });
 
 export const type = {
+  // The one heading at the top of a screen (Reminders, Notes, Tasks, More,
+  // Library) — the same size on every screen that has one.
+  title: { fontFamily, fontSize: 26, lineHeight: 32, fontWeight: '700' as const },
   h1: { fontFamily, fontSize: 20, lineHeight: 26, fontWeight: '700' as const },
   h2: { fontFamily, fontSize: 16, lineHeight: 22, fontWeight: '600' as const },
   h3: { fontFamily, fontSize: 13, lineHeight: 18, fontWeight: '600' as const },

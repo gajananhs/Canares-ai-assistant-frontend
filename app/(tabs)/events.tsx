@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi } from '../../src/api/endpoints';
 import { entityId, type CalendarConnection, type CalendarEvent } from '../../src/api/types';
-import { Button, Dialog, Empty, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import { Button, Dialog, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
 import { MonthBanner } from '../../src/components/MonthBanner';
 import {
   addDays,
@@ -318,20 +319,9 @@ export default function Events() {
             </View>
           </>
         }
-        ListEmptyComponent={
-          connected || !data.data?.googleConfigured ? (
-            <Empty
-              title={showPast ? 'No past events' : 'No upcoming events'}
-              hint={
-                showPast
-                  ? 'Events from the last 90 days appear here.'
-                  : 'Tap the + button to add one, or connect Google Calendar above.'
-              }
-            />
-          ) : (
-            <Empty title="Nothing to show" hint="Connect Google Calendar above." />
-          )
-        }
+        // No ListEmptyComponent: an empty list is left empty — the Upcoming /
+        // Past counts above already say there is nothing, and the + button
+        // says what to do about it.
         renderItem={({ item }) => {
           if (showPast) {
             const occ = item as Occurrence;
@@ -574,7 +564,7 @@ function EventPill({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl * 2, maxWidth: 720, width: '100%', alignSelf: 'center' },
   note: { ...type.small, color: colors.blue500, marginTop: spacing.sm },
   syncRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },

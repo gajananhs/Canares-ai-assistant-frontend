@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -11,14 +11,14 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
+import { Text, TextInput } from '../../src/components/Text';
 import Svg, { Path } from 'react-native-svg';
 import Markdown from 'react-native-markdown-display';
+import { useFocusEffect, useNavigation } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { agent as agentApi, documents as documentsApi } from '../../src/api/endpoints';
 import { ApiError } from '../../src/api/client';
@@ -45,6 +45,7 @@ import {
   Loading,
   Pill,
   PlusIcon,
+  SegmentedToggle,
 } from '../../src/components/ui';
 import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -73,16 +74,23 @@ import {
 import { openPermissionSettings } from '../../src/lib/permissions';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
-import { colors, edge, radius, shadow, spacing, type } from '../../src/theme';
+import { colors, edge, fontFamily, radius, spacing, type } from '../../src/theme';
 
 const THREAD_ID_KEY_BASE = 'canaresai.agentThreadId';
 const VOICE_KEY_BASE = 'canaresai.voiceReplies';
 /** Matches the telephony agent's language so both sound the same. */
 const VOICE_LANG = 'en-IN';
-/** The composer input's height range — one line's worth up to about six,
- *  beyond which it scrolls internally instead of pushing the thread around. */
-const INPUT_MIN_HEIGHT = 34;
-const INPUT_MAX_HEIGHT = 140;
+/** The composer's text metrics. The field grows a line at a time, upward
+ *  (it is pinned to the bottom of the screen), to about six lines; past
+ *  that it scrolls inside itself instead of pushing the thread off screen. */
+const INPUT_FONT_SIZE = 16;
+const INPUT_LINE_HEIGHT = 22;
+const INPUT_MAX_LINES = 6;
+/** Height of the composer at rest: one row holding +, the field, mic, send. */
+const COMPOSER_REST_HEIGHT = 60;
+/** Vertical padding around the text once the composer has opened up. */
+const INPUT_OPEN_PAD_TOP = 16;
+const INPUT_OPEN_PAD_BOTTOM = 4;
 
 /**
  * There is no socket client in this app (see usePoll.ts) — a WhatsApp thread
@@ -495,26 +503,29 @@ function SendArrow() {
 }
 
 /** A microphone drawn from views; the app carries no icon font. */
-function MicGlyph({ listening }: { listening: boolean }) {
+function MicGlyph() {
   return (
     <View style={styles.mic}>
-      <View style={[styles.micCapsule, listening && styles.micCapsuleActive]} />
-      <View style={[styles.micBase, listening && styles.micBaseActive]} />
-      <View style={[styles.micStem, listening && styles.micBaseActive]} />
+      <View style={styles.micCapsule} />
+      <View style={styles.micBase} />
+      <View style={styles.micStem} />
     </View>
   );
 }
 
-/** Per-bar baseline heights (before the live level is added), so the five
- *  bars read as an uneven waveform rather than a flat row even at silence. */
-const WAVE_BAR_BASE = [0.35, 0.6, 0.9, 0.55, 0.3];
+/** Resting height of each bar, as a share of the tallest. Uneven on purpose,
+ *  so the row reads as a sound wave even in a silent moment. */
+const WAVE_BAR_BASE = [0.3, 0.5, 0.75, 1, 0.6, 0.85, 0.45, 0.7, 0.35];
+const WAVE_MIN_HEIGHT = 5;
+const WAVE_MAX_HEIGHT = 26;
 
 /**
- * A small animated "listening" waveform: five bars that always idle-pulse
- * (so there's visible life even where `level` never arrives — not every
- * platform/browser can meter input, see onLevel in speech.ts/nativeVoice.ts)
- * and additionally stretch toward `level` (0-1, live input volume) when it
- * does. Mounted only while actually listening — see its call site.
+ * The waveform shown inside the composer while the microphone is open, in
+ * the place the typed text would otherwise be. Each bar breathes on its own
+ * slow loop — so there is visible life even on a phone or browser that
+ * cannot report input volume (see onLevel in speech.ts/nativeVoice.ts) —
+ * and all of them stretch with `level` (0-1) when the volume is known, so
+ * the row visibly jumps as the person speaks.
  */
 function MicWave({ level }: { level: number }) {
   const idle = useRef(WAVE_BAR_BASE.map(() => new Animated.Value(0))).current;
@@ -523,8 +534,8 @@ function MicWave({ level }: { level: number }) {
     const loops = idle.map((value, i) =>
       Animated.loop(
         Animated.sequence([
-          Animated.timing(value, { toValue: 1, duration: 420 + i * 70, useNativeDriver: false }),
-          Animated.timing(value, { toValue: 0, duration: 420 + i * 70, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 1, duration: 380 + (i % 4) * 90, useNativeDriver: false }),
+          Animated.timing(value, { toValue: 0, duration: 380 + (i % 4) * 90, useNativeDriver: false }),
         ])
       )
     );
@@ -538,10 +549,12 @@ function MicWave({ level }: { level: number }) {
     <View style={styles.micWave} accessibilityElementsHidden importantForAccessibility="no">
       {idle.map((value, i) => {
         const base = WAVE_BAR_BASE[i];
+        // Silent: each bar idles between 35% and 60% of its own resting
+        // share. Speaking: `level` lifts every bar toward full height.
         const height = Animated.add(
-          value.interpolate({ inputRange: [0, 1], outputRange: [base * 0.5, base] }),
-          level * 0.6
-        ).interpolate({ inputRange: [0, 1.3], outputRange: [4, 22], extrapolate: 'clamp' });
+          value.interpolate({ inputRange: [0, 1], outputRange: [base * 0.35, base * 0.6] }),
+          level * base * 0.7
+        ).interpolate({ inputRange: [0, 1], outputRange: [WAVE_MIN_HEIGHT, WAVE_MAX_HEIGHT], extrapolate: 'clamp' });
         return <Animated.View key={i} style={[styles.micWaveBar, { height }]} />;
       })}
     </View>
@@ -597,38 +610,47 @@ function StopCircleIcon({ size = 16, color = colors.blue500 }: { size?: number; 
   );
 }
 
-/** Markdown styling for assistant replies, built from this app's own type
- *  scale and palette rather than the library's defaults, so a reply reads
- *  like the rest of the app (headings, bold, lists, links, code, tables). */
+/** Markdown styling for assistant replies, in this app's palette and
+ *  typeface. The sizes are a reading size — 16 on a 24 line — a step up
+ *  from the 13 the rest of the app uses for labels and lists, because a
+ *  reply is prose someone reads through, not a row someone scans. */
 const markdownStyles = StyleSheet.create({
-  body: { ...type.body, color: colors.text },
-  heading1: { ...type.h1, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
-  heading2: { ...type.h2, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
-  heading3: { ...type.h3, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
-  heading4: { ...type.h3, color: colors.text, marginTop: spacing.xs, marginBottom: 2 },
+  body: { fontFamily, fontSize: 16, lineHeight: 24, fontWeight: '400', color: colors.text },
+  heading1: { fontFamily, fontSize: 22, lineHeight: 28, fontWeight: '700', color: colors.text, marginTop: spacing.md, marginBottom: spacing.xs },
+  heading2: { fontFamily, fontSize: 19, lineHeight: 26, fontWeight: '700', color: colors.text, marginTop: spacing.md, marginBottom: spacing.xs },
+  heading3: { fontFamily, fontSize: 17, lineHeight: 24, fontWeight: '600', color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  heading4: { fontFamily, fontSize: 16, lineHeight: 24, fontWeight: '600', color: colors.text, marginTop: spacing.xs, marginBottom: 2 },
   strong: { fontWeight: '700' },
   em: { fontStyle: 'italic' },
-  paragraph: { marginTop: 0, marginBottom: spacing.sm },
+  paragraph: { marginTop: 0, marginBottom: spacing.md },
   bullet_list: { marginBottom: spacing.sm },
   ordered_list: { marginBottom: spacing.sm },
-  list_item: { flexDirection: 'row', marginBottom: 2 },
-  bullet_list_icon: { ...type.body, color: colors.textMuted, marginRight: spacing.xs },
-  ordered_list_icon: { ...type.body, color: colors.textMuted, marginRight: spacing.xs },
+  list_item: { flexDirection: 'row', marginBottom: 4 },
+  bullet_list_icon: { fontFamily, fontSize: 16, lineHeight: 24, color: colors.textMuted, marginRight: spacing.sm },
+  ordered_list_icon: { fontFamily, fontSize: 16, lineHeight: 24, color: colors.textMuted, marginRight: spacing.sm },
   link: { color: colors.blue500, textDecorationLine: 'underline' },
   code_inline: {
     ...type.mono,
+    fontSize: 13.5,
+    lineHeight: 20,
     backgroundColor: colors.surfaceRaised,
+    borderWidth: 0,
     paddingHorizontal: 4,
+    paddingVertical: 0,
     borderRadius: radius.sm,
   },
   code_block: {
     ...type.mono,
+    fontSize: 13.5,
+    lineHeight: 20,
     backgroundColor: colors.surfaceRaised,
     borderRadius: radius.md,
     padding: spacing.sm,
   },
   fence: {
     ...type.mono,
+    fontSize: 13.5,
+    lineHeight: 20,
     backgroundColor: colors.surfaceRaised,
     borderRadius: radius.md,
     padding: spacing.sm,
@@ -641,8 +663,8 @@ const markdownStyles = StyleSheet.create({
   },
   hr: { backgroundColor: colors.borderSoft, height: 1, marginVertical: spacing.sm },
   table: { ...edge, borderRadius: radius.md },
-  th: { ...type.small, color: colors.textMuted, fontWeight: '700', padding: spacing.xs },
-  td: { ...type.small, color: colors.text, padding: spacing.xs },
+  th: { fontFamily, fontSize: 14, lineHeight: 20, color: colors.textMuted, fontWeight: '700', padding: spacing.sm },
+  td: { fontFamily, fontSize: 14, lineHeight: 20, color: colors.text, padding: spacing.sm },
 });
 
 /** Copy, and (only when the platform can speak) read-aloud — the two real
@@ -709,16 +731,12 @@ export default function Assistant() {
   const [threadError, setThreadError] = useState<string | null>(null);
 
   const [draft, setDraft] = useState('');
-  /** Tracks the input's content height so it grows with longer messages
-   *  (clamped in the render below) instead of staying pinned to one row. */
-  const [inputHeight, setInputHeight] = useState(INPUT_MIN_HEIGHT);
+  /** Web only: the text's natural height, measured from the textarea (see
+   *  the layout effect below). A browser textarea does not grow on its own;
+   *  Android's multiline field does, so native never reads this. */
+  const [webTextHeight, setWebTextHeight] = useState(INPUT_LINE_HEIGHT);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  /** The one real stand-in for a reference chat product's "Think" control:
-   *  the agent API already accepts `mode: 'plan_only'`, which has the
-   *  assistant stop after planning instead of carrying out the steps. Off
-   *  (plain `auto`) by default, same as before this existed. */
-  const [planOnly, setPlanOnly] = useState(false);
 
   /** The one document being uploaded/processed from this tab's own "+"
    *  button. Uses the same /documents/upload pipeline and OCR/extraction
@@ -895,6 +913,11 @@ export default function Assistant() {
   const voiceRef = useRef<{ name: string; lang: string } | null>(null);
   /** True while a turn that began with the microphone is in flight. */
   const handsFreeRef = useRef(false);
+  /** What to do with the words once listening ends. 'send' (the default,
+   *  and what a pause or the Send button means) posts them straight away;
+   *  'draft' (the Stop button) drops them into the field to be read over
+   *  and edited first. */
+  const voiceResultRef = useRef<'send' | 'draft'>('send');
   const spokenIdsRef = useRef<Set<string>>(new Set());
   /** Replies restored from storage are older than this and must stay silent. */
   const openedAtRef = useRef(Date.now());
@@ -1020,7 +1043,7 @@ export default function Assistant() {
         message,
         threadId: threadId ?? undefined,
         clientKey: newClientKey(),
-        mode: planOnly ? 'plan_only' : 'auto',
+        mode: 'auto',
         documentIds: attachedDocumentId ? [attachedDocumentId] : undefined,
       });
       if (!threadId) {
@@ -1054,10 +1077,6 @@ export default function Assistant() {
 
   useEffect(() => {
     draftRef.current = draft;
-    // Every clearing path (send, voice dictation) sets draft back to '' —
-    // catching it here, rather than resetting inputHeight at each call site,
-    // means the box always snaps back to one line once it's actually empty.
-    if (draft === '') setInputHeight(INPUT_MIN_HEIGHT);
   }, [draft]);
 
   /**
@@ -1108,21 +1127,39 @@ export default function Assistant() {
       setCanSpeak(true);
     }
     setSpeechReady(true);
-
-    // Restore the sound preference, but treat it as switched on *now* so an
-    // old reply sitting in the restored thread is never read out on load.
-    void storage.get(voiceKey).then((saved) => {
-      if (saved === '1') {
-        voiceOnAtRef.current = Date.now();
-        setVoiceOn(true);
-      }
-    });
     return () => {
       unsubscribeVoices();
       stopAllSpeaking();
       listenerRef.current?.abort();
     };
-  }, [voiceKey]);
+  }, []);
+
+  // "Voice replies" is switched in Settings now, on another tab, while this
+  // screen stays mounted behind it — so the saved choice is read again every
+  // time this tab comes back into view, not once at start. Turning it on
+  // counts from *now*: an older reply already sitting in the thread is never
+  // read out just because the switch was flipped.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void storage.get(voiceKey).then((saved) => {
+        if (cancelled) return;
+        const wantOn = saved === '1';
+        setVoiceOn((on) => {
+          if (wantOn && !on) voiceOnAtRef.current = Date.now();
+          if (!wantOn && on) {
+            stopAllSpeaking();
+            setSpeaking(false);
+            handsFreeRef.current = false;
+          }
+          return wantOn;
+        });
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [voiceKey])
+  );
 
   /** Tap to talk; tapping again while listening stops it. */
   const toggleListening = useCallback(() => {
@@ -1139,6 +1176,12 @@ export default function Assistant() {
     const handlers = {
       lang: VOICE_LANG,
       onResult: (transcript: string) => {
+        if (voiceResultRef.current === 'draft') {
+          // Stop was pressed: keep the words in the field for editing.
+          setDraft((current) => (current.trim() ? `${current.trimEnd()} ${transcript}` : transcript));
+          inputRef.current?.focus();
+          return;
+        }
         handsFreeRef.current = true;
         setDraft('');
         sendRef.current(transcript);
@@ -1162,10 +1205,18 @@ export default function Assistant() {
       return;
     }
     listenerRef.current = listener;
+    voiceResultRef.current = 'send';
     setListening(true);
     setMicLevel(0);
     listener.start();
   }, [listening]);
+
+  /** Ends listening from one of the composer's two buttons: Stop keeps the
+   *  words in the field, Send posts them. */
+  const finishListening = useCallback((then: 'send' | 'draft') => {
+    voiceResultRef.current = then;
+    listenerRef.current?.stop();
+  }, []);
 
   useEffect(() => {
     startListeningRef.current = toggleListening;
@@ -1209,23 +1260,9 @@ export default function Assistant() {
     }
   }, [messages, voiceOn, canSpeak]);
 
-  const toggleVoice = useCallback(() => {
-    setVoiceOn((on) => {
-      if (on) {
-        stopAllSpeaking();
-        setSpeaking(false);
-        handsFreeRef.current = false;
-      } else {
-        voiceOnAtRef.current = Date.now();
-      }
-      void storage.set(voiceKey, on ? '0' : '1');
-      return !on;
-    });
-  }, [voiceKey]);
-
-/** The explicit per-message "read aloud" button — works on any assistant
+  /** The explicit per-message "read aloud" button — works on any assistant
    *  message, not just the latest, and is independent of the `voiceOn`
-   *  auto-read toggle. Tapping the same message again stops it. */
+   *  auto-read setting. Tapping the same message again stops it. */
   const toggleSpeakMessage = useCallback(
     (id: string, content: string) => {
       if (manualSpeakingId === id) {
@@ -1296,8 +1333,76 @@ export default function Assistant() {
     }
   }
 
+  // The Chat / Task history switch lives in the shared header, centred, where
+  // a page title would otherwise be (see AppHeader in _layout.tsx); "start a
+  // new conversation" sits at the header's right edge while there is a
+  // conversation to leave.
+  const navigation = useNavigation();
+  const hasMessages = messages.length > 0;
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerTitle: () => (
+        <SegmentedToggle
+          options={[
+            { value: 'chat', label: 'Chat' },
+            { value: 'history', label: 'Task history' },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
+      ),
+      headerRight:
+        mode === 'chat' && hasMessages
+          ? () => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="New conversation"
+                onPress={startNewConversation}
+                hitSlop={6}
+                style={({ pressed }) => [styles.newChatButton, pressed && styles.pressed]}
+              >
+                <PlusIcon size={18} color={colors.text} />
+              </Pressable>
+            )
+          : undefined,
+    });
+    // startNewConversation only touches setters and threadKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigation, mode, hasMessages, threadKey]);
+
   const activeRunId = activeRun ? entityId(activeRun) : null;
   const micDisabled = sending || !!activeRun;
+  /**
+   * The composer has two shapes. At rest it is one row: +, the field, mic,
+   * send. Once there is text it opens up: the text takes the full width on
+   * top and grows upward line by line, with the buttons in a row beneath.
+   * Listening always uses the one-row shape, with the waveform where the
+   * text would be.
+   */
+  const composerOpen = !listening && draft.length > 0;
+
+  // Web only: a textarea keeps whatever height it is given, so the text's
+  // natural height is measured (by collapsing the box for an instant and
+  // reading how far its content runs) each time the text or shape changes.
+  // Measuring this way also lets the box shrink again when lines are deleted.
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !threadLoaded || mode !== 'chat') return;
+    const node = inputRef.current as unknown as HTMLTextAreaElement | null;
+    if (!node || !node.style) return;
+    const previous = node.style.height;
+    node.style.height = '0px';
+    const natural = node.scrollHeight;
+    node.style.height = previous;
+    setWebTextHeight(natural);
+  }, [draft, composerOpen, threadLoaded, mode]);
+
+  const openMin = INPUT_LINE_HEIGHT + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM;
+  const openMax = INPUT_LINE_HEIGHT * INPUT_MAX_LINES + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM;
+  const webInputHeight =
+    Platform.OS === 'web' && composerOpen
+      ? { height: Math.min(openMax, Math.max(openMin, webTextHeight)) }
+      : null;
+  const sendDisabled = listening ? false : sending || !!activeRun || draft.trim().length < 1;
 
   return (
     <KeyboardAvoidingView
@@ -1305,25 +1410,6 @@ export default function Assistant() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
-      <View style={styles.modeRow}>
-        <View style={styles.modeSegmented}>
-          <Pressable onPress={() => setMode('chat')} style={[styles.modeTab, mode === 'chat' && styles.modeTabActive]}>
-            <Text style={[styles.modeTabText, mode === 'chat' && styles.modeTabTextActive]}>Chat</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setMode('history')}
-            style={[styles.modeTab, mode === 'history' && styles.modeTabActive]}
-          >
-            <Text style={[styles.modeTabText, mode === 'history' && styles.modeTabTextActive]}>Task history</Text>
-          </Pressable>
-        </View>
-        {mode === 'chat' && messages.length > 0 ? (
-          <Pressable onPress={startNewConversation} style={styles.newChatButton} accessibilityRole="button">
-            <Text style={styles.newChatText}>New conversation</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
       {mode === 'chat' ? (
         !threadLoaded ? (
           <Loading label="Loading your conversation…" />
@@ -1394,9 +1480,12 @@ export default function Assistant() {
 
             {listening || speaking || voiceNote ? (
               <View style={styles.voiceStatus}>
-                {listening ? <MicWave level={micLevel} /> : null}
                 <Text style={[styles.voiceStatusText, { flexShrink: 1 }]}>
-                  {listening ? 'Listening…' : speaking ? 'Speaking…' : voiceNote}
+                  {listening
+                    ? 'Listening… pause to send, or tap Stop to edit first.'
+                    : speaking
+                    ? 'Speaking…'
+                    : voiceNote}
                 </Text>
                 {!listening && !speaking && voiceNoteBlocked ? (
                   <Pressable onPress={() => void openPermissionSettings()} hitSlop={8}>
@@ -1419,7 +1508,9 @@ export default function Assistant() {
                           attachment.size ? ` of ${humanSize(attachment.size)}` : ''
                         }`
                       : attachment.status === 'processing'
-                      ? 'Extracting text (OCR)…'
+                      ? (attachment.mimeType ?? '').startsWith('image/')
+                        ? 'Reading the image…'
+                        : 'Reading the document…'
                       : attachment.status === 'ready'
                       ? 'Ready — ask me anything about it'
                       : attachment.error ?? 'Something went wrong.'}
@@ -1437,104 +1528,96 @@ export default function Assistant() {
 
             <ErrorNote message={sendError} />
 
-            <View style={styles.composer}>
-              <View style={styles.composerPill}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Attach a document"
-                  onPress={pickAndAttachDocument}
-                  disabled={attachment?.status === 'uploading'}
-                  style={({ pressed }) => [
-                    styles.composerIconButton,
-                    attachment?.status === 'uploading' && styles.sendDisabled,
-                    pressed && styles.sendPressed,
-                  ]}
-                >
-                  <PlusIcon size={16} color={colors.textMuted} />
-                </Pressable>
-                <Pressable
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: planOnly }}
-                  accessibilityLabel="Plan only — stop after planning, without carrying out the steps"
-                  onPress={() => setPlanOnly((v) => !v)}
-                  disabled={!!activeRun}
-                  style={({ pressed }) => [
-                    styles.planChip,
-                    planOnly && styles.planChipOn,
-                    pressed && styles.sendPressed,
-                  ]}
-                >
-                  <Text style={[styles.planChipText, planOnly && styles.planChipTextOn]}>Plan only</Text>
-                </Pressable>
+            {/* The composer grows upward as text is added, which shortens the
+                thread above it; following each change of its height keeps
+                the latest message in view instead of sliding under it. */}
+            <View
+              style={styles.composerDock}
+              onLayout={() => scrollRef.current?.scrollToEnd({ animated: false })}
+            >
+              <View style={styles.composerCard}>
                 <TextInput
                   ref={inputRef}
-                  style={[styles.input, { height: Math.min(INPUT_MAX_HEIGHT, Math.max(INPUT_MIN_HEIGHT, inputHeight)) }]}
+                  style={[
+                    styles.input,
+                    composerOpen ? styles.inputOpen : styles.inputRest,
+                    listening && styles.inputHidden,
+                    webInputHeight,
+                  ]}
                   value={draft}
                   onChangeText={setDraft}
-                  // One row at rest, growing with the content up to
-                  // INPUT_MAX_HEIGHT (clamped above) — contentSize.height is
-                  // the textarea's natural scrollHeight, so this is the
-                  // cross-platform way to get a chat-style auto-expanding box
-                  // instead of pinning it to a fixed row count.
-                  onContentSizeChange={(e) => setInputHeight(e.nativeEvent.contentSize.height)}
-                  placeholder={activeRun ? 'Working on it…' : 'Ask me anything…'}
+                  placeholder={listening ? '' : activeRun ? 'Working on it…' : 'Ask me anything…'}
                   placeholderTextColor={colors.textMuted}
                   multiline
                   maxLength={4000}
-                  editable={!sending && !activeRun}
-                  onSubmitEditing={() => send(draft)}
-                  blurOnSubmit={false}
-                  returnKeyType="send"
-                  submitBehavior="submit"
+                  editable={!sending && !activeRun && !listening}
+                  // On a phone the keyboard's Enter key starts a new line —
+                  // the field grows upward to hold it — and the arrow button
+                  // sends. On web, Enter sends and Shift+Enter is the new
+                  // line; that is bound on the DOM node (see the keydown
+                  // effect above), since a textarea never submits by itself.
+                  submitBehavior="newline"
                 />
-                {speechReady && canListen ? (
+                {listening ? (
+                  <View style={styles.waveSlot}>
+                    <MicWave level={micLevel} />
+                  </View>
+                ) : null}
+                <View style={[styles.controls, !composerOpen && styles.controlsRest]}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={listening ? 'Stop listening' : 'Speak to the assistant'}
-                    onPress={toggleListening}
-                    disabled={micDisabled}
+                    accessibilityLabel="Attach a document or image"
+                    onPress={pickAndAttachDocument}
+                    disabled={attachment?.status === 'uploading' || listening}
                     style={({ pressed }) => [
-                      styles.composerIconButton,
-                      listening && styles.micListening,
-                      micDisabled && styles.sendDisabled,
-                      pressed && styles.sendPressed,
+                      styles.composerButton,
+                      (attachment?.status === 'uploading' || listening) && styles.dimmed,
+                      pressed && styles.pressed,
                     ]}
                   >
-                    <MicGlyph listening={listening} />
+                    <PlusIcon size={22} color={colors.text} />
                   </Pressable>
-                ) : null}
+                  <View style={styles.controlsGap} />
+                  {listening ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Stop listening and keep the words to edit"
+                      onPress={() => finishListening('draft')}
+                      style={({ pressed }) => [styles.composerButton, styles.stopButton, pressed && styles.pressed]}
+                    >
+                      <View style={styles.stopSquare} />
+                    </Pressable>
+                  ) : speechReady && canListen ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Speak to the assistant"
+                      onPress={toggleListening}
+                      disabled={micDisabled}
+                      style={({ pressed }) => [
+                        styles.composerButton,
+                        micDisabled && styles.dimmed,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <MicGlyph />
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={listening ? 'Stop listening and send' : 'Send to assistant'}
+                    onPress={() => (listening ? finishListening('send') : send(draft))}
+                    disabled={sendDisabled}
+                    style={({ pressed }) => [
+                      styles.sendButton,
+                      sendDisabled && styles.dimmed,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    {sending ? <ActivityIndicator size="small" color={colors.text} /> : <SendArrow />}
+                  </Pressable>
+                </View>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Send to assistant"
-                onPress={() => send(draft)}
-                disabled={sending || !!activeRun || draft.trim().length < 1}
-                style={({ pressed }) => [
-                  styles.sendButton,
-                  (sending || !!activeRun || draft.trim().length < 1) && styles.sendDisabled,
-                  pressed && styles.sendPressed,
-                ]}
-              >
-                {sending ? <ActivityIndicator size="small" color={colors.textOnDark} /> : <SendArrow />}
-              </Pressable>
             </View>
-
-            {Platform.OS === 'web' || (speechReady && canSpeak) ? (
-              <View style={styles.footerRow}>
-                {Platform.OS === 'web' ? (
-                  <Text style={styles.hint}>Enter to send · Shift+Enter for a new line</Text>
-                ) : (
-                  <View />
-                )}
-                {speechReady && canSpeak ? (
-                  <Pressable onPress={toggleVoice} accessibilityRole="switch" accessibilityState={{ checked: voiceOn }}>
-                    <Text style={[styles.voiceToggle, voiceOn && styles.voiceToggleOn]}>
-                      {voiceOn ? 'Voice replies on' : 'Voice replies off'}
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
           </>
         )
       ) : (
@@ -1665,41 +1748,29 @@ function HistoryPanel({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
 
-  modeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-    backgroundColor: colors.surfaceSunken,
-  },
-  /** Chat/Task history toggle, styled after the same light pill-track
-   *  pattern used for the Calls screen's own All/Missed segmented
-   *  control — a raised, surface-colored active segment on a muted
-   *  track, rather than a flat tinted tab. */
-  modeSegmented: {
-    flexDirection: 'row',
-    backgroundColor: colors.surfaceAlt,
+  /** "New conversation", at the header's right edge. */
+  newChatButton: {
+    width: 36,
+    height: 36,
     borderRadius: radius.pill,
-    padding: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
-  modeTab: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.pill },
-  modeTabActive: { backgroundColor: colors.surface, ...shadow.tiny },
-  modeTabText: { ...type.small, color: colors.textMuted, fontWeight: '600' },
-  modeTabTextActive: { color: colors.text },
-  newChatButton: { marginLeft: 'auto' },
-  newChatText: { ...type.small, color: colors.textMuted },
+  pressed: { opacity: 0.7 },
+  dimmed: { opacity: 0.4 },
 
   thread: { flex: 1 },
   threadContent: { padding: spacing.lg, paddingBottom: spacing.xl },
   threadInner: { width: '100%', maxWidth: 720, alignSelf: 'center' },
 
   intro: { paddingVertical: spacing.xxl, gap: spacing.sm },
-  introTitle: { ...type.h1, color: colors.text },
-  introBody: { ...type.body, color: colors.textMuted },
+  introTitle: { ...type.h1, fontSize: 22, lineHeight: 28, color: colors.text },
+  introBody: { fontSize: 15, lineHeight: 23, color: colors.textMuted },
 
   bubbleRow: { flexDirection: 'row', marginBottom: spacing.lg, width: '100%' },
   rowLeft: { justifyContent: 'flex-start' },
@@ -1724,7 +1795,7 @@ const styles = StyleSheet.create({
    *  the one deliberate visual break from this app's usual bordered-card
    *  convention, specific to this screen. */
   assistantBubble: { maxWidth: '100%', paddingVertical: spacing.xs },
-  bubbleText: { ...type.body, color: colors.text },
+  bubbleText: { fontSize: 16, lineHeight: 24, color: colors.text },
   userText: { color: colors.text },
   showDetails: { ...type.small, color: colors.blue500, fontWeight: '600', marginTop: spacing.sm },
 
@@ -1793,13 +1864,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xs,
+    maxWidth: 720,
+    width: '100%',
+    alignSelf: 'center',
   },
   voiceStatusLink: { textDecorationLine: 'underline', fontWeight: '600' },
   voiceStatusText: { ...type.small, color: colors.blue500 },
-  micWave: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 22 },
-  micWaveBar: { width: 3, borderRadius: 2, backgroundColor: colors.blue500 },
 
   attachmentChip: {
     flexDirection: 'row',
@@ -1809,7 +1881,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     marginHorizontal: spacing.md,
     marginBottom: spacing.xs,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     backgroundColor: colors.surfaceRaised,
     maxWidth: 720,
     width: 'auto',
@@ -1821,159 +1893,168 @@ const styles = StyleSheet.create({
   attachmentStatus: { ...type.small, color: colors.textMuted },
   attachmentStatusError: { color: colors.dangerText },
   attachmentDismiss: { ...type.body, color: colors.textMuted, paddingHorizontal: spacing.xs },
-  composer: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.md,
-    // Matches the chat thread's own background (styles.root) so the composer
-    // bar blends into the page instead of sitting on a visibly different
-    // panel — the input pill below is what's meant to stand out, not this.
-    backgroundColor: colors.surfaceAlt,
+
+  /** The strip of page the composer floats on: same white as the thread
+   *  above it, with room on every side for the card's shadow to show. */
+  composerDock: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    backgroundColor: colors.page,
     maxWidth: 720,
     width: '100%',
     alignSelf: 'center',
   },
-  /** One continuous rounded bar holding the attach, text, and mic controls
-   *  — a leading icon, free-flowing placeholder text, and a trailing icon,
-   *  all on a single pill surface rather than separate boxed inputs. The
-   *  send button stays outside as its own filled circle, the one accent
-   *  element on the bar. */
-  composerPill: {
-    ...edge,
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radius.pill,
-    // White, not the usual surfaceRaised input tint, so the typing area reads
-    // as a clean white field against the composer bar's page-matched background.
+  /** The composer itself: one white, generously rounded card lifted off the
+   *  page by a soft shadow, holding the field and all of its buttons. This
+   *  is the one floating surface on the screen. */
+  composerCard: {
     backgroundColor: colors.surface,
-    paddingLeft: spacing.xs,
-    paddingRight: 4,
-    paddingVertical: 4,
+    borderRadius: 30,
+    minHeight: COMPOSER_REST_HEIGHT,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0px 8px 28px rgba(28, 35, 51, 0.13), 0px 1px 3px rgba(28, 35, 51, 0.08)' } as object)
+      : {
+          shadowColor: '#1C2333',
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.14,
+          shadowRadius: 14,
+          elevation: 8,
+        }),
   },
-  composerIconButton: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  /** A small toggle chip living inside the composer pill, same spot a
-   *  reference chat product gives its own reasoning-depth control — this
-   *  one switches the agent's real `mode: 'plan_only'` option instead. */
-  planChip: {
-    paddingHorizontal: spacing.sm,
-    height: 28,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'transparent',
-  },
-  planChipOn: { backgroundColor: colors.blue100 },
-  planChipText: { ...type.label, color: colors.textMuted, fontWeight: '600' },
-  planChipTextOn: { color: colors.blue500 },
   input: {
-    flex: 1,
-    paddingHorizontal: spacing.sm,
-    // A plain HTML <textarea> defaults to 2 visible rows when no "rows"
-    // attribute is set, so on web this box rendered noticeably taller
-    // than the 34px icon buttons beside it, with its single line of
-    // placeholder text sitting near the top instead of centered.
-    // paddingVertical + lineHeight below are chosen to sum to exactly the
-    // icon buttons' 34px (8 + 18 + 8) at rest, so one line is centered the
-    // same way the icon glyphs are; the actual height (one line up to
-    // INPUT_MAX_HEIGHT) is set inline from inputHeight/onContentSizeChange
-    // above, not fixed here, so the box grows with longer messages.
-    paddingVertical: 8,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: INPUT_FONT_SIZE,
+    lineHeight: INPUT_LINE_HEIGHT,
     color: colors.text,
     backgroundColor: 'transparent',
     borderWidth: 0,
-    // Web renders TextInput as a plain <textarea>, which gets the
-    // browser's own focus ring on click/tap — a dark rectangle drawn
-    // outside our rounded pill, making the input look like a separate
-    // box breaking out of the composer instead of living inside it.
-    // The browser defaults a focused textarea's outline-style to
-    // "auto", and per spec that tells it to pick its own native ring
-    // width — so outlineWidth: 0 alone is ignored. Pinning the style
-    // to "solid" (still 0-width) stops it from overriding the width.
-    ...(Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0 } : null),
+    // Android pads a text field above and below the glyphs by default,
+    // which would push the single resting line off centre.
+    includeFontPadding: false,
+    textAlignVertical: 'top',
+    // Web renders this as a <textarea>, which draws the browser's own focus
+    // ring outside the rounded card. A focused textarea's outline-style
+    // defaults to "auto", which lets the browser pick its own width and
+    // ignore outlineWidth: 0 — pinning the style to "solid" stops that.
+    ...(Platform.OS === 'web' ? { outlineStyle: 'solid', outlineWidth: 0, resize: 'none' } : null),
   },
-  sendButton: {
-    width: 38,
-    height: 38,
+  /** At rest: exactly the card's height, the one line centred, with room
+   *  left for + on one side and mic + send on the other (those sit on top
+   *  of the field, see controlsRest). */
+  inputRest: {
+    height: COMPOSER_REST_HEIGHT,
+    paddingTop: (COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2,
+    paddingBottom: (COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2,
+    paddingLeft: 56,
+    paddingRight: 108,
+  },
+  /** Opened up: the text has the card's full width. On Android the field
+   *  sizes itself to its text between these two bounds; on web the height
+   *  is set from a measurement (webInputHeight). */
+  inputOpen: {
+    paddingTop: INPUT_OPEN_PAD_TOP,
+    paddingBottom: INPUT_OPEN_PAD_BOTTOM,
+    paddingHorizontal: 20,
+    minHeight: INPUT_LINE_HEIGHT + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM,
+    maxHeight: INPUT_LINE_HEIGHT * INPUT_MAX_LINES + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM,
+  },
+  /** While listening the field stays mounted (so it keeps its text and
+   *  place) but is not shown; the waveform stands in for it. */
+  inputHidden: { opacity: 0 },
+  /** The button row. Opened up, it is an ordinary row under the text. */
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingTop: 2,
+    paddingBottom: spacing.sm,
+  },
+  /** At rest the same row is laid over the field instead, so the field does
+   *  not have to move in the tree (which would drop the keyboard) when the
+   *  composer changes shape. Touches between the buttons fall through to
+   *  the field underneath. */
+  controlsRest: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    pointerEvents: 'box-none',
+  },
+  controlsGap: { flex: 1, pointerEvents: 'none' },
+  waveSlot: {
+    position: 'absolute',
+    left: 56,
+    right: 108,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    pointerEvents: 'none',
+  },
+  micWave: { flexDirection: 'row', alignItems: 'center', gap: 3, height: WAVE_MAX_HEIGHT + 2 },
+  micWaveBar: { width: 3, borderRadius: 2, backgroundColor: colors.text },
+  composerButton: {
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
-    backgroundColor: colors.blue500,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendDisabled: { opacity: 0.4 },
-  sendPressed: { opacity: 0.85 },
-  arrow: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  stopButton: { backgroundColor: colors.surfaceRaised },
+  stopSquare: { width: 12, height: 12, borderRadius: 3, backgroundColor: colors.text },
+  sendButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue200,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arrow: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   arrowHead: {
     position: 'absolute',
-    top: 5,
+    top: 6,
     width: 11,
     height: 11,
     borderTopWidth: 2.5,
     borderLeftWidth: 2.5,
-    borderColor: colors.surfaceAlt,
+    borderColor: colors.text,
     borderTopLeftRadius: 2,
     transform: [{ rotate: '45deg' }],
   },
   arrowShaft: {
     position: 'absolute',
-    top: 5,
+    top: 6,
     width: 2.5,
-    height: 10,
+    height: 11,
     borderRadius: 2,
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.text,
   },
 
-  micListening: { backgroundColor: colors.blue500, borderRadius: radius.pill },
-  mic: { width: 20, height: 20, alignItems: 'center', justifyContent: 'flex-start' },
+  mic: { width: 22, height: 22, alignItems: 'center', justifyContent: 'flex-start' },
   micCapsule: {
-    width: 8,
-    height: 11,
-    borderRadius: 4,
-    backgroundColor: colors.textMuted,
+    width: 9,
+    height: 12,
+    borderRadius: 4.5,
+    backgroundColor: colors.text,
   },
-  micCapsuleActive: { backgroundColor: colors.surfaceAlt },
   micBase: {
-    marginTop: 1,
-    width: 14,
-    height: 5,
+    marginTop: -5,
+    width: 15,
+    height: 9,
     borderBottomWidth: 2,
     borderLeftWidth: 2,
     borderRightWidth: 2,
-    borderColor: colors.textMuted,
-    borderBottomLeftRadius: 7,
-    borderBottomRightRadius: 7,
+    borderColor: colors.text,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
   },
-  micBaseActive: { borderColor: colors.surfaceAlt, backgroundColor: 'transparent' },
-  micStem: { width: 2, height: 3, backgroundColor: colors.textMuted },
-
-  footerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
-    // Matches the composer bar above it (styles.composer) and the chat
-    // thread behind both, so the whole bottom area reads as one surface.
-    backgroundColor: colors.surfaceAlt,
-    maxWidth: 720,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  voiceToggle: { ...type.small, color: colors.textMuted },
-  voiceToggleOn: { color: colors.blue500, fontWeight: '600' },
-  hint: { ...type.label, color: colors.textMuted },
+  micStem: { width: 2, height: 4, backgroundColor: colors.text },
 
   historyContent: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   historyGoal: { ...type.body, color: colors.text, fontWeight: '600', marginBottom: 2 },

@@ -7,12 +7,11 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   type ScrollViewInstance,
   type TextInputInstance,
 } from 'react-native';
+import { Text, TextInput } from '../../src/components/Text';
 import Svg, { Path } from 'react-native-svg';
 import { ApiError } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
@@ -701,7 +700,7 @@ function Bubble({ message }: { message: WhatsappMessage }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   fieldLabel: { ...type.small, color: colors.textMuted, marginTop: spacing.sm, marginBottom: 4 },
   field: {
@@ -715,7 +714,7 @@ const styles = StyleSheet.create({
   },
 
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
-  pageTitle: { ...type.h1, fontSize: 26, color: WA_TEAL, fontWeight: '700' },
+  pageTitle: { ...type.title, color: WA_TEAL },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   statusText: { ...type.small, color: colors.textMuted, flexShrink: 1 },
 

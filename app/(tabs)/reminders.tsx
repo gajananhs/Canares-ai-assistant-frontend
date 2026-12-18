@@ -12,9 +12,9 @@ import {
   type ScrollViewInstance,
   StyleSheet,
   Switch,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
 import {
@@ -25,6 +25,7 @@ import {
   type RecurrenceRule,
 } from '../../src/api/types';
 import { Button, Dialog, Empty, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import { ensureNativeAlarm } from '../../src/lib/nativeAlarm';
 import { cardDateLabel, isAllDay, splitTime, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
@@ -124,7 +125,6 @@ export default function Reminders() {
   const [newMode, setNewMode] = useState<'clock' | 'text'>('clock');
   const [newTitle, setNewTitle] = useState('');
   const [newRecurrence, setNewRecurrence] = useState<RecurrenceRule>('none');
-  const [newCallEscalation, setNewCallEscalation] = useState(false);
   const [pickerHour, setPickerHour] = useState(7); // index into HOURS — 0 = "1"
   const [pickerMinute, setPickerMinute] = useState(0);
   const [pickerMeridiem, setPickerMeridiem] = useState(0); // 0 = AM, 1 = PM
@@ -212,6 +212,22 @@ export default function Reminders() {
     [timeline, filter]
   );
 
+  /**
+   * Sets the reminder as an alarm in the phone's own Clock app, right away,
+   * straight from the reply to the create call — not waiting on the push
+   * notification that announces it, which can arrive late or not at all.
+   * (That push still does the same job for reminders the assistant creates;
+   * ensureNativeAlarm makes sure the two never set a second alarm.) Android
+   * only; a reminder more than a day out gets its alarm later, see
+   * nativeAlarm.ts.
+   */
+  function setPhoneAlarm(reminder: Reminder | null | undefined) {
+    if (!reminder?.scheduledAtUtc) return;
+    const at = new Date(reminder.scheduledAtUtc);
+    if (Number.isNaN(at.getTime())) return;
+    void ensureNativeAlarm({ id: entityId(reminder), title: reminder.title, at });
+  }
+
   /** Sends the phrase to the backend, where Gemini extracts title and time. */
   async function createFromNaturalText() {
     const phrase = text.trim();
@@ -224,19 +240,14 @@ export default function Reminders() {
     try {
       const timezone = deviceTimezone();
       const parsed = await remindersApi.parse(phrase, timezone);
-      await remindersApi.create({
+      const created = await remindersApi.create({
         title: parsed.title || phrase,
         scheduledAtUtc: parsed.scheduledAtUtc,
         timezone: parsed.timezone ?? timezone,
         recurrenceRule: parsed.recurrenceRule ?? 'none',
         rawNaturalText: phrase,
-        callEscalationEnabled: newCallEscalation,
       });
-      // The native alarm itself is triggered from the 'reminder_created' push
-      // notification (see NotificationAlerts.tsx), not here — the backend
-      // dispatches that same notification whichever way the reminder was
-      // made (this screen, or the AI agent/voice assistant), so one path
-      // covers both instead of this screen firing the intent a second time.
+      setPhoneAlarm(created);
       setText('');
       await data.reload({ silent: true });
     } catch (err) {
@@ -257,15 +268,13 @@ export default function Reminders() {
     setSubmitting(true);
     try {
       const target = composeTimeToday(Number(HOURS[pickerHour]), pickerMinute, pickerMeridiem);
-      await remindersApi.create({
+      const created = await remindersApi.create({
         title: trimmedTitle,
         scheduledAtUtc: target.toISOString(),
         timezone: deviceTimezone(),
         recurrenceRule: newRecurrence,
-        callEscalationEnabled: newCallEscalation,
       });
-      // See createFromNaturalText above: the native alarm fires from the
-      // 'reminder_created' push, not from here.
+      setPhoneAlarm(created);
       closeNew();
       await data.reload({ silent: true });
     } catch (err) {
@@ -345,7 +354,6 @@ export default function Reminders() {
     setPickerMeridiem(soon.getHours() >= 12 ? 1 : 0);
     setNewTitle('');
     setNewRecurrence('none');
-    setNewCallEscalation(false);
     setText('');
     setNewMode('clock');
     setFormError(null);
@@ -446,18 +454,8 @@ export default function Reminders() {
         }
       >
         <ErrorNote message={formError} />
-        <View style={styles.escalationRow}>
-          <View style={styles.escalationLabelBlock}>
-            <Text style={styles.escalationLabel}>Call me if I miss it</Text>
-            <Text style={styles.escalationHint}>Rings your phone a minute after, if still unread</Text>
-          </View>
-          <Switch
-            value={newCallEscalation}
-            onValueChange={setNewCallEscalation}
-            trackColor={{ false: colors.surfaceRaised, true: colors.success }}
-            thumbColor={colors.surface}
-          />
-        </View>
+        {/* The sheet is only the time, how often, and a name. "Call me if I
+            miss it" is switched per reminder from its Edit form instead. */}
         {newMode === 'clock' ? (
           <>
             <Text style={styles.nextLabel}>{describeNext(pickedTarget)}</Text>
@@ -499,7 +497,17 @@ export default function Reminders() {
   );
 }
 
-/** One scrollable column of a clock-style time picker (hour, minute, or AM/PM). */
+/**
+ * One scrollable column of a clock-style time picker (hour, minute, or
+ * AM/PM). Drag it, flick it, or tap a value to bring it to the centre.
+ *
+ * The chosen value is worked out from the scroll position itself, on every
+ * scroll event, and committed once the scrolling has been still for a
+ * moment. It used to be read only from onMomentumScrollEnd, which Android
+ * skips when a drag ends without a flick and which web never fires at all —
+ * so a slow, careful drag could leave the picker showing one value while
+ * still holding another.
+ */
 function WheelColumn({
   data,
   index,
@@ -512,35 +520,69 @@ function WheelColumn({
   width: number;
 }) {
   const scrollRef = useRef<ScrollViewInstance>(null);
+  /** The row under the centre line right now — follows the finger, so the
+   *  large "selected" styling moves with the scroll, not after it. */
+  const [centred, setCentred] = useState(index);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const committed = useRef(index);
 
-  // Only snap the scroll position to match an externally-set index (e.g. the
-  // picker's initial default) on mount — once the user is scrolling, their
-  // gesture is what drives `index` via onMomentumScrollEnd below, so re-synced
-  // programmatic scrolling here would fight their finger.
+  // Put the column at its starting value once it has been laid out. (Android
+  // ignores a scrollTo issued before layout, hence onLayout as well.)
+  const scrollToIndex = (i: number, animated: boolean) =>
+    scrollRef.current?.scrollTo({ y: i * WHEEL_ITEM_HEIGHT, animated });
+
   useEffect(() => {
-    scrollRef.current?.scrollTo({ y: index * WHEEL_ITEM_HEIGHT, animated: false });
+    scrollToIndex(index, false);
+    return () => {
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    };
+    // Only on mount: after that the person's own scrolling drives `index`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function handleMomentumEnd(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    const i = Math.max(0, Math.min(data.length - 1, Math.round(e.nativeEvent.contentOffset.y / WHEEL_ITEM_HEIGHT)));
+  function indexAt(offsetY: number): number {
+    return Math.max(0, Math.min(data.length - 1, Math.round(offsetY / WHEEL_ITEM_HEIGHT)));
+  }
+
+  function commit(i: number) {
+    if (committed.current === i) return;
+    committed.current = i;
     onChange(i);
+  }
+
+  function handleScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    const i = indexAt(e.nativeEvent.contentOffset.y);
+    setCentred(i);
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => commit(i), 140);
+  }
+
+  function pick(i: number) {
+    setCentred(i);
+    commit(i);
+    scrollToIndex(i, true);
   }
 
   return (
     <View style={[styles.wheelColumn, { width, height: WHEEL_ITEM_HEIGHT * WHEEL_VISIBLE_ROWS }]}>
       <ScrollView
         ref={scrollRef}
+        style={styles.wheelScroll}
         showsVerticalScrollIndicator={false}
+        // A scroll view inside a dialog inside a screen: without this
+        // Android can hand the drag to an outer scroller instead.
+        nestedScrollEnabled
         snapToInterval={WHEEL_ITEM_HEIGHT}
         decelerationRate="fast"
+        scrollEventThrottle={16}
         contentContainerStyle={{ paddingVertical: WHEEL_ITEM_HEIGHT }}
-        onMomentumScrollEnd={handleMomentumEnd}
+        onLayout={() => scrollToIndex(committed.current, false)}
+        onScroll={handleScroll}
       >
         {data.map((label, i) => (
-          <View key={label} style={styles.wheelItem}>
-            <Text style={i === index ? styles.wheelItemActive : styles.wheelItemInactive}>{label}</Text>
-          </View>
+          <Pressable key={label} onPress={() => pick(i)} style={styles.wheelItem} accessibilityRole="button">
+            <Text style={i === centred ? styles.wheelItemActive : styles.wheelItemInactive}>{label}</Text>
+          </Pressable>
         ))}
       </ScrollView>
     </View>
@@ -667,18 +709,11 @@ function ReminderRow({
           <Text style={styles.timeMain}>{time.main}</Text>
           {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
         </View>
-        {repeat ? null : done ? (
+        {!repeat && done ? (
           <View style={styles.doneBadge}>
             <Text style={styles.doneBadgeText}>✓ Done</Text>
           </View>
-        ) : (
-          <Switch
-            value={false}
-            onValueChange={() => onComplete(reminder)}
-            trackColor={{ false: colors.surfaceRaised, true: colors.success }}
-            thumbColor={colors.surface}
-          />
-        )}
+        ) : null}
       </View>
       {reminder.callEscalationEnabled ? (
         <View style={styles.callBadge}>
@@ -694,6 +729,11 @@ function ReminderRow({
             would imply a per-occurrence action the backend does not support. */}
         {repeat ? null : (
           <View style={styles.cardActions}>
+            {done ? null : (
+              <Pressable onPress={() => onComplete(reminder)} style={styles.action}>
+                <Text style={styles.actionText}>Done</Text>
+              </Pressable>
+            )}
             <Pressable onPress={startEdit} style={styles.action}>
               <Text style={styles.actionText}>Edit</Text>
             </Pressable>
@@ -734,15 +774,6 @@ function EventRow({
           <Text style={styles.timeMain}>{time.main}</Text>
           {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
         </View>
-        {/* Calendar events are read-only data from Google — there is no
-            "done" state for the backend to persist, so this toggle, unlike
-            a reminder's, never does anything; it stays off and inert. */}
-        <Switch
-          value={false}
-          disabled
-          trackColor={{ false: colors.surfaceRaised, true: colors.success }}
-          thumbColor={colors.surface}
-        />
       </View>
       <View style={styles.cardBottom}>
         <Text style={styles.cardMeta} numberOfLines={2}>
@@ -762,9 +793,9 @@ function EventRow({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  pageTitle: { ...type.h1, fontSize: 30, lineHeight: 36, color: colors.text, marginBottom: spacing.sm },
+  pageTitle: { ...type.title, color: colors.text, marginBottom: spacing.sm },
   syncRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -803,9 +834,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   wheelColumn: { overflow: 'hidden' },
+  wheelScroll: { flex: 1 },
   wheelItem: { height: WHEEL_ITEM_HEIGHT, alignItems: 'center', justifyContent: 'center' },
-  wheelItemActive: { fontSize: 28, fontWeight: '800', color: colors.text },
-  wheelItemInactive: { fontSize: 18, fontWeight: '500', color: colors.textMuted },
+  // Roboto at its regular weight, like a clock face — size, not boldness,
+  // marks the chosen value.
+  wheelItemActive: { fontSize: 30, lineHeight: 36, fontWeight: '400', color: colors.text },
+  wheelItemInactive: { fontSize: 18, lineHeight: 24, fontWeight: '400', color: colors.textMuted },
   wheelRule: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: colors.border },
   switchModeLink: { ...type.small, color: colors.blue500, fontWeight: '600', textAlign: 'center', marginTop: spacing.sm },
   escalationRow: {
@@ -820,6 +854,8 @@ const styles = StyleSheet.create({
   escalationLabel: { ...type.small, fontWeight: '700', color: colors.text },
   escalationHint: { ...type.small, color: colors.textMuted, marginTop: 2 },
   callBadge: {
+    alignSelf: 'flex-start',
+    marginBottom: spacing.sm,
     paddingVertical: 4,
     paddingHorizontal: 10,
     borderRadius: radius.pill,
@@ -850,8 +886,9 @@ const styles = StyleSheet.create({
   },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
   timeBlock: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
-  timeMain: { fontSize: 32, lineHeight: 36, fontWeight: '800', color: colors.text },
-  timeMeridiem: { ...type.label, fontWeight: '700', color: colors.textMuted, marginBottom: 5 },
+  // The time is set in regular-weight Roboto, the way a clock shows it.
+  timeMain: { fontSize: 32, lineHeight: 36, fontWeight: '400', color: colors.text },
+  timeMeridiem: { ...type.label, fontWeight: '500', color: colors.textMuted, marginBottom: 5 },
   doneBadge: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,5 +1,6 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../src/components/Text';
 import { colors, spacing, type } from '../src/theme';
 
 /**
@@ -126,7 +127,7 @@ export default function Privacy() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 760, width: '100%', alignSelf: 'center', paddingBottom: spacing.xl },
   h1: { ...type.h1, color: colors.text, marginBottom: spacing.xs },
   meta: { ...type.small, color: colors.textMuted, marginBottom: spacing.lg },

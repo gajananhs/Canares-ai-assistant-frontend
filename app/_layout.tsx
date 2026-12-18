@@ -17,11 +17,11 @@ export default function RootLayout() {
         <StatusBar style="dark" />
         <Stack
           screenOptions={{
-            headerStyle: { backgroundColor: colors.surfaceSunken },
+            headerStyle: { backgroundColor: colors.page },
             headerShadowVisible: false,
             headerTintColor: colors.text,
             headerTitleStyle: { fontWeight: '600', fontSize: 15 },
-            contentStyle: { backgroundColor: colors.surfaceAlt },
+            contentStyle: { backgroundColor: colors.page },
           }}
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
