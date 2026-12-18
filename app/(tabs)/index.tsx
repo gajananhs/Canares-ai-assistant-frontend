@@ -20,6 +20,7 @@ import Svg, { Path } from 'react-native-svg';
 import Markdown from 'react-native-markdown-display';
 import { useFocusEffect, useNavigation } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
+import { BlurView } from 'expo-blur';
 import { agent as agentApi, documents as documentsApi } from '../../src/api/endpoints';
 import { ApiError } from '../../src/api/client';
 import type {
@@ -562,6 +563,21 @@ function MicWave({ level }: { level: number }) {
       })}
     </View>
   );
+}
+
+/** The composer card's frosted-glass surface. On web, `composerCard`'s own
+ *  `backdropFilter` already blurs what's behind it, so a plain `View` with
+ *  that translucent background is enough. React Native has no such CSS
+ *  property, so native needs an actual blur compositor — `expo-blur`'s
+ *  `BlurView` — behind the same translucent tint, or the card would just
+ *  look like a flat, slightly dim rectangle with no blur at all. */
+function ComposerSurface({ style }: { style?: object }) {
+  // Web gets its blur from composerCard's own CSS backdropFilter, so this
+  // layer only needs to exist on native, as an absolutely-filled sibling
+  // behind the card's actual content (see where it's rendered) — a plain
+  // transparent View there would do nothing.
+  if (Platform.OS === 'web') return null;
+  return <BlurView intensity={50} tint="light" style={style} />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1576,6 +1592,7 @@ export default function Assistant() {
               onLayout={() => scrollRef.current?.scrollToEnd({ animated: false })}
             >
               <View style={styles.composerCard}>
+                <ComposerSurface style={styles.composerBlurLayer} />
                 <TextInput
                   ref={inputRef}
                   style={[
@@ -1943,9 +1960,8 @@ const styles = StyleSheet.create({
   attachmentStatusError: { color: colors.dangerText },
   attachmentDismiss: { ...type.body, color: colors.textMuted, paddingHorizontal: spacing.xs },
 
-  /** The strip the composer floats in. Transparent rather than an opaque
-   *  page-colored band, so whatever is scrolled up underneath it (e.g. a
-   *  run's error note) stays visible through it instead of being covered. */
+  /** The strip the composer floats in, pinned over the thread (see
+   *  floatingBar) rather than reserving its own space below it. */
   composerDock: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
@@ -1955,17 +1971,33 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  /** The composer card itself: also transparent, for the same reason —
-   *  the border and shadow alone still mark its edges and lift it off the
-   *  page, without the solid white panel blocking what's behind it. */
+  /** The composer card itself: frosted glass, like a messaging app's own
+   *  input bar over its message list — translucent white (with a blur
+   *  behind it on web, where backdrop-filter is available) so the thread
+   *  scrolled up underneath is still faintly readable through the card,
+   *  rather than either fully solid (hides it) or fully transparent (reads
+   *  as no card at all, and the field's own text fights with the thread's
+   *  text behind it). */
+  /** The outer card: border, shadow and shape only. Its own background is
+   *  transparent — the translucent/blurred surface is a separate layer
+   *  (composerBlurLayer, via ComposerSurface) behind the content, not this
+   *  view itself, because Android clips away a view's own elevation shadow
+   *  if that same view also clips its children to rounded corners
+   *  (`overflow: 'hidden'`, needed to keep the native blur layer from
+   *  spilling past the rounded corners as a square). Keeping the shadow
+   *  here and the clipping on the inner layer avoids that conflict. */
   composerCard: {
-    backgroundColor: 'transparent',
+    backgroundColor: Platform.OS === 'web' ? 'rgba(255,255,255,0.72)' : 'transparent',
     borderRadius: 30,
     minHeight: COMPOSER_REST_HEIGHT,
     borderWidth: 1,
     borderColor: colors.borderSoft,
     ...(Platform.OS === 'web'
-      ? ({ boxShadow: '0px 8px 28px rgba(28, 35, 51, 0.13), 0px 1px 3px rgba(28, 35, 51, 0.08)' } as object)
+      ? ({
+          boxShadow: '0px 8px 28px rgba(28, 35, 51, 0.13), 0px 1px 3px rgba(28, 35, 51, 0.08)',
+          backdropFilter: 'blur(18px)',
+          WebkitBackdropFilter: 'blur(18px)',
+        } as object)
       : {
           shadowColor: '#1C2333',
           shadowOffset: { width: 0, height: 6 },
@@ -1973,6 +2005,20 @@ const styles = StyleSheet.create({
           shadowRadius: 14,
           elevation: 8,
         }),
+  },
+  /** Native only (see ComposerSurface): the actual BlurView, filling the
+   *  card behind its content and clipped to the same rounded corners, with
+   *  a light wash on top so the blur reads as frosted white rather than
+   *  neutral grey. */
+  composerBlurLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 30,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.3)',
   },
   input: {
     fontSize: INPUT_FONT_SIZE,
