@@ -248,6 +248,51 @@ function extractImageUrlsFromResult(payload: unknown): string[] {
     .slice(0, 4);
 }
 
+/** The model occasionally tries to make a picture "clickable" by wrapping it (or a
+ *  whole table of them) in raw HTML `<a>`/`<img>` tags instead of plain markdown.
+ *  This renderer (react-native-markdown-display) only understands standard
+ *  markdown, not inline HTML, so a tag like that shows up as literal angle-bracket
+ *  text sitting right on top of whatever markdown image is inside it — and a GFM
+ *  table doesn't give an image cell a reliable row height either, so the picture
+ *  spills into the rows below it instead of staying inside its cell. The actual
+ *  pictures already render cleanly as their own thumbnail row (see
+ *  ImageThumbnails below, which pulls every image URL straight out of the raw
+ *  text, HTML included), so the fix is to drop whichever table or raw HTML the
+ *  model used to try to show them a second, broken way, rather than attempt to
+ *  repair markup this renderer was never going to render well in the first
+ *  place. */
+function sanitizeAssistantMarkdown(text: string): string {
+  const isTableRow = (line: string) => /^\s*\|.*\|\s*$/.test(line);
+  const isSeparatorRow = (line: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line);
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (isTableRow(line) && i + 1 < lines.length && isSeparatorRow(lines[i + 1])) {
+      let j = i + 2;
+      const block = [line, lines[i + 1]];
+      while (j < lines.length && isTableRow(lines[j])) {
+        block.push(lines[j]);
+        j++;
+      }
+      if (/<a[\s>]|<img[\s>]/i.test(block.join('\n'))) {
+        i = j; // Drop the whole broken table rather than pass it through.
+        continue;
+      }
+      out.push(...block);
+      i = j;
+      continue;
+    }
+    // Any stray HTML tag outside a table: strip just the tag, keeping
+    // whatever markdown was inside it (usually a real image or link,
+    // which still renders normally once unwrapped).
+    out.push(line.replace(/<\/?(?:a|img)(?:\s[^>]*)?>/gi, ''));
+    i++;
+  }
+  return out.join('\n');
+}
+
 /** A row of tappable image thumbnails — tapping one opens the full-size image in the
  *  device's browser, since this app has no full-screen image viewer of its own. */
 function ImageThumbnails({ urls }: { urls: string[] }) {
@@ -457,7 +502,7 @@ function MessageBubble({
         {mine ? (
           <Text style={[styles.bubbleText, styles.userText]}>{message.content}</Text>
         ) : (
-          <Markdown style={markdownStyles}>{message.content}</Markdown>
+          <Markdown style={markdownStyles}>{sanitizeAssistantMarkdown(message.content)}</Markdown>
         )}
         {!mine ? <ImageThumbnails urls={extractImageUrlsFromText(message.content)} /> : null}
 
