@@ -196,6 +196,15 @@ function terminationLabel(reason?: string | null): string | null {
   return map[reason] ?? reason;
 }
 
+/** The composer's idle placeholder cycles through these, one at a time. */
+const COMPOSER_PLACEHOLDERS = [
+  'Ask me anything…',
+  'Tell me something to do…',
+  'Is there anything I can help you with?',
+  'What do you need today?',
+  'Set a reminder, log a call, draft a note…',
+];
+
 function when(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -731,6 +740,13 @@ export default function Assistant() {
   const [threadError, setThreadError] = useState<string | null>(null);
 
   const [draft, setDraft] = useState('');
+
+  // The composer's placeholder, when idle and empty, cycles through a short
+  // list of prompts rather than sitting on one fixed line — a small sign of
+  // life on an otherwise empty screen. It only advances while nothing else
+  // is competing for the field (no draft text, not sending, not listening),
+  // so it never changes under someone who has started typing.
+  const [placeholderIndex, setPlaceholderIndex] = useState(0);
   /** Web only: the text's natural height, measured from the textarea (see
    *  the layout effect below). A browser textarea does not grow on its own;
    *  Android's multiline field does, so native never reads this. */
@@ -894,6 +910,19 @@ export default function Assistant() {
   const [canListen, setCanListen] = useState(false);
   const [canSpeak, setCanSpeak] = useState(false);
   const [listening, setListening] = useState(false);
+
+  // Advances the idle composer placeholder every few seconds. It only runs
+  // while nothing is competing for the field — no draft text, not sending,
+  // not listening, no run in progress — so it never changes under someone
+  // mid-sentence.
+  const composerIdle = !draft && !sending && !activeRun && !listening;
+  useEffect(() => {
+    if (!composerIdle) return;
+    const timer = setInterval(() => {
+      setPlaceholderIndex((i) => (i + 1) % COMPOSER_PLACEHOLDERS.length);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [composerIdle]);
   /** 0-1 live input level while listening, for the mic-wave indicator — see
    *  onLevel in speech.ts/nativeVoice.ts. Stays 0 where level metering isn't
    *  available; MicWave still animates a baseline pulse in that case. */
@@ -1544,7 +1573,7 @@ export default function Assistant() {
                   ]}
                   value={draft}
                   onChangeText={setDraft}
-                  placeholder={listening ? '' : activeRun ? 'Working on it…' : 'Ask me anything…'}
+                  placeholder={listening ? '' : activeRun ? 'Working on it…' : COMPOSER_PLACEHOLDERS[placeholderIndex]}
                   placeholderTextColor={colors.textMuted}
                   multiline
                   maxLength={4000}
