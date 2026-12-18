@@ -20,6 +20,7 @@ import {
 } from '../../src/lib/notes';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 import { useBottomTabBarHeight } from 'expo-router/js-tabs';
+import { useBreakpoint } from '../../src/lib/useBreakpoint';
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -53,6 +54,11 @@ function charCount(title: string, body: string): number {
 export default function Notes() {
   const tabBarHeight = useBottomTabBarHeight();
   const fabBottomOffset = useFabBottomOffset();
+  // In a web browser with room for it, notes are laid out as cards, two to a
+  // row. The phone app, and a browser window as narrow as a phone, keep the
+  // single list.
+  const breakpoint = useBreakpoint();
+  const twoUp = Platform.OS === 'web' && breakpoint !== 'phone';
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -239,6 +245,37 @@ export default function Notes() {
 
         {notes.length === 0 ? null : visible.length === 0 ? (
           <Empty title="Nothing matches" hint="Try a different word." />
+        ) : twoUp ? (
+          <View style={styles.grid}>
+            {Array.from({ length: Math.ceil(visible.length / 2) }, (_, r) => visible.slice(r * 2, r * 2 + 2)).map(
+              (pair) => (
+                <View key={pair[0].id} style={styles.gridRow}>
+                  {pair.map((note) => (
+                    <Pressable
+                      key={note.id}
+                      accessibilityRole="button"
+                      onPress={() => startEdit(note)}
+                      style={({ pressed }) => [styles.noteCard, pressed && styles.rowPressed]}
+                    >
+                      <Text style={styles.rowTitle} numberOfLines={1}>
+                        {noteHeading(note)}
+                      </Text>
+                      <Text style={styles.rowMeta} numberOfLines={1}>
+                        {when(note.updatedAt)}
+                      </Text>
+                      {notePreview(note) ? (
+                        <Text style={styles.cardPreview} numberOfLines={3}>
+                          {notePreview(note)}
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  ))}
+                  {/* An odd note out keeps its half-width instead of stretching. */}
+                  {pair.length === 1 ? <View style={styles.gridFiller} /> : null}
+                </View>
+              )
+            )}
+          </View>
         ) : (
           <View style={styles.list}>
             {visible.map((note) => (
@@ -302,6 +339,22 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   rowPressed: { backgroundColor: colors.surfaceRaised },
+  grid: { gap: spacing.md, marginBottom: spacing.md },
+  gridRow: { flexDirection: 'row', gap: spacing.md },
+  noteCard: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 112,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    ...edge,
+    padding: spacing.lg,
+    gap: 2,
+  },
+  // Same padding and border as a card, so the two halves of the row measure
+  // alike and a lone card is exactly as wide as the ones above it.
+  gridFiller: { flex: 1, minWidth: 0, padding: spacing.lg, borderWidth: 1, borderColor: 'transparent' },
+  cardPreview: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
   rowTitle: { ...type.body, color: colors.text, fontWeight: '700' },
   rowMeta: { ...type.small, color: colors.textMuted },
   editorTopBar: {
