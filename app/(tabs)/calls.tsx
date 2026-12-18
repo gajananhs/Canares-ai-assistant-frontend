@@ -977,7 +977,7 @@ const styles = StyleSheet.create({
   dialSheetBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: 'transparent',
   },
   dialSheet: {
     backgroundColor: colors.page,
