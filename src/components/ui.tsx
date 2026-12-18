@@ -551,9 +551,21 @@ export function SegmentedToggle<T extends string>({
  *  at the sizes these FABs use it reads as a stubby little mark rather than
  *  a clean add icon. Two long, thin rounded bars give it the proportions a
  *  Material/iOS "add" icon has instead. */
-export function PlusIcon({ size = 22, color = colors.textOnDark }: { size?: number; color?: string }) {
+export function PlusIcon({
+  size = 22,
+  color = colors.textOnDark,
+  strokeFactor = 0.09,
+}: {
+  size?: number;
+  color?: string;
+  /** Bar thickness as a fraction of `size` — lower reads thinner/lighter.
+   *  Defaults to the original weight used by every solid FAB "+"; pass a
+   *  smaller value for a plain icon-button use (no filled circle behind
+   *  it), where the default weight reads as too heavy. */
+  strokeFactor?: number;
+}) {
   const len = size * 0.62;
-  const stroke = Math.max(2, size * 0.09);
+  const stroke = Math.max(1.5, size * strokeFactor);
   const bar: ViewStyle = { position: 'absolute', backgroundColor: color, borderRadius: stroke / 2 };
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>

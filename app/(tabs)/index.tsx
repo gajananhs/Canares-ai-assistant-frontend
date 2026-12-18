@@ -1383,7 +1383,7 @@ export default function Assistant() {
           hitSlop={4}
           style={({ pressed }) => [styles.newChatButton, pressed && styles.newChatButtonPressed]}
         >
-          <PlusIcon size={26} color={colors.text} />
+          <PlusIcon size={26} color={colors.text} strokeFactor={0.065} />
         </Pressable>
       ),
     });
