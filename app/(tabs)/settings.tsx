@@ -1,12 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text, TextInput } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { API_BASE_URL, ApiError } from '../../src/api/client';
 import { Link } from 'expo-router';
-import { notifications as notificationsApi, subscriptions, whatsappLink } from '../../src/api/endpoints';
-import type { WhatsappLink } from '../../src/api/types';
+import {
+  calendar as calendarApi,
+  notifications as notificationsApi,
+  subscriptions,
+  whatsappLink,
+} from '../../src/api/endpoints';
+import type { CalendarConnectionsResponse, WhatsappLink } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Button, Card, ErrorNote, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { hasLocallyRegisteredPushToken, registerForPushNotifications } from '../../src/lib/pushNotifications';
@@ -108,6 +113,8 @@ export default function Settings() {
       <VoiceRepliesCard userId={user?.id ?? null} />
 
       <MicrophoneCard />
+
+      <GoogleCalendarCard />
 
       <Card>
         <H2>Connection</H2>
@@ -641,6 +648,112 @@ function MicrophoneCard() {
           )}
         </View>
       ) : null}
+    </Card>
+  );
+}
+
+/**
+ * Google Calendar: connect the account, see when it last synced, and sync on
+ * demand. This used to be a status line and button at the top of the
+ * Reminders tab; it lives here so that tab is only the list. The card loads
+ * its own status, and re-checks when the app comes back to the front, since
+ * connecting sends the person out to Google's consent screen and back.
+ */
+function GoogleCalendarCard() {
+  const [info, setInfo] = useState<CalendarConnectionsResponse | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  const refresh = useCallback(() => {
+    calendarApi
+      .connections()
+      .then((res) => {
+        setInfo(res);
+        setLoadFailed(false);
+      })
+      .catch(() => setLoadFailed(true));
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => subscription.remove();
+  }, [refresh]);
+
+  const list = info?.connections ?? [];
+  const connection = list.find((c) => c.provider === 'google' && c.status === 'active') ?? null;
+  const configured = !!info?.googleOAuthConfigured;
+
+  /** Starts Google's consent flow; the backend handles the callback. */
+  async function connect() {
+    setNote(null);
+    setBusy(true);
+    try {
+      const { authUrl } = await calendarApi.googleConnect();
+      await Linking.openURL(authUrl);
+      setNote('Finish the Google consent screen, then come back here.');
+    } catch (err) {
+      setNote(err instanceof ApiError ? err.message : 'Could not start the Google connection.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Queues a pull from Google; the job runs on the backend. */
+  async function sync() {
+    setNote(null);
+    setBusy(true);
+    try {
+      await calendarApi.sync();
+      setNote('Sync started. Your events will show in Reminders shortly.');
+      // The pull runs in the background; look again once it has had a moment.
+      setTimeout(refresh, 4000);
+    } catch (err) {
+      setNote(err instanceof ApiError ? err.message : 'Sync failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <H2>Google Calendar</H2>
+      <View style={{ marginBottom: spacing.sm }}>
+        <Body muted>Shows your Google Calendar events alongside your reminders.</Body>
+      </View>
+      {!info ? (
+        <Body muted>{loadFailed ? 'Could not check the calendar connection.' : 'Checking…'}</Body>
+      ) : !configured ? (
+        <Pill text="Not set up on the backend" tone="warn" />
+      ) : (
+        <>
+          <Pill text={connection ? 'Connected' : 'Not connected'} tone={connection ? 'good' : 'neutral'} />
+          {connection ? (
+            <View style={{ marginTop: spacing.sm }}>
+              {connection.accountEmail ? <Row label="Account" value={connection.accountEmail} /> : null}
+              <Row
+                label="Last synced"
+                value={connection.lastSyncedAt ? new Date(connection.lastSyncedAt).toLocaleString() : 'Not synced yet'}
+              />
+            </View>
+          ) : null}
+          <View style={{ marginTop: spacing.sm }}>
+            {connection ? (
+              <Button title="Sync now" variant="secondary" size="small" onPress={sync} loading={busy} />
+            ) : (
+              <Button title="Connect Google Calendar" onPress={connect} loading={busy} />
+            )}
+          </View>
+          {note ? (
+            <View style={{ marginTop: spacing.sm }}>
+              <Body muted>{note}</Body>
+            </View>
+          ) : null}
+        </>
+      )}
     </Card>
   );
 }

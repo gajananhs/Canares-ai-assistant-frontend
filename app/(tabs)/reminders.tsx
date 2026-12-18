@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
-  Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
@@ -19,7 +18,6 @@ import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
 import {
   entityId,
-  type CalendarConnection,
   type CalendarEvent,
   type Reminder,
   type RecurrenceRule,
@@ -102,18 +100,10 @@ export default function Reminders() {
     async () => {
       // Calendar is optional: if it isn't connected or configured, reminders
       // must still load. Hence allSettled rather than all.
-      const [remindersRes, eventsRes, connectionsRes] = await Promise.allSettled([
-        remindersApi.list(),
-        calendarApi.events(),
-        calendarApi.connections(),
-      ]);
+      const [remindersRes, eventsRes] = await Promise.allSettled([remindersApi.list(), calendarApi.events()]);
       return {
         reminders: remindersRes.status === 'fulfilled' ? remindersRes.value : [],
         events: eventsRes.status === 'fulfilled' ? eventsRes.value : [],
-        googleConfigured:
-          connectionsRes.status === 'fulfilled' ? connectionsRes.value.googleOAuthConfigured : false,
-        connections:
-          connectionsRes.status === 'fulfilled' ? (connectionsRes.value.connections ?? []) : [],
         calendarError: eventsRes.status === 'rejected' ? 'Calendar events unavailable.' : null,
       };
     },
@@ -131,13 +121,6 @@ export default function Reminders() {
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [calendarBusy, setCalendarBusy] = useState(false);
-  const [calendarNote, setCalendarNote] = useState<string | null>(null);
-
-  const googleConnection: CalendarConnection | null = useMemo(() => {
-    const list = data.data?.connections ?? [];
-    return list.find((c) => c.provider === 'google' && c.status === 'active') ?? list[0] ?? null;
-  }, [data.data?.connections]);
 
   /**
    * Reminders and calendar events interleaved, soonest first, with repeating
@@ -284,35 +267,6 @@ export default function Reminders() {
     }
   }
 
-  /** Starts Google's consent flow; the backend handles the callback. */
-  async function connectGoogle() {
-    setCalendarNote(null);
-    setCalendarBusy(true);
-    try {
-      const { authUrl } = await calendarApi.googleConnect();
-      await Linking.openURL(authUrl);
-      setCalendarNote('Finish the Google consent screen, then pull down to refresh.');
-    } catch (err) {
-      setCalendarNote(err instanceof ApiError ? err.message : 'Could not start the Google connection.');
-    } finally {
-      setCalendarBusy(false);
-    }
-  }
-
-  /** Queues a pull from Google; the job runs on the backend, so poll after. */
-  async function syncGoogle() {
-    setCalendarNote(null);
-    setCalendarBusy(true);
-    try {
-      await calendarApi.sync();
-      setCalendarNote('Sync queued • pull down to refresh');
-    } catch (err) {
-      setCalendarNote(err instanceof ApiError ? err.message : 'Sync failed.');
-    } finally {
-      setCalendarBusy(false);
-    }
-  }
-
   async function complete(reminder: Reminder) {
     try {
       await remindersApi.complete(entityId(reminder));
@@ -362,19 +316,6 @@ export default function Reminders() {
 
   const pickedTarget = composeTimeToday(Number(HOURS[pickerHour]), pickerMinute, pickerMeridiem);
 
-  const googleConfigured = !!data.data?.googleConfigured;
-  const connected = !!(googleConnection && googleConnection.status === 'active');
-  const emailSuffix = connected && googleConnection?.accountEmail ? ` (${googleConnection.accountEmail})` : '';
-  const statusText = !googleConfigured
-    ? 'Calendar sync is not set up on the backend.'
-    : calendarNote
-      ? calendarNote
-      : connected
-        ? `${googleConnection?.lastSyncedAt ? `Last synced ${new Date(googleConnection.lastSyncedAt).toLocaleString()}` : 'Connected, not synced yet'}${emailSuffix} • pull down to refresh`
-        : 'Connect Google Calendar to pull in your events.';
-  const syncButtonLabel = connected ? (calendarBusy ? 'Syncing…' : 'Sync now') : calendarBusy ? 'Connecting…' : 'Connect';
-  const onSyncButtonPress = connected ? syncGoogle : connectGoogle;
-
   return (
     <View style={styles.root}>
       <FlatList
@@ -387,19 +328,8 @@ export default function Reminders() {
         }
         ListHeaderComponent={
           <>
-            <Text style={styles.pageTitle}>Reminders</Text>
-            <View style={styles.syncRow}>
-              <Text style={styles.syncStatus}>{statusText}</Text>
-              {googleConfigured ? (
-                <Pressable
-                  onPress={onSyncButtonPress}
-                  disabled={calendarBusy}
-                  style={({ pressed }) => [styles.syncButton, (pressed || calendarBusy) && styles.syncButtonPressed]}
-                >
-                  <Text style={styles.syncButtonText}>{syncButtonLabel}</Text>
-                </Pressable>
-              ) : null}
-            </View>
+            {/* No title and no calendar-sync line here: connecting and syncing
+                Google Calendar live in Settings. */}
             <ErrorNote message={data.error ?? data.data?.calendarError ?? null} />
 
             <View style={styles.filterRow}>
@@ -410,7 +340,7 @@ export default function Reminders() {
           </>
         }
         ListEmptyComponent={
-          <Empty title="Nothing scheduled" hint="Tap the + button to add a reminder, or connect Google Calendar." />
+          <Empty title="Nothing scheduled" hint="Tap the + button to add a reminder, or connect Google Calendar in Settings." />
         }
         renderItem={({ item }) =>
           item.kind === 'reminder' ? (
@@ -795,23 +725,6 @@ function EventRow({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  pageTitle: { ...type.title, color: colors.text, marginBottom: spacing.sm },
-  syncRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  syncStatus: { ...type.small, color: colors.textMuted, flex: 1 },
-  syncButton: {
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceRaised,
-  },
-  syncButtonPressed: { backgroundColor: colors.border },
-  syncButtonText: { ...type.small, fontWeight: '700', color: colors.text },
   filterRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg, flexWrap: 'wrap' },
   chip: {
     paddingVertical: spacing.xs,
