@@ -460,7 +460,6 @@ export default function Calls() {
             />
           ) : null}
 
-          <Text style={styles.title}>{tab === 'calls' ? 'Calls' : 'Contacts'}</Text>
           <ErrorNote message={data.error} />
 
           {tab === 'calls' ? (
@@ -760,7 +759,7 @@ export default function Calls() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
-  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: 96, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 96, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
   phoneRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   phoneInput: {
@@ -782,8 +781,6 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   headerButton: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   headerButtonPressed: { backgroundColor: colors.surfaceRaised },
-  /** The big page title a phone's call app opens with. */
-  title: { fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
   search: {
     ...edge,
     borderRadius: radius.pill,
