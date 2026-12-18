@@ -95,6 +95,8 @@ function Dialpad({ onKeyPress }: { onKeyPress: (key: string) => void }) {
           onLongPress={() => {
             if (digit === '0') onKeyPress('+');
           }}
+          // A plain circle, visible only once pressed — a phone's own
+          // keypad has no key-shaped boxes sitting on the sheet at rest.
           style={({ pressed }) => [dialpadStyles.key, pressed && dialpadStyles.keyPressed]}
         >
           <Text style={dialpadStyles.keyDigit}>{digit}</Text>
@@ -106,20 +108,19 @@ function Dialpad({ onKeyPress }: { onKeyPress: (key: string) => void }) {
 }
 
 const dialpadStyles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: spacing.sm },
   key: {
     width: '31%',
-    aspectRatio: 1.6,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceRaised,
+    aspectRatio: 1.35,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.sm,
+    marginBottom: spacing.xs,
   },
-  keyPressed: { backgroundColor: colors.blue100 },
-  keyDigit: { ...type.h2, color: colors.text },
-  keyLetters: { ...type.small, color: colors.textMuted, letterSpacing: 1, marginTop: 1 },
-  keyLettersGap: { height: 14 },
+  keyPressed: { backgroundColor: colors.surfaceRaised },
+  keyDigit: { fontSize: 32, lineHeight: 36, fontWeight: '400', color: colors.text },
+  keyLetters: { fontSize: 11, lineHeight: 13, color: colors.textMuted, letterSpacing: 2, marginTop: 2 },
+  keyLettersGap: { height: 13 },
 });
 
 /** This app has no native "missed call" concept — every inbound call is
@@ -190,6 +191,34 @@ function DialpadGlyph({ color = colors.textOnDark }: { color?: string }) {
       ))}
       <View style={dot} />
     </View>
+  );
+}
+
+/** A simple person outline, for the dial sheet's "pick from contacts"
+ *  corner button. */
+function PersonGlyph({ size = 22, color = colors.text }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Circle cx={12} cy={8} r={4} fill="none" stroke={color} strokeWidth={1.8} />
+      <Path d="M4 20c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/** Plain backspace arrow-with-x, for the dial sheet's delete key. */
+function BackspaceGlyph({ size = 22, color = colors.text }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M8.5 5h11A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-11L2 12z"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinejoin="round"
+      />
+      <Line x1={10.5} y1={9} x2={16.5} y2={15} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Line x1={16.5} y1={9} x2={10.5} y2={15} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
   );
 }
 
@@ -690,48 +719,90 @@ export default function Calls() {
         ) : null}
       </Dialog>
 
-      <Dialog visible={dialOpen} onClose={closeDial} title="Dial a number" actions={<Button title="Close" variant="ghost" size="small" onPress={closeDial} />}>
-        <ErrorNote message={callError} />
-        <View style={styles.phoneRow}>
-          <TextInput
-            value={dialNumber}
-            onChangeText={setDialNumber}
-            placeholder="+919876543210"
-            placeholderTextColor={colors.textMuted}
-            keyboardType="phone-pad"
-            inputMode="tel"
-            style={styles.phoneInput}
-          />
-          {dialNumber.length > 0 && (
-            <Button title="⌫" variant="ghost" size="small" onPress={backspaceDialNumber} />
-          )}
-        </View>
-        {Platform.OS !== 'web' && (
-          <View style={styles.dialRow}>
-            <Button title="Pick from contacts" variant="secondary" size="small" onPress={() => void pickAndFillDialNumber()} />
-          </View>
-        )}
-        {Platform.OS !== 'web' && <Dialpad onKeyPress={pressDialKey} />}
-        <View style={styles.bigCallRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Call now"
-            disabled={!dialNumber.trim() || (placingCall === dialNumber && dialNumber.length > 0)}
-            onPress={() => void placeCall(dialNumber)}
-            style={({ pressed }) => [
-              styles.bigCallButton,
-              !dialNumber.trim() && styles.callButtonDisabled,
-              pressed && dialNumber.trim() && styles.callButtonPressed,
-            ]}
-          >
-            {placingCall === dialNumber && dialNumber.length > 0 ? (
-              <ActivityIndicator size="small" color={colors.textOnDark} />
+      {/* A bottom sheet, not the standing centred Dialog: a phone's own
+          dialler slides up from the bottom over the call list, with a drag
+          handle instead of a title bar, and no boxed keys — see
+          Dialpad/dialpadStyles above. */}
+      <Modal visible={dialOpen} transparent animationType="slide" onRequestClose={closeDial}>
+        <View style={styles.dialSheetBackdrop}>
+          <Pressable accessibilityLabel="Close dialler" style={StyleSheet.absoluteFill} onPress={closeDial} />
+          <View style={[styles.dialSheet, { paddingBottom: insets.bottom + spacing.lg }]}>
+            <View style={styles.dialSheetHandle} />
+            <ErrorNote message={callError} />
+            {Platform.OS === 'web' ? (
+              <View style={styles.phoneRow}>
+                <TextInput
+                  value={dialNumber}
+                  onChangeText={setDialNumber}
+                  placeholder="+919876543210"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="phone-pad"
+                  inputMode="tel"
+                  style={styles.phoneInput}
+                  autoFocus
+                />
+                {dialNumber.length > 0 && (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Backspace" onPress={backspaceDialNumber} hitSlop={8}>
+                    <BackspaceGlyph />
+                  </Pressable>
+                )}
+              </View>
             ) : (
-              <PhoneIcon size={28} />
+              <>
+                <View style={styles.dialDisplay}>
+                  <Text style={styles.dialDisplayText} numberOfLines={1} adjustsFontSizeToFit>
+                    {dialNumber || ' '}
+                  </Text>
+                </View>
+                <Dialpad onKeyPress={pressDialKey} />
+              </>
             )}
-          </Pressable>
+            <View style={styles.dialActionsRow}>
+              {Platform.OS !== 'web' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Pick from contacts"
+                  onPress={() => void pickAndFillDialNumber()}
+                  style={({ pressed }) => [styles.dialSideButton, pressed && styles.dialSideButtonPressed]}
+                >
+                  <PersonGlyph />
+                </Pressable>
+              ) : (
+                <View style={styles.dialSideButton} />
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Call now"
+                disabled={!dialNumber.trim() || (placingCall === dialNumber && dialNumber.length > 0)}
+                onPress={() => void placeCall(dialNumber)}
+                style={({ pressed }) => [
+                  styles.bigCallButton,
+                  !dialNumber.trim() && styles.callButtonDisabled,
+                  pressed && dialNumber.trim() && styles.callButtonPressed,
+                ]}
+              >
+                {placingCall === dialNumber && dialNumber.length > 0 ? (
+                  <ActivityIndicator size="small" color={colors.textOnDark} />
+                ) : (
+                  <PhoneIcon size={28} />
+                )}
+              </Pressable>
+              {Platform.OS !== 'web' && dialNumber.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Backspace"
+                  onPress={backspaceDialNumber}
+                  style={({ pressed }) => [styles.dialSideButton, pressed && styles.dialSideButtonPressed]}
+                >
+                  <BackspaceGlyph />
+                </Pressable>
+              ) : (
+                <View style={styles.dialSideButton} />
+              )}
+            </View>
+          </View>
         </View>
-      </Dialog>
+      </Modal>
 
       <Dialog
         visible={!!detailCall}
@@ -894,7 +965,6 @@ const styles = StyleSheet.create({
   filterNoteLink: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.blue500 },
   menuItem: { paddingVertical: 13, paddingHorizontal: spacing.lg },
   menuText: { fontSize: 15, color: colors.text },
-  bigCallRow: { alignItems: 'center', marginTop: spacing.lg },
   bigCallButton: {
     width: 64,
     height: 64,
@@ -904,7 +974,37 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...shadow.lifted,
   },
-  dialRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  dialSheetBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  dialSheet: {
+    backgroundColor: colors.page,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+  },
+  dialSheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: spacing.md,
+  },
+  dialDisplay: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xs },
+  dialDisplayText: { fontSize: 34, lineHeight: 40, fontWeight: '400', color: colors.text, letterSpacing: 0.5 },
+  dialActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+  },
+  dialSideButton: { width: 48, height: 48, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  dialSideButtonPressed: { backgroundColor: colors.surfaceRaised },
   contactRowActions: { alignItems: 'flex-end', gap: spacing.xs },
   result: {
     ...edge,
