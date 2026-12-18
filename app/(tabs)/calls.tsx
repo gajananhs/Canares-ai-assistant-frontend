@@ -126,7 +126,7 @@ const dialpadStyles = StyleSheet.create({
  *  answered by the AI assistant, not left ringing. The nearest equivalent a
  *  caller would recognise as "missed" is an inbound call the assistant
  *  couldn't complete (status 'failed'); that's the only case styled red
- *  and counted under the "Missed" filter below. */
+ *  and shown by "Show missed calls only" in the ⋮ menu. */
 function isMissed(call: Call): boolean {
   return call.direction === 'inbound' && call.status === 'failed';
 }
@@ -258,9 +258,9 @@ export default function Calls() {
   const [callError, setCallError] = useState<string | null>(null);
 
   /** The screen follows a phone's own call app. `tab` is which list is
-   *  showing, the call log or the saved contacts (switched from the header's
-   *  ⋮ menu); `filter` is the All / Missed switch in the header, which only
-   *  applies to the call log. */
+   *  showing, the call log or the saved contacts (the Logs / Contacts switch
+   *  in the header); `filter` narrows the call log to missed calls, from the
+   *  header's ⋮ menu. */
   const [tab, setTab] = useState<'calls' | 'contacts'>('calls');
   const [filter, setFilter] = useState<'all' | 'missed'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -272,20 +272,19 @@ export default function Calls() {
   const navigation = useNavigation();
   useLayoutEffect(() => {
     navigation.setOptions({
-      // All / Missed belongs to the call log; Contacts has nothing to filter.
-      headerTitle:
-        tab === 'calls'
-          ? () => (
-              <SegmentedToggle
-                options={[
-                  { value: 'all', label: 'All' },
-                  { value: 'missed', label: 'Missed' },
-                ]}
-                value={filter}
-                onChange={setFilter}
-              />
-            )
-          : undefined,
+      headerTitle: () => (
+        <SegmentedToggle
+          options={[
+            { value: 'calls', label: 'Logs' },
+            { value: 'contacts', label: 'Contacts' },
+          ]}
+          value={tab}
+          onChange={(next) => {
+            setQuery('');
+            setTab(next);
+          }}
+        />
+      ),
       headerRight: () => (
         <View style={styles.headerActions}>
           <Pressable
@@ -312,7 +311,7 @@ export default function Calls() {
         </View>
       ),
     });
-  }, [navigation, tab, filter, searchOpen]);
+  }, [navigation, tab, searchOpen]);
 
   /** Places a real outbound call via Twilio. The callee hears the same AI
    *  assistant an inbound caller would. */
@@ -464,6 +463,16 @@ export default function Calls() {
 
           {tab === 'calls' ? (
             <>
+              {/* The missed-only view is switched on from the ⋮ menu, so say
+                  it is on and give the way back right here. */}
+              {filter === 'missed' ? (
+                <View style={styles.filterNote}>
+                  <Text style={styles.filterNoteText}>Showing missed calls only</Text>
+                  <Pressable accessibilityRole="button" onPress={() => setFilter('all')} hitSlop={8}>
+                    <Text style={styles.filterNoteLink}>Show all</Text>
+                  </Pressable>
+                </View>
+              ) : null}
               {visibleCalls.map((call, i) => {
                 const number = otherPartyNumber(call);
                 const missed = isMissed(call);
@@ -581,23 +590,24 @@ export default function Calls() {
         </Pressable>
       </View>
 
-      {/* The header's ⋮ menu: switching between the call log and the saved
-          contacts, and trying the call assistant. */}
+      {/* The header's ⋮ menu: narrowing the call log to missed calls, and
+          trying the call assistant. */}
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.menuLayer}>
           <Pressable accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
           <View style={[styles.menu, { top: insets.top + 44 }]}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setMenuOpen(false);
-                setQuery('');
-                setTab(tab === 'calls' ? 'contacts' : 'calls');
-              }}
-              style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
-            >
-              <Text style={styles.menuText}>{tab === 'calls' ? 'Contacts' : 'Call log'}</Text>
-            </Pressable>
+            {tab === 'calls' ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setMenuOpen(false);
+                  setFilter(filter === 'missed' ? 'all' : 'missed');
+                }}
+                style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+              >
+                <Text style={styles.menuText}>{filter === 'missed' ? 'Show all calls' : 'Show missed calls only'}</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -874,6 +884,14 @@ const styles = StyleSheet.create({
     ...edge,
     ...shadow.soft,
   },
+  filterNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.sm,
+  },
+  filterNoteText: { fontSize: 14, lineHeight: 20, color: colors.textMuted },
+  filterNoteLink: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: colors.blue500 },
   menuItem: { paddingVertical: 13, paddingHorizontal: spacing.lg },
   menuText: { fontSize: 15, color: colors.text },
   bigCallRow: { alignItems: 'center', marginTop: spacing.lg },
