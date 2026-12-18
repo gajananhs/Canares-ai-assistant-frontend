@@ -22,7 +22,17 @@ import {
   type Reminder,
   type RecurrenceRule,
 } from '../../src/api/types';
-import { Button, Dialog, Empty, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import {
+  Button,
+  Dialog,
+  Empty,
+  ErrorNote,
+  Field,
+  Loading,
+  PlusIcon,
+  SegmentedToggle,
+  useFabBottomOffset,
+} from '../../src/components/ui';
 import { ensureNativeAlarm } from '../../src/lib/nativeAlarm';
 import { cardDateLabel, isAllDay, splitTime, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
@@ -332,10 +342,19 @@ export default function Reminders() {
                 Google Calendar live in Settings. */}
             <ErrorNote message={data.error ?? data.data?.calendarError ?? null} />
 
-            <View style={styles.filterRow}>
-              <FilterChip label={`All (${reminderCount + eventCount})`} active={filter === 'all'} onPress={() => setFilter('all')} />
-              <FilterChip label={`Reminders (${reminderCount})`} active={filter === 'reminders'} onPress={() => setFilter('reminders')} />
-              <FilterChip label={`Events (${eventCount})`} active={filter === 'events'} onPress={() => setFilter('events')} />
+            {/* Same pill-with-a-sliding-chip look as the Logs/Contacts
+                toggle on Calls and the Chat/Task history toggle on
+                Assistant, rather than three separate dark/outlined chips. */}
+            <View style={styles.filterToggleRow}>
+              <SegmentedToggle
+                options={[
+                  { value: 'all', label: `All (${reminderCount + eventCount})` },
+                  { value: 'reminders', label: `Reminders (${reminderCount})` },
+                  { value: 'events', label: `Events (${eventCount})` },
+                ]}
+                value={filter}
+                onChange={setFilter}
+              />
             </View>
           </>
         }
@@ -731,6 +750,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   filterRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg, flexWrap: 'wrap' },
+  filterToggleRow: { marginBottom: spacing.lg, alignItems: 'flex-start' },
   chip: {
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.md,
