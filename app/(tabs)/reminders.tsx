@@ -328,6 +328,19 @@ export default function Reminders() {
 
   return (
     <View style={styles.root}>
+      {/* Centred, and a sibling of the FlatList rather than part of its
+          scrolling header, so it stays put while the cards scroll under it. */}
+      <View style={[styles.filterToggleBar, { maxWidth: contentWidth }]}>
+        <SegmentedToggle
+          options={[
+            { value: 'all', label: `All (${reminderCount + eventCount})` },
+            { value: 'reminders', label: `Reminders (${reminderCount})` },
+            { value: 'events', label: `Events (${eventCount})` },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+      </View>
       <FlatList
         style={{ flex: 1 }}
         contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 88 }]}
@@ -337,26 +350,9 @@ export default function Reminders() {
           <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
         }
         ListHeaderComponent={
-          <>
-            {/* No title and no calendar-sync line here: connecting and syncing
-                Google Calendar live in Settings. */}
-            <ErrorNote message={data.error ?? data.data?.calendarError ?? null} />
-
-            {/* Same pill-with-a-sliding-chip look as the Logs/Contacts
-                toggle on Calls and the Chat/Task history toggle on
-                Assistant, rather than three separate dark/outlined chips. */}
-            <View style={styles.filterToggleRow}>
-              <SegmentedToggle
-                options={[
-                  { value: 'all', label: `All (${reminderCount + eventCount})` },
-                  { value: 'reminders', label: `Reminders (${reminderCount})` },
-                  { value: 'events', label: `Events (${eventCount})` },
-                ]}
-                value={filter}
-                onChange={setFilter}
-              />
-            </View>
-          </>
+          /* No title and no calendar-sync line here: connecting and syncing
+             Google Calendar live in Settings. */
+          <ErrorNote message={data.error ?? data.data?.calendarError ?? null} />
         }
         ListEmptyComponent={
           <Empty title="Nothing scheduled" hint="Tap the + button to add a reminder, or connect Google Calendar in Settings." />
@@ -750,7 +746,15 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   filterRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg, flexWrap: 'wrap' },
-  filterToggleRow: { marginBottom: spacing.lg, alignItems: 'flex-start' },
+  filterToggleBar: {
+    alignItems: 'center',
+    width: '100%',
+    alignSelf: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    backgroundColor: colors.page,
+  },
   chip: {
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.md,
