@@ -734,6 +734,12 @@ export default function Assistant() {
   const [threadError, setThreadError] = useState<string | null>(null);
 
   const [draft, setDraft] = useState('');
+  /** Height of the floating bottom bar (voice status / attachment chip /
+   *  error note / composer, whichever are showing), measured from its own
+   *  layout. The thread's scroll content is padded by this much so the
+   *  last message can scroll all the way up past the bar instead of
+   *  stopping where the (now-floating, transparent) bar covers it. */
+  const [floatingBarHeight, setFloatingBarHeight] = useState(0);
 
   // The composer's placeholder, when idle and empty, cycles through a short
   // list of prompts rather than sitting on one fixed line — a small sign of
@@ -1443,7 +1449,7 @@ export default function Assistant() {
             <ScrollView
               ref={scrollRef}
               style={styles.thread}
-              contentContainerStyle={styles.threadContent}
+              contentContainerStyle={[styles.threadContent, { paddingBottom: spacing.xl + floatingBarHeight }]}
               keyboardShouldPersistTaps="handled"
               onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
             >
@@ -1503,6 +1509,15 @@ export default function Assistant() {
               </View>
             </ScrollView>
 
+            {/* Floats over the thread instead of pushing it up, so the
+                composer (and this status/attachment/error stack above it)
+                reads as one lifted card rather than a bar that eats into
+                the message area. Its own background is transparent (see
+                composerCard/composerDock), so the last message can scroll
+                up underneath and show through — threadContent's bottom
+                padding, set to this view's measured height, is what makes
+                that last bit of scrolling possible at all. */}
+            <View style={styles.floatingBar} onLayout={(e) => setFloatingBarHeight(e.nativeEvent.layout.height)}>
             {listening || speaking || voiceNote ? (
               <View style={styles.voiceStatus}>
                 <Text style={[styles.voiceStatusText, { flexShrink: 1 }]}>
@@ -1642,6 +1657,7 @@ export default function Assistant() {
                   </Pressable>
                 </View>
               </View>
+            </View>
             </View>
           </>
         )
@@ -1790,6 +1806,16 @@ const styles = StyleSheet.create({
   thread: { flex: 1 },
   threadContent: { padding: spacing.lg, paddingBottom: spacing.xl },
   threadInner: { width: '100%', maxWidth: 720, alignSelf: 'center' },
+
+  /** Pins the status/attachment/error/composer stack to the bottom of the
+   *  screen, floating over the thread instead of sitting in flow and
+   *  pushing it up — the thread fills the whole space behind it. */
+  floatingBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
 
   intro: { paddingVertical: spacing.xxl, gap: spacing.sm },
   introTitle: { ...type.h1, fontSize: 22, lineHeight: 28, color: colors.text },
