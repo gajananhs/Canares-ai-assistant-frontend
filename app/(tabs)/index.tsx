@@ -1319,6 +1319,7 @@ export default function Assistant() {
     setActiveSteps([]);
     setActiveApproval(null);
     setSendError(null);
+    setMode('chat');
     void storage.remove(threadKey);
   }
 
@@ -1335,10 +1336,10 @@ export default function Assistant() {
 
   // The Chat / Task history switch lives in the shared header, centred, where
   // a page title would otherwise be (see AppHeader in _layout.tsx); "start a
-  // new conversation" sits at the header's right edge while there is a
-  // conversation to leave.
+  // new conversation" sits at the header's right edge and is always there,
+  // so it is in the same place whether the chat is empty, mid-conversation or
+  // showing the task history (from which it also returns to the chat).
   const navigation = useNavigation();
-  const hasMessages = messages.length > 0;
   useLayoutEffect(() => {
     navigation.setOptions({
       headerTitle: () => (
@@ -1351,24 +1352,21 @@ export default function Assistant() {
           onChange={setMode}
         />
       ),
-      headerRight:
-        mode === 'chat' && hasMessages
-          ? () => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="New conversation"
-                onPress={startNewConversation}
-                hitSlop={6}
-                style={({ pressed }) => [styles.newChatButton, pressed && styles.pressed]}
-              >
-                <PlusIcon size={18} color={colors.text} />
-              </Pressable>
-            )
-          : undefined,
+      headerRight: () => (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New conversation"
+          onPress={startNewConversation}
+          hitSlop={4}
+          style={({ pressed }) => [styles.newChatButton, pressed && styles.newChatButtonPressed]}
+        >
+          <PlusIcon size={26} color={colors.text} />
+        </Pressable>
+      ),
     });
     // startNewConversation only touches setters and threadKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigation, mode, hasMessages, threadKey]);
+  }, [navigation, mode, threadKey]);
 
   const activeRunId = activeRun ? entityId(activeRun) : null;
   const micDisabled = sending || !!activeRun;
@@ -1752,15 +1750,13 @@ const styles = StyleSheet.create({
 
   /** "New conversation", at the header's right edge. */
   newChatButton: {
-    width: 36,
-    height: 36,
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
   },
+  newChatButtonPressed: { backgroundColor: colors.surfaceRaised },
   pressed: { opacity: 0.7 },
   dimmed: { opacity: 0.4 },
 
