@@ -699,12 +699,17 @@ function EventRow({
 
   return (
     <View style={styles.card}>
-      <View style={styles.cardTop}>
-        <View style={styles.timeBlock}>
-          <Text style={styles.timeMain}>{time.main}</Text>
-          {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
+      {/* An all-day event has no clock time of its own, so the big time
+          block ("All day") is skipped — the date line below already says
+          which day it falls on. */}
+      {allDay ? null : (
+        <View style={styles.cardTop}>
+          <View style={styles.timeBlock}>
+            <Text style={styles.timeMain}>{time.main}</Text>
+            {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
+          </View>
         </View>
-      </View>
+      )}
       <View style={styles.cardBottom}>
         <Text style={styles.cardMeta} numberOfLines={2}>
           {cardDateLabel(at, allDay)} • {event.title} • Event{untilSuffix}{repeatSuffix}{conflictSuffix}
