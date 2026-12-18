@@ -18,7 +18,7 @@ import { useAuth } from '../../src/auth/AuthContext';
 import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
-import { Body, Button, Dialog, Empty, ErrorNote, Loading, Pill, WhatsAppIcon, useFabBottomOffset } from '../../src/components/ui';
+import { Body, Button, Dialog, Empty, ErrorNote, Loading, Pill, useFabBottomOffset } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
 import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
@@ -346,11 +346,8 @@ export default function Whatsapp() {
     >
       <ErrorNote message={data.error} />
 
-      <View style={styles.titleRow}>
-        <WhatsAppIcon size={26} color={WA_GREEN} filled />
-        <Text style={styles.pageTitle}>WhatsApp</Text>
-      </View>
-
+      {/* No title and no "all is well" badges: the search box leads. A status
+          line appears only when something needs setting up. */}
       {!status ? null : !status.configured ? (
         <View style={styles.statusRow}>
           <Pill text="Not configured" tone="warn" />
@@ -358,16 +355,11 @@ export default function Whatsapp() {
             The backend has no WhatsApp credentials (WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID).
           </Text>
         </View>
-      ) : (
+      ) : !status.webhookConfigured ? (
         <View style={styles.statusRow}>
-          <Pill text="Connected" tone="good" />
-          <Pill
-            text={status.autoReplyEnabled ? 'Auto-reply on' : 'Auto-reply off'}
-            tone={status.autoReplyEnabled ? 'good' : 'neutral'}
-          />
-          {!status.webhookConfigured ? <Pill text="Webhook not set up" tone="warn" /> : null}
+          <Pill text="Webhook not set up" tone="warn" />
         </View>
-      )}
+      ) : null}
 
       <View style={styles.searchWrap}>
         <SearchIcon />
@@ -713,8 +705,6 @@ const styles = StyleSheet.create({
     ...type.body,
   },
 
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
-  pageTitle: { ...type.title, color: WA_TEAL },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   statusText: { ...type.small, color: colors.textMuted, flexShrink: 1 },
 
