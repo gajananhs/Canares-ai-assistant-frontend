@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Button, Dialog, ErrorNote, Field, Loading, Pill, PhoneIcon, SegmentedToggle } from '../../src/components/ui';
+import { Button, Dialog, ErrorNote, Field, Loading, MessageIcon, Pill, PhoneIcon, SegmentedToggle } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -564,6 +564,15 @@ export default function Calls() {
 
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="New text message"
+          onPress={() => setSmsOpen(true)}
+          style={({ pressed }) => [styles.messageFab, pressed && styles.messageFabPressed]}
+        >
+          <MessageIcon size={24} />
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel="Dial a number"
           onPress={() => setDialOpen(true)}
           style={({ pressed }) => [styles.dialFab, pressed && styles.dialFabPressed]}
@@ -573,8 +582,7 @@ export default function Calls() {
       </View>
 
       {/* The header's ⋮ menu: switching between the call log and the saved
-          contacts, and the two actions that used to be extra round buttons
-          floating over the list. */}
+          contacts, and trying the call assistant. */}
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.menuLayer}>
           <Pressable accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
@@ -589,16 +597,6 @@ export default function Calls() {
               style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
             >
               <Text style={styles.menuText}>{tab === 'calls' ? 'Contacts' : 'Call log'}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setMenuOpen(false);
-                setSmsOpen(true);
-              }}
-              style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
-            >
-              <Text style={styles.menuText}>New text message</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -759,7 +757,7 @@ export default function Calls() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
-  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 96, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 168, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
   phoneRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   phoneInput: {
@@ -837,7 +835,8 @@ const styles = StyleSheet.create({
   },
   avatarText: { fontSize: 16, fontWeight: '600', color: colors.blue500 },
   contactCall: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  /** The one floating button: the green keypad, bottom right. */
+  /** The two floating buttons, bottom right: the green keypad, and the
+   *  blue new-message button stacked directly above it. */
   dialFab: {
     position: 'absolute',
     right: spacing.lg,
@@ -851,6 +850,19 @@ const styles = StyleSheet.create({
     ...shadow.soft,
   },
   dialFabPressed: { backgroundColor: '#0E9A30' },
+  messageFab: {
+    position: 'absolute',
+    right: spacing.lg,
+    bottom: spacing.lg + 58 + spacing.md,
+    width: 58,
+    height: 58,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue500,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.soft,
+  },
+  messageFabPressed: { backgroundColor: colors.blue400 },
   menuLayer: { flex: 1 },
   menu: {
     position: 'absolute',
