@@ -91,6 +91,12 @@ const COMPOSER_REST_HEIGHT = 60;
 /** Vertical padding around the text once the composer has opened up. */
 const INPUT_OPEN_PAD_TOP = 16;
 const INPUT_OPEN_PAD_BOTTOM = 4;
+/** Horizontal room reserved at rest for the + button on one side and the
+ *  mic/send buttons on the other (see inputRest) — also the width the web
+ *  measurement below wraps text against, so it detects a wrap at the same
+ *  point the at-rest field would actually wrap it. */
+const INPUT_REST_PAD_LEFT = 56;
+const INPUT_REST_PAD_RIGHT = 108;
 
 /**
  * There is no socket client in this app (see usePoll.ts) — a WhatsApp thread
@@ -751,6 +757,22 @@ export default function Assistant() {
    *  the layout effect below). A browser textarea does not grow on its own;
    *  Android's multiline field does, so native never reads this. */
   const [webTextHeight, setWebTextHeight] = useState(INPUT_LINE_HEIGHT);
+  /** Web only, and only to decide the rest→open transition: the text's
+   *  content height measured against the at-rest pill's own (narrower)
+   *  width, with no padding of its own — unlike webTextHeight above, which
+   *  measures against whichever padding/width the field currently has, and
+   *  so isn't a reliable wrap signal (at rest, that padding alone already
+   *  exceeds the open/closed threshold for a single line). See the layout
+   *  effect below. */
+  const [webWrapHeight, setWebWrapHeight] = useState(INPUT_LINE_HEIGHT);
+  /** Native only: the field's own natural content height, from its
+   *  `onContentSizeChange` (RN's native equivalent of the measurement
+   *  above — its content size excludes the field's own padding on native,
+   *  so unlike the web case one signal serves both purposes there) — this
+   *  is what tells composerOpen whether the text has actually wrapped to a
+   *  second line yet, rather than switching the moment any character is
+   *  typed. */
+  const [nativeTextHeight, setNativeTextHeight] = useState(INPUT_LINE_HEIGHT);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -1401,17 +1423,36 @@ export default function Assistant() {
   const micDisabled = sending || !!activeRun;
   /**
    * The composer has two shapes. At rest it is one row: +, the field, mic,
-   * send. Once there is text it opens up: the text takes the full width on
-   * top and grows upward line by line, with the buttons in a row beneath.
-   * Listening always uses the one-row shape, with the waveform where the
-   * text would be.
+   * send — the text fills that single line like any ordinary field,
+   * growing character by character but not yet changing the composer's own
+   * shape. Only once the text actually wraps to a second line does it open
+   * up: the text takes the full width on top and grows upward line by
+   * line, with the buttons in a row beneath. Listening always uses the
+   * one-row shape, with the waveform where the text would be.
+   *
+   * The switch is keyed off the field's own measured content height
+   * (openOnWrap below) rather than merely "is there any text" — keying it
+   * off non-empty text made the composer jump straight to the taller
+   * two-row shape on the very first character, before the single line was
+   * even full. On Android that jump happened after the OS had already
+   * panned the screen to clear the keyboard for the one-row shape's
+   * height, so the newly taller composer's top edge ended up repositioned
+   * behind the keyboard instead of above it.
    */
-  const composerOpen = !listening && draft.length > 0;
+  const openOnWrap = Platform.OS === 'web' ? webWrapHeight : nativeTextHeight;
+  // The `draft.length > 0` guard is a fast-path for the empty case: it
+  // keeps the composer in its one-row shape the instant the draft clears
+  // (e.g. right after sending), without waiting on the next measurement
+  // event to catch up and report the field's now-empty content height.
+  const composerOpen = !listening && draft.length > 0 && openOnWrap > INPUT_LINE_HEIGHT * 1.5;
 
   // Web only: a textarea keeps whatever height it is given, so the text's
   // natural height is measured (by collapsing the box for an instant and
   // reading how far its content runs) each time the text or shape changes.
   // Measuring this way also lets the box shrink again when lines are deleted.
+  // This one only matters once already open (sizing the open box to its
+  // content) — composerOpen here reflects the padding actually applied at
+  // measurement time, which must match for the reading to mean anything.
   useLayoutEffect(() => {
     if (Platform.OS !== 'web' || !threadLoaded || mode !== 'chat') return;
     const node = inputRef.current as unknown as HTMLTextAreaElement | null;
@@ -1422,6 +1463,40 @@ export default function Assistant() {
     node.style.height = previous;
     setWebTextHeight(natural);
   }, [draft, composerOpen, threadLoaded, mode]);
+
+  // Web only: the rest→open wrap signal (webWrapHeight). Unlike the
+  // measurement above, this one must stay valid while still at rest, so it
+  // can't read the real node's current padding (at rest, that padding's
+  // own height already clears the wrap threshold before any text does —
+  // exactly the bug this replaces: a single typed character immediately
+  // read as "wrapped"). Instead it forces the field's rest-width padding
+  // and zero vertical padding onto the node just long enough to read its
+  // pure content height, then restores whatever was there, so the reading
+  // never depends on which shape is currently showing.
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !threadLoaded || mode !== 'chat') return;
+    const node = inputRef.current as unknown as HTMLTextAreaElement | null;
+    if (!node || !node.style) return;
+    const previous = {
+      height: node.style.height,
+      paddingTop: node.style.paddingTop,
+      paddingBottom: node.style.paddingBottom,
+      paddingLeft: node.style.paddingLeft,
+      paddingRight: node.style.paddingRight,
+    };
+    node.style.height = '0px';
+    node.style.paddingTop = '0px';
+    node.style.paddingBottom = '0px';
+    node.style.paddingLeft = `${INPUT_REST_PAD_LEFT}px`;
+    node.style.paddingRight = `${INPUT_REST_PAD_RIGHT}px`;
+    const wrapped = node.scrollHeight;
+    node.style.height = previous.height;
+    node.style.paddingTop = previous.paddingTop;
+    node.style.paddingBottom = previous.paddingBottom;
+    node.style.paddingLeft = previous.paddingLeft;
+    node.style.paddingRight = previous.paddingRight;
+    setWebWrapHeight(wrapped);
+  }, [draft, threadLoaded, mode]);
 
   const openMin = INPUT_LINE_HEIGHT + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM;
   const openMax = INPUT_LINE_HEIGHT * INPUT_MAX_LINES + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM;
@@ -1591,6 +1666,14 @@ export default function Assistant() {
                   multiline
                   maxLength={4000}
                   editable={!sending && !activeRun && !listening}
+                  // Native-only measurement feeding composerOpen (see
+                  // above) — web measures the textarea directly instead,
+                  // in the layout effect above.
+                  onContentSizeChange={
+                    Platform.OS === 'web'
+                      ? undefined
+                      : (e) => setNativeTextHeight(e.nativeEvent.contentSize.height)
+                  }
                   // On a phone the keyboard's Enter key starts a new line —
                   // the field grows upward to hold it — and the arrow button
                   // sends. On web, Enter sends and Shift+Enter is the new
@@ -1998,8 +2081,8 @@ const styles = StyleSheet.create({
     height: COMPOSER_REST_HEIGHT,
     paddingTop: (COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2,
     paddingBottom: (COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2,
-    paddingLeft: 56,
-    paddingRight: 108,
+    paddingLeft: INPUT_REST_PAD_LEFT,
+    paddingRight: INPUT_REST_PAD_RIGHT,
   },
   /** Opened up: the text has the card's full width. On Android the field
    *  sizes itself to its text between these two bounds; on web the height
