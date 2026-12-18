@@ -197,13 +197,7 @@ function terminationLabel(reason?: string | null): string | null {
 }
 
 /** The composer's idle placeholder cycles through these, one at a time. */
-const COMPOSER_PLACEHOLDERS = [
-  'Ask me anything…',
-  'Tell me something to do…',
-  'Is there anything I can help you with?',
-  'What do you need today?',
-  'Set a reminder, log a call, draft a note…',
-];
+const COMPOSER_PLACEHOLDERS = ['Ask me something…', 'Give me a task…', 'How can I help?'];
 
 function when(iso?: string | null): string {
   if (!iso) return '';
