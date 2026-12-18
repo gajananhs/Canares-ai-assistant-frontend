@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { auth as authApi } from '../../src/api/endpoints';
 import { useAuth } from '../../src/auth/AuthContext';
-import { Button, Card, ErrorNote, Field } from '../../src/components/ui';
-import { Logo } from '../../src/components/Logo';
+import { ArrowAction, AuthLink, AuthLinks, AuthNote, AuthShell, LineField } from '../../src/components/AuthShell';
 import { routeAfterSignIn } from '../permissions-onboarding';
-import { colors, radius, spacing, type } from '../../src/theme';
+import { colors, spacing } from '../../src/theme';
 
 export default function PhoneLogin() {
   const { signInWithPhone, busy } = useAuth();
@@ -61,87 +60,77 @@ export default function PhoneLogin() {
     setError(null);
   }
 
+  const backToEmail = () => router.replace('/(auth)/login');
+
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Logo style={styles.header} />
+    <AuthShell headline={codeSent ? ['Enter', 'the code'] : ['Sign in', 'with phone']} onBack={backToEmail}>
+      <AuthNote message={error} />
 
-        <Card>
-          <Text style={styles.title}>{codeSent ? 'Enter the code' : 'Sign in with phone'}</Text>
-          <ErrorNote message={error} />
-
-          {!codeSent ? (
-            <>
-              <Field
-                label="Phone number"
-                value={phoneNumber}
-                onChangeText={setPhoneNumber}
-                placeholder="+919876543210"
-                keyboardType="phone-pad"
-                inputMode="tel"
-                autoComplete="tel"
-                onSubmitEditing={sendCode}
-                returnKeyType="go"
-              />
-              <Field label="Name (for a new account)" value={name} onChangeText={setName} placeholder="Gajanan H S" autoComplete="name" />
-              <Button title="Send code" onPress={sendCode} loading={sendingCode} />
-            </>
-          ) : (
-            <>
-              <Text style={styles.sentTo}>Code sent to {phoneNumber.trim()}</Text>
-              {devModeNote && (
-                <View style={styles.devNote}>
-                  <Text style={styles.devNoteText}>
-                    Twilio Verify isn't configured on the backend yet, so no SMS went out — the code was written to the
-                    Render logs instead. Check the backend's live log there and enter it below.
-                  </Text>
-                </View>
-              )}
-              <Field
-                label="Verification code"
-                value={code}
-                onChangeText={setCode}
-                placeholder="123456"
-                keyboardType="number-pad"
-                inputMode="numeric"
-                maxLength={10}
-                onSubmitEditing={verify}
-                returnKeyType="go"
-              />
-              <Button title="Verify and continue" onPress={verify} loading={busy} />
-              <View style={styles.footer}>
-                <Button title="Use a different number" variant="link" onPress={changeNumber} />
-                <Button title="Resend code" variant="link" onPress={sendCode} loading={sendingCode} />
-              </View>
-            </>
+      {!codeSent ? (
+        <>
+          <LineField
+            label="Phone number"
+            value={phoneNumber}
+            onChangeText={setPhoneNumber}
+            placeholder="+919876543210"
+            keyboardType="phone-pad"
+            inputMode="tel"
+            autoComplete="tel"
+            onSubmitEditing={sendCode}
+            returnKeyType="go"
+          />
+          <LineField
+            label="Name (for a new account)"
+            value={name}
+            onChangeText={setName}
+            placeholder="Gajanan H S"
+            autoComplete="name"
+          />
+          <ArrowAction title="Send code" onPress={sendCode} loading={sendingCode} />
+          <AuthLinks>
+            <AuthLink title="Sign in with email" onPress={backToEmail} />
+          </AuthLinks>
+        </>
+      ) : (
+        <>
+          <Text style={styles.sentTo}>Code sent to {phoneNumber.trim()}</Text>
+          {devModeNote && (
+            <View style={styles.devNote}>
+              <Text style={styles.devNoteText}>
+                Twilio Verify isn't configured on the backend yet, so no SMS went out — the code was written to the
+                Render logs instead. Check the backend's live log there and enter it below.
+              </Text>
+            </View>
           )}
-
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>Prefer email? </Text>
-            <Link href="/(auth)/login" style={styles.link}>
-              Sign in with email
-            </Link>
-          </View>
-        </Card>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          <LineField
+            label="Verification code"
+            value={code}
+            onChangeText={setCode}
+            placeholder="123456"
+            keyboardType="number-pad"
+            inputMode="numeric"
+            maxLength={10}
+            onSubmitEditing={verify}
+            returnKeyType="go"
+          />
+          <ArrowAction title="Verify" onPress={verify} loading={busy} />
+          <AuthLinks>
+            <AuthLink title="Use a different number" onPress={changeNumber} />
+            <AuthLink title="Resend code" onPress={sendCode} busy={sendingCode} />
+          </AuthLinks>
+        </>
+      )}
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
-  content: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl, maxWidth: 480, width: '100%', alignSelf: 'center' },
-  header: { marginBottom: spacing.xl },
-  title: { ...type.h2, color: colors.text, marginBottom: spacing.md },
-  sentTo: { ...type.small, color: colors.textMuted, marginBottom: spacing.md },
+  sentTo: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginBottom: spacing.lg },
   devNote: {
     backgroundColor: colors.warningSoft,
-    borderRadius: radius.md,
+    borderRadius: 10,
     padding: spacing.md,
-    marginBottom: spacing.md,
+    marginBottom: spacing.lg,
   },
-  devNoteText: { ...type.small, color: colors.warningText },
-  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
-  footerText: { ...type.small, color: colors.textMuted },
-  link: { ...type.small, color: colors.blue500, fontWeight: '600' },
+  devNoteText: { fontSize: 13, lineHeight: 18, color: colors.warningText },
 });

@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -9,13 +10,14 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { Text, TextInput } from '../../src/components/Text';
-import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { useNavigation } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Button, Dialog, ErrorNote, Field, IconTile, Loading, Pill, PhoneIcon, PlusIcon, MessageIcon, SegmentedToggle, useFabBottomOffset } from '../../src/components/ui';
+import { Button, Dialog, ErrorNote, Field, Loading, Pill, PhoneIcon, SegmentedToggle } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -129,17 +131,85 @@ function isMissed(call: Call): boolean {
   return call.direction === 'inbound' && call.status === 'failed';
 }
 
-/** Direction glyph + color for a call-log row, matching the phone app
- *  convention: an arrow into the handset for incoming, out of it for
- *  outgoing, red when the inbound call never got handled. */
-function callDirectionGlyph(call: Call): { glyph: string; color: string } {
-  if (isMissed(call)) return { glyph: '↙', color: colors.dangerText };
-  if (call.direction === 'outbound') return { glyph: '↗', color: colors.text };
-  return { glyph: '↙', color: colors.text };
+/** The small diagonal arrow at the start of a call row, as a phone's call
+ *  log draws it: pointing down into the row for a call that came in, up and
+ *  out for one that was placed, and red when the incoming call was missed. */
+function DirectionArrow({ call }: { call: Call }) {
+  const color = isMissed(call) ? colors.danger : colors.textMuted;
+  const outgoing = call.direction === 'outbound';
+  return (
+    <Svg width={18} height={18} viewBox="0 0 18 18">
+      {outgoing ? (
+        <>
+          <Line x1={4} y1={14} x2={14} y2={4} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+          <Path d="M7 4H14V11" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      ) : (
+        <>
+          <Line x1={4} y1={4} x2={14} y2={14} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+          <Path d="M14 7V14H7" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      )}
+    </Svg>
+  );
 }
 
-/** "2:05 pm" for today, "Yesterday" for yesterday, else a short date —
- *  the same tiering a phone app's recent-calls list uses. */
+/** Magnifying glass, for the header's search button. */
+function SearchGlyph({ size = 22, color = colors.text }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Circle cx={10.5} cy={10.5} r={6.5} fill="none" stroke={color} strokeWidth={2} />
+      <Line x1={15.5} y1={15.5} x2={21} y2={21} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/** Three stacked dots, for the header's menu button. */
+function MenuGlyph({ color = colors.text }: { color?: string }) {
+  return (
+    <View style={{ gap: 4, alignItems: 'center' }}>
+      {[0, 1, 2].map((i) => (
+        <View key={i} style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: color }} />
+      ))}
+    </View>
+  );
+}
+
+/** A phone keypad's dots — three rows of three and one beneath — for the
+ *  green dial button. */
+function DialpadGlyph({ color = colors.textOnDark }: { color?: string }) {
+  const dot = { width: 4.5, height: 4.5, borderRadius: 2.25, backgroundColor: color };
+  return (
+    <View style={{ gap: 3.5, alignItems: 'center' }}>
+      {[0, 1, 2].map((row) => (
+        <View key={row} style={{ flexDirection: 'row', gap: 3.5 }}>
+          <View style={dot} />
+          <View style={dot} />
+          <View style={dot} />
+        </View>
+      ))}
+      <View style={dot} />
+    </View>
+  );
+}
+
+/** An address-book card: a rounded card with a person on it and index tabs
+ *  down the side, for the Contacts half of the bar under the list. */
+function ContactsGlyph({ size = 24, color = colors.text, filled = false }: { size?: number; color?: string; filled?: boolean }) {
+  const inner = filled ? colors.page : color;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect x={4} y={3} width={15} height={18} rx={3} fill={filled ? color : 'none'} stroke={color} strokeWidth={1.7} />
+      <Circle cx={11.5} cy={10} r={2.4} fill={filled ? inner : 'none'} stroke={inner} strokeWidth={1.5} />
+      <Path d="M7.5 17c.6-2.2 2.2-3.3 4-3.3s3.4 1.1 4 3.3" fill="none" stroke={inner} strokeWidth={1.5} strokeLinecap="round" />
+      <Line x1={21.2} y1={7} x2={21.2} y2={9.5} stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+      <Line x1={21.2} y1={12.5} x2={21.2} y2={15} stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/** "2:05 pm" for today, "Yesterday" for yesterday, else the date as
+ *  16/12/2026 — the same tiering a phone's own recent-calls list uses. */
 function formatCallListTime(iso?: string): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -151,7 +221,8 @@ function formatCallListTime(iso?: string): string {
     return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).toLowerCase();
   }
   if (dayDiff === 1) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
 /** The other party's number for a call row — whichever side isn't this
@@ -195,35 +266,67 @@ export default function Calls() {
   const [simulating, setSimulating] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
   const [simResult, setSimResult] = useState<string | null>(null);
-  const tabBarHeight = useBottomTabBarHeight();
-  const fabBottomOffset = useFabBottomOffset();
 
   const [dialOpen, setDialOpen] = useState(false);
   const [dialNumber, setDialNumber] = useState('');
   const [placingCall, setPlacingCall] = useState<string | null>(null); // number currently being dialled, or null
   const [callError, setCallError] = useState<string | null>(null);
 
-  /** Which of the screen's two lists is showing: the call log (with any
-   *  text messages under it) or the saved contacts. The switch itself sits
-   *  centred in the shared header — see the layout effect below. */
-  const [view, setView] = useState<'logs' | 'contacts'>('logs');
+  /** The screen follows a phone's own call app. `tab` is the bar under the
+   *  list (Calls / Contacts); `filter` is the All / Missed switch in the
+   *  header, which only applies to the call log. */
+  const [tab, setTab] = useState<'calls' | 'contacts'>('calls');
+  const [filter, setFilter] = useState<'all' | 'missed'>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [detailCall, setDetailCall] = useState<Call | null>(null);
+  const insets = useSafeAreaInsets();
 
   const navigation = useNavigation();
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerTitle: () => (
-        <SegmentedToggle
-          options={[
-            { value: 'logs', label: 'Logs' },
-            { value: 'contacts', label: 'Contacts' },
-          ]}
-          value={view}
-          onChange={setView}
-        />
+      // All / Missed belongs to the call log; Contacts has nothing to filter.
+      headerTitle:
+        tab === 'calls'
+          ? () => (
+              <SegmentedToggle
+                options={[
+                  { value: 'all', label: 'All' },
+                  { value: 'missed', label: 'Missed' },
+                ]}
+                value={filter}
+                onChange={setFilter}
+              />
+            )
+          : undefined,
+      headerRight: () => (
+        <View style={styles.headerActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={searchOpen ? 'Close search' : 'Search'}
+            onPress={() => {
+              setSearchOpen((open) => !open);
+              setQuery('');
+            }}
+            hitSlop={4}
+            style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
+          >
+            <SearchGlyph />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="More options"
+            onPress={() => setMenuOpen(true)}
+            hitSlop={4}
+            style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
+          >
+            <MenuGlyph />
+          </Pressable>
+        </View>
       ),
     });
-  }, [navigation, view]);
+  }, [navigation, tab, filter, searchOpen]);
 
   /** Places a real outbound call via Twilio. The callee hears the same AI
    *  assistant an inbound caller would. */
@@ -338,134 +441,204 @@ export default function Calls() {
   }
 
 
+  const needle = query.trim().toLowerCase();
+  const matches = (...fields: (string | undefined)[]) =>
+    !needle || fields.some((field) => (field ?? '').toLowerCase().includes(needle));
+
+  const visibleCalls = callLog.filter((call) => {
+    if (filter === 'missed' && !isMissed(call)) return false;
+    const number = otherPartyNumber(call);
+    return matches(number, contactNameFor(number, contacts));
+  });
+  const visibleContacts = contacts.filter((contact) => matches(contact.name, contact.phoneNumber));
+  const visibleSms = filter === 'all' ? smsMessages.filter((msg) => matches(msg.fromNumber, msg.toNumber, msg.body)) : [];
+
   return (
     <View style={styles.root}>
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: tabBarHeight + 88 }]}
-      refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}
-    >
-      <ErrorNote message={data.error} />
-
-      {view === 'logs' ? (
-        <>
-          {callLog.map((call, i) => {
-            const number = otherPartyNumber(call);
-            const { glyph, color } = callDirectionGlyph(call);
-            const missed = isMissed(call);
-            const name = contactNameFor(number, contacts);
-            const hasName = name !== number;
-            return (
-              <Pressable
-                key={entityId(call) || String(i)}
-                accessibilityRole="button"
-                accessibilityLabel={`Call details, ${number}`}
-                onPress={() => setDetailCall(call)}
-                style={({ pressed }) => [styles.callRow, pressed && styles.callRowPressed]}
-              >
-                <Text style={[styles.callArrow, { color }]}>{glyph}</Text>
-                <View style={styles.rowMain}>
-                  <Text style={[styles.callName, missed && styles.callNameMissed]} numberOfLines={1}>
-                    {name}
-                  </Text>
-                  {hasName ? <Text style={styles.rowMeta}>{number}</Text> : null}
-                </View>
-                <View style={styles.callRowRight}>
-                  <Text style={styles.callTime}>{formatCallListTime(call.createdAt)}</Text>
-                  {/* Indicator only, not a separate control: it does the exact same thing
-                      as tapping the row, and react-native-web renders accessibilityRole="button"
-                      as a real <button> — nesting one inside the row's own <button> is invalid
-                      HTML and breaks hydration. */}
-                  <View style={styles.infoButton}>
-                    <Text style={styles.infoButtonGlyph}>i</Text>
-                  </View>
-                </View>
-              </Pressable>
-            );
-          })}
-
-          {smsMessages.length > 0 ? (
-            <>
-              <Text style={styles.sectionLabel}>Text messages</Text>
-              {smsMessages.map((msg, i) => (
-                <View key={entityId(msg) || String(i)} style={styles.row}>
-                  <IconTile icon={msg.direction === 'inbound' ? '📥' : '📤'} />
-                  <View style={styles.rowMain}>
-                    <Text style={styles.rowTitle}>{msg.direction === 'inbound' ? msg.fromNumber : msg.toNumber}</Text>
-                    {msg.createdAt ? <Text style={styles.rowMeta}>{new Date(msg.createdAt).toLocaleString()}</Text> : null}
-                    <Text style={styles.rowBody}>{msg.body}</Text>
-                  </View>
-                  {msg.status ? <Pill text={msg.status} /> : null}
-                </View>
-              ))}
-            </>
+      <View style={styles.body}>
+        <ScrollView
+          style={styles.root}
+          contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}
+        >
+          {searchOpen ? (
+            <TextInput
+              autoFocus
+              value={query}
+              onChangeText={setQuery}
+              placeholder={tab === 'calls' ? 'Search calls' : 'Search contacts'}
+              placeholderTextColor={colors.textMuted}
+              style={styles.search}
+              returnKeyType="search"
+            />
           ) : null}
-        </>
-      ) : (
-        contacts.map((contact, i) => {
-          const id = entityId(contact) || String(i);
-          return (
-            <View key={id} style={styles.row}>
-              <IconTile icon="👤" />
-              <View style={styles.rowMain}>
-                <Text style={styles.rowTitle}>{contact.name}</Text>
-                <Text style={styles.rowMeta}>{contact.phoneNumber}</Text>
-              </View>
-              <View style={styles.contactRowActions}>
-                <Pill text={contact.vipRouting} />
-                <Button
-                  title="Call"
-                  variant="secondary"
-                  size="small"
-                  loading={placingCall === contact.phoneNumber}
-                  onPress={() => void placeCall(contact.phoneNumber, id)}
-                />
-              </View>
-            </View>
-          );
-        })
-      )}
-    </ScrollView>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="New text message"
-        onPress={() => setSmsOpen(true)}
-        style={({ pressed }) => [
-          styles.fab,
-          { bottom: fabBottomOffset + spacing.lg + 2 * (56 + spacing.md) },
-          pressed && styles.fabPressed,
-        ]}
-      >
-        <MessageIcon size={24} />
-      </Pressable>
+          <Text style={styles.title}>{tab === 'calls' ? 'Calls' : 'Contacts'}</Text>
+          <ErrorNote message={data.error} />
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Try the call assistant"
-        onPress={() => setSimOpen(true)}
-        style={({ pressed }) => [
-          styles.fab,
-          { bottom: fabBottomOffset + spacing.lg + 56 + spacing.md },
-          pressed && styles.fabPressed,
-        ]}
-      >
-        <PlusIcon size={26} />
-      </Pressable>
+          {tab === 'calls' ? (
+            <>
+              {visibleCalls.map((call, i) => {
+                const number = otherPartyNumber(call);
+                const missed = isMissed(call);
+                const name = contactNameFor(number, contacts);
+                const hasName = name !== number;
+                return (
+                  <Pressable
+                    key={entityId(call) || String(i)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Call details, ${hasName ? name : number}`}
+                    onPress={() => setDetailCall(call)}
+                    style={({ pressed }) => [styles.callRow, pressed && styles.rowPressed]}
+                  >
+                    <View style={styles.callArrow}>
+                      <DirectionArrow call={call} />
+                    </View>
+                    <View style={[styles.callMain, i < visibleCalls.length - 1 && styles.rowDivider]}>
+                      <View style={styles.callText}>
+                        <Text style={[styles.callName, missed && styles.callNameMissed]} numberOfLines={1}>
+                          {name}
+                        </Text>
+                        <Text style={styles.callSub} numberOfLines={1}>
+                          {hasName ? number : call.direction === 'outbound' ? 'Outgoing' : missed ? 'Missed' : 'Incoming'}
+                        </Text>
+                      </View>
+                      <Text style={styles.callTime}>{formatCallListTime(call.createdAt)}</Text>
+                      {/* Indicator only, not a separate control: it does the same thing as
+                          tapping the row, and react-native-web renders a role="button" as a
+                          real <button> — one nested inside the row's own is invalid HTML. */}
+                      <View style={styles.infoButton}>
+                        <Text style={styles.infoButtonGlyph}>i</Text>
+                      </View>
+                    </View>
+                  </Pressable>
+                );
+              })}
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Dial a number"
-        onPress={() => setDialOpen(true)}
-        style={({ pressed }) => [
-          styles.fab,
-          styles.dialFab,
-          { bottom: fabBottomOffset + spacing.lg },
-          pressed && styles.dialFabPressed,
-        ]}
-      >
-        <PhoneIcon size={24} />
-      </Pressable>
+              {visibleSms.length > 0 ? (
+                <>
+                  <Text style={styles.sectionLabel}>Text messages</Text>
+                  {visibleSms.map((msg, i) => (
+                    <View key={entityId(msg) || String(i)} style={styles.smsRow}>
+                      <View style={styles.callText}>
+                        <Text style={styles.callName} numberOfLines={1}>
+                          {msg.direction === 'inbound' ? msg.fromNumber : msg.toNumber}
+                        </Text>
+                        <Text style={styles.smsBody}>{msg.body}</Text>
+                        <Text style={styles.callSub}>
+                          {msg.direction === 'inbound' ? 'Received' : 'Sent'}
+                          {msg.createdAt ? ` · ${formatCallListTime(msg.createdAt)}` : ''}
+                          {msg.status ? ` · ${msg.status}` : ''}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </>
+              ) : null}
+            </>
+          ) : (
+            visibleContacts.map((contact, i) => {
+              const id = entityId(contact) || String(i);
+              const calling = placingCall === contact.phoneNumber;
+              return (
+                <View key={id} style={styles.contactRow}>
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>{(contact.name || '?').trim().charAt(0).toUpperCase()}</Text>
+                  </View>
+                  <View style={[styles.callMain, i < visibleContacts.length - 1 && styles.rowDivider]}>
+                    <View style={styles.callText}>
+                      <Text style={styles.callName} numberOfLines={1}>
+                        {contact.name}
+                      </Text>
+                      <Text style={styles.callSub} numberOfLines={1}>
+                        {contact.phoneNumber}
+                        {contact.vipRouting ? ` · ${contact.vipRouting}` : ''}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Call ${contact.name}`}
+                      disabled={calling}
+                      onPress={() => void placeCall(contact.phoneNumber, id)}
+                      hitSlop={6}
+                      style={({ pressed }) => [styles.contactCall, pressed && styles.rowPressed]}
+                    >
+                      {calling ? (
+                        <ActivityIndicator size="small" color={colors.success} />
+                      ) : (
+                        <PhoneIcon size={18} color={colors.success} />
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </ScrollView>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Dial a number"
+          onPress={() => setDialOpen(true)}
+          style={({ pressed }) => [styles.dialFab, pressed && styles.dialFabPressed]}
+        >
+          <DialpadGlyph />
+        </Pressable>
+      </View>
+
+      {/* Calls / Contacts, as the bar at the foot of a phone's call app. It
+          sits directly above this app's own navigation bar. */}
+      <View style={styles.tabs}>
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{ selected: tab === 'calls' }}
+          onPress={() => setTab('calls')}
+          style={styles.tabItem}
+        >
+          <PhoneIcon size={21} color={tab === 'calls' ? colors.text : colors.textMuted} filled={tab === 'calls'} />
+          <Text style={[styles.tabLabel, tab === 'calls' && styles.tabLabelActive]}>Calls</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{ selected: tab === 'contacts' }}
+          onPress={() => setTab('contacts')}
+          style={styles.tabItem}
+        >
+          <ContactsGlyph size={23} color={tab === 'contacts' ? colors.text : colors.textMuted} filled={tab === 'contacts'} />
+          <Text style={[styles.tabLabel, tab === 'contacts' && styles.tabLabelActive]}>Contacts</Text>
+        </Pressable>
+      </View>
+
+      {/* The header's ⋮ menu: the two actions that used to be extra round
+          buttons floating over the list. */}
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <View style={styles.menuLayer}>
+          <Pressable accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
+          <View style={[styles.menu, { top: insets.top + 44 }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setMenuOpen(false);
+                setSmsOpen(true);
+              }}
+              style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+            >
+              <Text style={styles.menuText}>New text message</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setMenuOpen(false);
+                setSimOpen(true);
+              }}
+              style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+            >
+              <Text style={styles.menuText}>Try the call assistant</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       <Dialog
         visible={smsOpen}
@@ -612,7 +785,7 @@ export default function Calls() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: 96, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
   phoneRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   phoneInput: {
@@ -630,51 +803,104 @@ const styles = StyleSheet.create({
    *  Button component's variants (none of which is green). */
   callButtonPressed: { backgroundColor: colors.successText },
   callButtonDisabled: { backgroundColor: colors.border },
-  /** Floating "try the call assistant" action — same round-FAB convention
-   *  as Notes' + button and WhatsApp's start-conversation FAB, bottom-right
-   *  above the tab bar. */
-  fab: {
-    position: 'absolute',
-    right: spacing.lg,
-    width: 56,
-    height: 56,
+  body: { flex: 1 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  headerButton: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  headerButtonPressed: { backgroundColor: colors.surfaceRaised },
+  /** The big page title a phone's call app opens with. */
+  title: { fontSize: 32, lineHeight: 40, fontWeight: '700', color: colors.text, marginBottom: spacing.md },
+  search: {
+    ...edge,
     borderRadius: radius.pill,
-    backgroundColor: colors.blue500,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadow.lifted,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: colors.text,
+    backgroundColor: colors.surfaceAlt,
+    marginBottom: spacing.md,
+    // The browser's own focus ring is a dark box outside the rounded field.
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'solid', outlineWidth: 0 } as object) : null),
   },
-  fabPressed: { backgroundColor: colors.blue400 },
-  /** The dial FAB reads as "go" the same way the old inline call button
-   *  did — green, distinct from the blue text/simulate FABs above it. */
-  dialFab: { backgroundColor: colors.success },
-  dialFabPressed: { backgroundColor: colors.successText },
-  /** A quiet heading between the call log and the text messages below it. */
-  sectionLabel: { ...type.label, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.xs },
-  callRow: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSoft,
+  /** One call: the direction arrow, then name over number, the time, and
+   *  the (i). The hairline under a row starts at the text, not at the
+   *  screen edge, the way a phone's log rules its rows. */
+  callRow: { flexDirection: 'row', alignItems: 'center' },
+  rowPressed: { backgroundColor: colors.surfaceAlt },
+  callArrow: { width: 34, alignItems: 'flex-start' },
+  callMain: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: spacing.md,
+    paddingVertical: 13,
   },
-  callRowPressed: { backgroundColor: colors.surfaceAlt },
-  callArrow: { fontSize: 18, fontWeight: '700', width: 20, textAlign: 'center' },
-  callName: { ...type.body, color: colors.text, fontWeight: '600' },
-  callNameMissed: { color: colors.dangerText },
-  callRowRight: { alignItems: 'flex-end', gap: 4 },
-  callTime: { ...type.small, color: colors.textMuted },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  callText: { flex: 1, gap: 2 },
+  callName: { fontSize: 17, lineHeight: 23, fontWeight: '400', color: colors.text },
+  callNameMissed: { color: colors.danger },
+  callSub: { fontSize: 13.5, lineHeight: 18, color: colors.textMuted },
+  callTime: { fontSize: 14, lineHeight: 18, color: colors.textMuted },
   infoButton: {
-    width: 22,
-    height: 22,
+    width: 24,
+    height: 24,
     borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 1.5,
+    borderColor: colors.text,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  infoButtonGlyph: { ...type.small, color: colors.textMuted, fontStyle: 'italic', fontWeight: '700' },
+  infoButtonGlyph: { fontSize: 13, lineHeight: 16, color: colors.text, fontWeight: '700' },
+  /** A quiet heading between the call log and the text messages below it. */
+  sectionLabel: { ...type.label, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.xs },
+  smsRow: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  smsBody: { fontSize: 14, lineHeight: 20, color: colors.text },
+  contactRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue100,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontSize: 16, fontWeight: '600', color: colors.blue500 },
+  contactCall: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  /** The one floating button: the green keypad, bottom right above the bar. */
+  dialFab: {
+    position: 'absolute',
+    right: spacing.lg,
+    bottom: spacing.lg,
+    width: 58,
+    height: 58,
+    borderRadius: radius.pill,
+    backgroundColor: '#12B93A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.soft,
+  },
+  dialFabPressed: { backgroundColor: '#0E9A30' },
+  tabs: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSoft,
+    backgroundColor: colors.surfaceAlt,
+  },
+  tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 9 },
+  tabLabel: { fontSize: 12, lineHeight: 15, color: colors.textMuted },
+  tabLabelActive: { color: colors.text, fontWeight: '500' },
+  menuLayer: { flex: 1 },
+  menu: {
+    position: 'absolute',
+    right: spacing.sm,
+    minWidth: 210,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingVertical: spacing.xs,
+    ...edge,
+    ...shadow.soft,
+  },
+  menuItem: { paddingVertical: 13, paddingHorizontal: spacing.lg },
+  menuText: { fontSize: 15, color: colors.text },
   bigCallRow: { alignItems: 'center', marginTop: spacing.lg },
   bigCallButton: {
     width: 64,

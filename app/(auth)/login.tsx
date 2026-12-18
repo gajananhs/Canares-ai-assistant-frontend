@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { Text } from '../../src/components/Text';
-import { Link, useRouter } from 'expo-router';
+import { StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
 import { ApiError, API_BASE_URL } from '../../src/api/client';
+import { auth as authApi } from '../../src/api/endpoints';
 import { useAuth } from '../../src/auth/AuthContext';
-import { Button, Card, ErrorNote, Field } from '../../src/components/ui';
-import { Logo } from '../../src/components/Logo';
+import { ArrowAction, AuthLink, AuthLinks, AuthNote, AuthShell, LineField } from '../../src/components/AuthShell';
+import { Text } from '../../src/components/Text';
 import { routeAfterSignIn } from '../permissions-onboarding';
-import { colors, spacing, type } from '../../src/theme';
+import { colors, spacing } from '../../src/theme';
 
 export default function Login() {
   const { signIn, busy } = useAuth();
@@ -15,9 +15,12 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [sendingReset, setSendingReset] = useState(false);
 
   async function submit() {
     setError(null);
+    setInfo(null);
     if (!email.trim() || !password) {
       setError('Enter your email and password.');
       return;
@@ -30,64 +33,64 @@ export default function Login() {
     }
   }
 
+  /** Emails a reset link to the address in the Email field. The reply is
+   *  worded the same whether or not that address has an account, so this
+   *  screen cannot be used to find out who is registered. */
+  async function forgotPassword() {
+    setError(null);
+    setInfo(null);
+    const address = email.trim();
+    if (!address) {
+      setError('Enter your email above first, then tap Forgot password.');
+      return;
+    }
+    setSendingReset(true);
+    try {
+      await authApi.forgotPassword(address);
+      setInfo(`If ${address} has an account, a link to set a new password is on its way to it.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not send the reset email. Try again.');
+    } finally {
+      setSendingReset(false);
+    }
+  }
+
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Logo style={styles.header} />
-
-        <Card>
-          <Text style={styles.title}>Sign in</Text>
-          <ErrorNote message={error} />
-          <Field
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="you@canares.com"
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-            inputMode="email"
-          />
-          <Field
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            placeholder="••••••••"
-            secureTextEntry
-            autoComplete="current-password"
-            onSubmitEditing={submit}
-            returnKeyType="go"
-          />
-          <Button title="Sign in" onPress={submit} loading={busy} />
-          <View style={styles.footer}>
-            <Link href="/(auth)/phone-login" style={styles.link}>
-              Sign in with phone instead
-            </Link>
-          </View>
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>No account? </Text>
-            <Link href="/(auth)/register" style={styles.link}>
-              Create one
-            </Link>
-          </View>
-        </Card>
-
-        <Text style={styles.apiNote}>Backend: {API_BASE_URL}</Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <AuthShell headline={['Welcome', 'Back']}>
+      <AuthNote message={error} />
+      <AuthNote message={info} tone="info" />
+      <LineField
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        placeholder="you@canares.com"
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        inputMode="email"
+      />
+      <LineField
+        label="Password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="current-password"
+        onSubmitEditing={submit}
+        returnKeyType="go"
+      />
+      <ArrowAction title="Sign in" onPress={submit} loading={busy} />
+      <AuthLinks>
+        <AuthLink title="Sign up" onPress={() => router.push('/(auth)/register')} />
+        <AuthLink title="Forgot password" onPress={forgotPassword} busy={sendingReset} />
+      </AuthLinks>
+      <AuthLinks>
+        <AuthLink title="Sign in with phone instead" onPress={() => router.push('/(auth)/phone-login')} />
+      </AuthLinks>
+      <Text style={styles.apiNote}>Backend: {API_BASE_URL}</Text>
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
-  content: { flexGrow: 1, justifyContent: 'center', padding: spacing.xl, maxWidth: 480, width: '100%', alignSelf: 'center' },
-  header: { marginBottom: spacing.xl },
-  title: { ...type.h2, color: colors.text, marginBottom: spacing.md },
-  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.lg },
-  footerText: { ...type.small, color: colors.textMuted },
-  link: { ...type.small, color: colors.blue500, fontWeight: '600' },
-  apiNote: { ...type.small, color: colors.textMuted, textAlign: 'center', marginTop: spacing.lg },
+  apiNote: { fontSize: 11, lineHeight: 15, color: colors.textMuted, marginTop: spacing.xl },
 });
