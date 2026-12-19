@@ -752,7 +752,7 @@ export default function Calls() {
             onPress={() => setContactDialogOpen(true)}
             style={({ pressed }) => [styles.contactFab, pressed && styles.contactFabPressed]}
           >
-            <PlusIcon size={24} />
+            <PlusIcon size={24} color={colors.blue500} />
           </Pressable>
         ) : null}
 
@@ -762,7 +762,7 @@ export default function Calls() {
           onPress={() => setSmsOpen(true)}
           style={({ pressed }) => [styles.messageFab, pressed && styles.messageFabPressed]}
         >
-          <MessageIcon size={24} />
+          <MessageIcon size={24} color={colors.blue500} />
         </Pressable>
 
         <Pressable
@@ -771,7 +771,7 @@ export default function Calls() {
           onPress={() => setDialOpen(true)}
           style={({ pressed }) => [styles.dialFab, pressed && styles.dialFabPressed]}
         >
-          <DialpadGlyph />
+          <DialpadGlyph color={colors.blue500} />
         </Pressable>
       </View>
 
@@ -1180,48 +1180,50 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   newContactAvatarText: { fontSize: 30, fontWeight: '700' },
-  /** The three floating buttons, bottom right, stacked bottom-to-top: the
-   *  green keypad, the blue new-message button, and — Contacts tab only —
-   *  the new-contact button directly above that. */
+  /** The three floating buttons, bottom right, stacked bottom-to-top:
+   *  dial, message, and — Contacts tab only — new-contact above that. Same
+   *  soft blue-100 rounded-square treatment as every other FAB in the app
+   *  now (Notes, Documents, Reminders, Events, Tasks, WhatsApp) rather
+   *  than each carrying its own solid color. */
   contactFab: {
     position: 'absolute',
     right: spacing.lg,
     bottom: spacing.lg + (58 + spacing.md) * 2,
     width: 58,
     height: 58,
-    borderRadius: radius.pill,
-    backgroundColor: colors.text,
+    borderRadius: 18,
+    backgroundColor: colors.blue100,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadow.soft,
   },
-  contactFabPressed: { backgroundColor: colors.textMuted },
+  contactFabPressed: { backgroundColor: colors.blue200 },
   dialFab: {
     position: 'absolute',
     right: spacing.lg,
     bottom: spacing.lg,
     width: 58,
     height: 58,
-    borderRadius: radius.pill,
-    backgroundColor: '#12B93A',
+    borderRadius: 18,
+    backgroundColor: colors.blue100,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadow.soft,
   },
-  dialFabPressed: { backgroundColor: '#0E9A30' },
+  dialFabPressed: { backgroundColor: colors.blue200 },
   messageFab: {
     position: 'absolute',
     right: spacing.lg,
     bottom: spacing.lg + 58 + spacing.md,
     width: 58,
     height: 58,
-    borderRadius: radius.pill,
-    backgroundColor: colors.blue500,
+    borderRadius: 18,
+    backgroundColor: colors.blue100,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadow.soft,
   },
-  messageFabPressed: { backgroundColor: colors.blue400 },
+  messageFabPressed: { backgroundColor: colors.blue200 },
   menuLayer: { flex: 1 },
   menu: {
     position: 'absolute',
