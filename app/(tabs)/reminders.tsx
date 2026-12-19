@@ -379,7 +379,7 @@ export default function Reminders() {
         onPress={openNew}
         style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
       >
-        <PlusIcon size={22} />
+        <PlusIcon size={22} color={colors.blue500} />
       </Pressable>
 
       <Dialog
@@ -811,13 +811,13 @@ const styles = StyleSheet.create({
     right: spacing.lg,
     width: 56,
     height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.blue500,
+    borderRadius: 18,
+    backgroundColor: colors.blue100,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadow.lifted,
   },
-  fabPressed: { backgroundColor: colors.blue400 },
+  fabPressed: { backgroundColor: colors.blue200 },
   card: {
     ...edge,
     backgroundColor: colors.surface,

@@ -434,7 +434,7 @@ export default function Documents() {
           (pressed || uploading) && styles.fabPressed,
         ]}
       >
-        <PlusIcon size={26} />
+        <PlusIcon size={26} color={colors.blue500} />
       </Pressable>
     </View>
   );
@@ -490,16 +490,18 @@ const styles = StyleSheet.create({
   },
   progressFill: { height: '100%', backgroundColor: colors.blue500, borderRadius: radius.sm },
   progressLabel: { ...type.small, color: colors.textMuted },
+  // A soft-tinted rounded square rather than a solid circle — same
+  // treatment every "add" FAB in the app now uses.
   fab: {
     position: 'absolute',
     right: spacing.lg,
     width: 56,
     height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.blue500,
+    borderRadius: 18,
+    backgroundColor: colors.blue100,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadow.lifted,
   },
-  fabPressed: { backgroundColor: colors.blue400 },
+  fabPressed: { backgroundColor: colors.blue200 },
 });

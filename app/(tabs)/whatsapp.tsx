@@ -433,7 +433,7 @@ export default function Whatsapp() {
         >
           <Svg width={24} height={24} viewBox="0 0 448 512">
             <Path
-              fill={colors.textOnDark}
+              fill={colors.blue500}
               d="M224 32c17.7 0 32 14.3 32 32l0 128 128 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-128 0 0 128c0 17.7-14.3 32-32 32s-32-14.3-32-32l0-128-128 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l128 0 0-128c0-17.7 14.3-32 32-32z"
             />
           </Svg>
@@ -732,21 +732,21 @@ const styles = StyleSheet.create({
   chipText: { ...type.small, color: colors.textMuted, fontWeight: '600' },
   chipTextActive: { color: WA_GREEN_DARK },
 
-  /** Floating "start a conversation" action — same round-FAB convention as
-   *  Notes' + button, bottom-right above the tab bar, recolored to the
-   *  WhatsApp accent for this screen. */
+  /** Floating "start a conversation" action — same soft-tinted rounded-
+   *  square convention as every other "add" FAB in the app (Notes,
+   *  Documents, Reminders, Events, Tasks), bottom-right above the tab bar. */
   fab: {
     position: 'absolute',
     right: spacing.lg,
     width: 56,
     height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: WA_GREEN,
+    borderRadius: 18,
+    backgroundColor: colors.blue100,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadow.lifted,
   },
-  fabPressed: { backgroundColor: WA_GREEN_DARK },
+  fabPressed: { backgroundColor: colors.blue200 },
 
   list: { backgroundColor: colors.surface, borderRadius: radius.lg, ...edge, overflow: 'hidden' },
   row: {

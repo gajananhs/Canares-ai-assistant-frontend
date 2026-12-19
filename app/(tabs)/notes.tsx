@@ -308,7 +308,7 @@ export default function Notes() {
         onPress={startNew}
         style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
       >
-        <PlusIcon size={26} />
+        <PlusIcon size={26} color={colors.blue500} />
       </Pressable>
     </View>
   );
@@ -386,16 +386,19 @@ const styles = StyleSheet.create({
     ...type.body,
     lineHeight: 22,
   },
+  // A soft-tinted rounded square rather than a solid circle — same
+  // treatment every "add" FAB in the app now uses (Documents, Reminders,
+  // Events, Tasks, WhatsApp), rather than a loud solid-color disc.
   fab: {
     position: 'absolute',
     right: spacing.lg,
     width: 56,
     height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.blue500,
+    borderRadius: 18,
+    backgroundColor: colors.blue100,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadow.lifted,
   },
-  fabPressed: { backgroundColor: colors.blue400 },
+  fabPressed: { backgroundColor: colors.blue200 },
 });
