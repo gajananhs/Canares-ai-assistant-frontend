@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
+import { useNavigation } from 'expo-router';
 import { tasks as tasksApi } from '../../src/api/endpoints';
 import type { Task, TaskPriority } from '../../src/api/types';
 import {
@@ -11,6 +12,7 @@ import {
   Field,
   Loading,
   PlusIcon,
+  SegmentedToggle,
   useFabBottomOffset,
 } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
@@ -71,6 +73,28 @@ export default function Tasks() {
   const [editTitle, setEditTitle] = useState('');
   const [editDueText, setEditDueText] = useState('');
   const [editPriority, setEditPriority] = useState<TaskPriority>('medium');
+
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed'>('all');
+
+  // Replaces the plain "Tasks" title with an All/Active/Completed switch,
+  // centred in the header the same way Assistant's Chat/Task history
+  // toggle is.
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerTitle: () => (
+        <SegmentedToggle
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'active', label: 'Active' },
+            { value: 'completed', label: 'Completed' },
+          ]}
+          value={statusFilter}
+          onChange={setStatusFilter}
+        />
+      ),
+    });
+  }, [navigation, statusFilter]);
 
   const reload = useCallback(async () => {
     try {
@@ -211,9 +235,16 @@ export default function Tasks() {
   }
 
   const { topLevel, subtasksByParent } = useMemo(() => {
+    const matches = (t: Task) =>
+      statusFilter === 'all'
+        ? true
+        : statusFilter === 'completed'
+          ? t.status === 'completed'
+          : t.status !== 'completed' && t.status !== 'cancelled';
     const top: Task[] = [];
     const byParent = new Map<string, Task[]>();
     for (const t of tasks) {
+      if (!matches(t)) continue;
       const parentId = t.parentTaskId ? String(t.parentTaskId) : null;
       if (!parentId) {
         top.push(t);
@@ -224,7 +255,7 @@ export default function Tasks() {
       }
     }
     return { topLevel: top, subtasksByParent: byParent };
-  }, [tasks]);
+  }, [tasks, statusFilter]);
 
   if (loading) return <Loading label="Loading your tasks…" />;
 
@@ -232,7 +263,6 @@ export default function Tasks() {
     <View style={styles.root}>
       <ScrollView contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 96 }]}>
         <View style={styles.listHead}>
-          <Text style={styles.pageTitle}>Tasks</Text>
           <Text style={styles.pageSubtitle}>
             {topLevel.length} {topLevel.length === 1 ? 'task' : 'tasks'}
           </Text>
@@ -415,7 +445,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, alignSelf: 'center', width: '100%' },
   listHead: { marginBottom: spacing.md },
-  pageTitle: { ...type.title, color: colors.text },
   pageSubtitle: { ...type.small, color: colors.textMuted, marginTop: 2 },
   list: { backgroundColor: colors.surface, borderRadius: radius.lg, ...edge, overflow: 'hidden' },
   row: {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -19,7 +19,22 @@ import {
 import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
 import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
-import { Button, Empty, ErrorNote, FileExcelIcon, FileImageIcon, FilePdfIcon, FileWordIcon, IconTile, Loading, Pill, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import { useNavigation } from 'expo-router';
+import {
+  Button,
+  Empty,
+  ErrorNote,
+  FileExcelIcon,
+  FileImageIcon,
+  FilePdfIcon,
+  FileWordIcon,
+  IconTile,
+  Loading,
+  Pill,
+  PlusIcon,
+  SegmentedToggle,
+  useFabBottomOffset,
+} from '../../src/components/ui';
 import { describeError } from '../../src/lib/errorText';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
@@ -51,6 +66,21 @@ function fileIcon(doc: DocumentItem): string | React.ReactNode {
   return '📄';
 }
 
+type DocTypeFilter = 'all' | 'pdf' | 'img' | 'docx' | 'xlsx';
+
+/** Same mime/extension checks fileIcon uses, bucketed into the header
+ *  filter's four categories (plus "all"). Anything not recognized — a zip,
+ *  a plain text file — simply doesn't match any filter but "all". */
+function fileCategory(doc: DocumentItem): DocTypeFilter | 'other' {
+  const mime = doc.mimeType ?? '';
+  const name = doc.originalName ?? doc.name ?? doc.fileName ?? '';
+  if (mime === 'application/pdf' || /\.pdf$/i.test(name)) return 'pdf';
+  if (mime.startsWith('image/')) return 'img';
+  if (mime.includes('word') || /\.(docx?|rtf)$/i.test(name)) return 'docx';
+  if (mime.includes('sheet') || mime.includes('csv') || /\.(xlsx?|csv)$/i.test(name)) return 'xlsx';
+  return 'other';
+}
+
 export default function Documents() {
   const list = useApi<DocumentItem[]>(() => documentsApi.list(), []);
   const contentWidth = useContentWidth();
@@ -67,6 +97,28 @@ export default function Documents() {
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [typeFilter, setTypeFilter] = useState<DocTypeFilter>('all');
+
+  // Replaces the plain "Library" title with a file-type switch, centred in
+  // the header the same way Assistant's Chat/Task history toggle is.
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerTitle: () => (
+        <SegmentedToggle
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'pdf', label: 'PDF' },
+            { value: 'img', label: 'IMG' },
+            { value: 'docx', label: 'DOCX' },
+            { value: 'xlsx', label: 'XLSX' },
+          ]}
+          value={typeFilter}
+          onChange={setTypeFilter}
+        />
+      ),
+    });
+  }, [navigation, typeFilter]);
 
   const docsForPoll = list.data ?? [];
   const hasPendingDocs = docsForPoll.some((d) => d.status === 'queued' || d.status === 'processing');
@@ -275,6 +327,7 @@ export default function Documents() {
   if (list.loading) return <Loading label="Loading documents…" />;
 
   const docs = list.data ?? [];
+  const filteredDocs = typeFilter === 'all' ? docs : docs.filter((d) => fileCategory(d) === typeFilter);
 
   return (
     <View style={styles.root}>
@@ -301,14 +354,16 @@ export default function Documents() {
         </View>
       ) : null}
 
-      {/* The library sits straight on the page — same white, no card
-          frame around it — as a plain list of files. */}
+      {/* The list sits straight on the page — same white, no card frame
+          around it — as a plain list of files. No title: the header's
+          All/PDF/IMG/DOCX/XLSX switch leads instead. */}
       <View>
-        <Text style={styles.pageTitle}>Library</Text>
         {docs.length === 0 ? (
           <Empty title="No documents yet" hint="Upload one to get started." />
+        ) : filteredDocs.length === 0 ? (
+          <Empty title="Nothing matches" hint="Try a different filter." />
         ) : (
-          docs.map((doc, i) => (
+          filteredDocs.map((doc, i) => (
             <View key={entityId(doc) || String(i)} style={styles.row}>
               <IconTile
                 icon={fileIcon(doc)}
@@ -464,7 +519,6 @@ const styles = StyleSheet.create({
     ...type.small,
   },
   root: { flex: 1, backgroundColor: colors.page },
-  pageTitle: { ...type.title, color: colors.text, marginBottom: spacing.sm },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: {
     borderBottomWidth: 1, borderBottomColor: colors.borderSoft,
