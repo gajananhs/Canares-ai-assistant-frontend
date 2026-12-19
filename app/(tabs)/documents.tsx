@@ -290,6 +290,36 @@ export default function Documents() {
   }
 
   /**
+   * React Native's own Blob (what `response.blob()` in fetchPrivateFile
+   * actually returns here — a thin native-backed object, not a browser
+   * Blob) has no `arrayBuffer()` or `text()` method at all; calling either
+   * throws a plain TypeError. That's why every native "view" used to fail
+   * with the same generic message regardless of file type: it never got
+   * past reading the blob's own bytes, let alone to the viewer/share step
+   * this comment used to only describe failing. `FileReader.readAsDataURL`
+   * is RN's actual supported way to read one, so this reads it that way and
+   * hands back just the base64 payload (stripping the "data:<mime>;base64,"
+   * prefix), which expo-file-system's `File.write` accepts directly via its
+   * own `{ encoding: 'base64' }` — no extra decode/re-encode round trip.
+   */
+  function blobToBase64(blob: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error ?? new Error('Could not read the downloaded file.'));
+      reader.onload = () => {
+        const result = reader.result;
+        if (typeof result !== 'string') {
+          reject(new Error('Could not read the downloaded file.'));
+          return;
+        }
+        const comma = result.indexOf(',');
+        resolve(comma === -1 ? result : result.slice(comma + 1));
+      };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  /**
    * Opens the document's own stored file. On web this is a new tab (a
    * browser can already render a PDF/image from a blob URL). On native
    * there is no DOM to hand a blob to, so the bytes are written to a local
@@ -316,10 +346,10 @@ export default function Documents() {
       // Strip characters a filesystem path can't carry — the backend's own
       // name is free text, not a sanitized file name.
       const safeName = rawName.replace(/[\\/:*?"<>|]+/g, '_');
-      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const base64 = await blobToBase64(blob);
       const file = new File(Paths.cache, safeName);
       file.create({ overwrite: true });
-      await file.write(bytes);
+      await file.write(base64, { encoding: 'base64' });
       try {
         await file.preview({ title: safeName });
       } catch {
@@ -335,7 +365,18 @@ export default function Documents() {
         });
       }
     } catch (err) {
-      setError(friendlyError(err, 'Could not open the document.'));
+      // friendlyError only has real detail for an ApiError (the content
+      // fetch failing) — everything past that point above is a plain
+      // native/file-system exception, where the message itself is the only
+      // diagnostic there is, and friendlyError would otherwise discard it
+      // entirely (its non-ApiError branch returns just the fallback text).
+      // That's what made the last native viewer bug look identical however
+      // it actually failed — showing it here instead, so a real failure
+      // reason survives onto the screen, not just the generic fallback.
+      const detail = err instanceof ApiError ? null : err instanceof Error ? err.message : String(err);
+      setError(
+        detail ? `Could not open the document. (${detail})` : friendlyError(err, 'Could not open the document.')
+      );
     } finally {
       setViewingId(null);
     }
