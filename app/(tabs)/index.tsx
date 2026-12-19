@@ -90,9 +90,23 @@ const INPUT_LINE_HEIGHT = 22;
 const INPUT_MAX_LINES = 6;
 /** Height of the composer at rest: one row holding +, the field, mic, send. */
 const COMPOSER_REST_HEIGHT = 60;
-/** Vertical padding around the text once the composer has opened up. */
-const INPUT_OPEN_PAD_TOP = 16;
-const INPUT_OPEN_PAD_BOTTOM = 4;
+/** Vertical padding around the text once the composer has opened up.
+ *
+ *  This must total the same as inputRest's own per-side padding below
+ *  ((COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2 each). On Android,
+ *  onContentSizeChange's reported height bakes in whatever vertical
+ *  padding is currently applied to the TextInput (see nativeWrapBaselineRef
+ *  below) — so if opening the composer changed that padding, the very act
+ *  of opening would itself shift the next measurement, independent of any
+ *  text change. That measurement feeds composerOpen, so a style-only shift
+ *  big enough to cross back over the wrap threshold flipped composerOpen
+ *  straight back, which re-applied the other padding and flipped it again —
+ *  the composer fluttering open/closed continuously while typing, not from
+ *  the text at all. Keeping both states' padding identical removes the
+ *  feedback loop: switching shapes no longer changes the measured height by
+ *  itself, so only genuine line wraps do. */
+const INPUT_OPEN_PAD_TOP = (COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2;
+const INPUT_OPEN_PAD_BOTTOM = (COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2;
 /** Horizontal room reserved at rest for the + button on one side and the
  *  mic/send buttons on the other (see inputRest) — also the width the web
  *  measurement below wraps text against, so it detects a wrap at the same
