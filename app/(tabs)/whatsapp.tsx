@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,6 +15,7 @@ import { Text, TextInput } from '../../src/components/Text';
 import Svg, { Path } from 'react-native-svg';
 import { ApiError } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
+import { useNavigation } from 'expo-router';
 import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
@@ -321,6 +322,34 @@ export default function Whatsapp() {
   // inside it run in the same order on every render of this component.
   const visible = useMemoFilter(conversations, filter, query);
 
+  // Pinned in the header (not the scrolling content) so it stays put as the
+  // conversation list scrolls underneath it, the same treatment Calls gives
+  // its own search field. An open thread has its own back/name header
+  // (rendered inline in Thread below), so this clears back to empty then —
+  // otherwise the two headers would stack.
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerTitle: openPhone
+        ? undefined
+        : () => (
+            <View style={styles.searchHeaderRow}>
+              <View style={styles.searchPill}>
+                <SearchIcon size={18} color={colors.textMuted} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search conversations"
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.searchPillInput}
+                  returnKeyType="search"
+                />
+              </View>
+            </View>
+          ),
+    });
+  }, [navigation, query, openPhone]);
+
   if (data.loading) return <Loading label="Loading WhatsApp…" />;
 
   if (openPhone) {
@@ -345,8 +374,8 @@ export default function Whatsapp() {
     >
       <ErrorNote message={data.error} />
 
-      {/* No title and no "all is well" badges: the search box leads. A status
-          line appears only when something needs setting up. */}
+      {/* No title and no "all is well" badges: the header's search field
+          leads. A status line appears only when something needs setting up. */}
       {!status ? null : !status.configured ? (
         <View style={styles.statusRow}>
           <Pill text="Not configured" tone="warn" />
@@ -359,17 +388,6 @@ export default function Whatsapp() {
           <Pill text="Webhook not set up" tone="warn" />
         </View>
       ) : null}
-
-      <View style={styles.searchWrap}>
-        <SearchIcon />
-        <TextInput
-          style={styles.search}
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search conversations"
-          placeholderTextColor={colors.textMuted}
-        />
-      </View>
 
       <View style={styles.chipRow}>
         <Chip label="All" active={filter === 'all'} onPress={() => setFilter('all')} />
@@ -707,17 +725,34 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   statusText: { ...type.small, color: colors.textMuted, flexShrink: 1 },
 
-  searchWrap: {
+  /** Lives in the header now (set via navigation.setOptions above), not in
+   *  the scrolling content — alignSelf: 'stretch' is what lets it fill the
+   *  header's width; the row it sits in otherwise only centers its children
+   *  at their own intrinsic size (see AppHeader in app/(tabs)/_layout.tsx). */
+  searchHeaderRow: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  searchPill: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.surfaceRaised,
     borderRadius: radius.pill,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.md,
+    paddingHorizontal: spacing.md,
+    height: 40,
+    backgroundColor: colors.surfaceAlt,
   },
-  search: { flex: 1, color: colors.text, ...type.body, padding: 0 },
+  searchPillInput: {
+    flex: 1,
+    fontSize: 15,
+    color: colors.text,
+    padding: 0,
+    // The browser's own focus ring is a dark box outside the rounded field.
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'solid', outlineWidth: 0 } as object) : null),
+  },
 
   chipRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   chip: {
