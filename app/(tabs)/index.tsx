@@ -104,16 +104,15 @@ const COMPOSER_REST_HEIGHT = 60;
  *
  *  This must total the same as inputRest's own per-side padding below
  *  ((COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2 each) — see
- *  nativeWrapHeight's own comment (where the composer's measurement lives)
- *  for why: unequal padding here was one of two ways switching shapes used
- *  to change the measured height by itself, with nothing to do with the
- *  text, and flip composerOpen straight back. */
+ *  estimateWrappedLines' own comment (where the composer's measurement
+ *  lives) for why: unequal padding here was one of two ways switching
+ *  shapes used to change the measured height by itself, with nothing to do
+ *  with the text, and flip composerOpen straight back. */
 const INPUT_OPEN_PAD_TOP = (COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2;
 const INPUT_OPEN_PAD_BOTTOM = (COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2;
 /** Horizontal padding once open (see inputOpen) — pulled out to a constant
- *  because the native wrap measurement (nativeWrapHeight) also needs it, to
- *  size its fixed measuring width to match what the real field will use
- *  once it opens. */
+ *  because the native wrap estimate (estimateWrappedLines) also needs it,
+ *  to reckon against the same width the real field will use once open. */
 const INPUT_OPEN_PAD_HORIZONTAL = 20;
 /** Horizontal room reserved at rest for the + button on one side and the
  *  mic/send buttons on the other (see inputRest) — also the width the web
@@ -121,6 +120,97 @@ const INPUT_OPEN_PAD_HORIZONTAL = 20;
  *  point the at-rest field would actually wrap it. */
 const INPUT_REST_PAD_LEFT = 56;
 const INPUT_REST_PAD_RIGHT = 108;
+
+/** Average glyph widths, as a fraction of font size, for the system sans
+ *  body font this field uses — bucketed by shape rather than measured per
+ *  character, since there's no canvas or native text-measurement module on
+ *  this platform to ask directly. These don't need to be exact: they only
+ *  have to decide *whether* a run of text still fits a known width, for
+ *  estimateWrappedLines below — not lay text out pixel-for-pixel. */
+const GLYPH_WIDTH_NARROW = 0.28; // i l j I . , : ; ' " ! | ( ) [ ] { }
+const GLYPH_WIDTH_WIDE = 0.86; // m M W @ % # &
+const GLYPH_WIDTH_AVERAGE = 0.54; // everything else
+const GLYPH_WIDTH_SPACE = 0.3;
+const NARROW_GLYPHS = new Set('iljI.,:;\'"!|()[]{}');
+const WIDE_GLYPHS = new Set('mMW@%#&');
+
+function glyphWidth(ch: string): number {
+  if (ch === ' ') return GLYPH_WIDTH_SPACE * INPUT_FONT_SIZE;
+  if (NARROW_GLYPHS.has(ch)) return GLYPH_WIDTH_NARROW * INPUT_FONT_SIZE;
+  if (WIDE_GLYPHS.has(ch)) return GLYPH_WIDTH_WIDE * INPUT_FONT_SIZE;
+  return GLYPH_WIDTH_AVERAGE * INPUT_FONT_SIZE;
+}
+
+function textWidth(text: string): number {
+  let width = 0;
+  for (const ch of text) width += glyphWidth(ch);
+  return width;
+}
+
+/** Native only: estimates how many lines `text` would wrap to at `maxWidth`
+ *  — the rest→open wrap signal — by simulating the same greedy word-wrap a
+ *  text field does, in plain arithmetic, with no native view involved at
+ *  all. Three earlier approaches to this measurement were tried and
+ *  dropped:
+ *
+ *  1. Reading the real TextInput's own `onContentSizeChange`. On Android
+ *     that is not pure text height — the underlying EditText carries its
+ *     own intrinsic padding on top of whatever the style declares, baked
+ *     into `contentSize.height` too, enough on its own to misread one line
+ *     as wrapped the instant the first character was typed.
+ *  2. Tracking that field's own one-line floor and measuring growth from it
+ *     (cancelling the padding out) fixed the above, but exposed that rest
+ *     and open applied different padding to the *same* TextInput — so the
+ *     instant the composer opened, that was itself a big enough
+ *     measured-height change to misread as "back to one line", closing it
+ *     again, re-applying rest's padding, and reopening — a loop visible as
+ *     the composer flickering continuously while typing. Equalizing that
+ *     padding (INPUT_OPEN_PAD_TOP/BOTTOM) stopped it.
+ *  3. Even then, a second, independent feedback loop was still there, this
+ *     time through *width*: rest reserves much more horizontal padding than
+ *     open does (room for the +/mic/send buttons sitting on top of the
+ *     field), so the very same text can wrap under rest's narrower width
+ *     and fit on one line under open's wider one. Opening made it fit
+ *     again, so it closed, so it wrapped again, so it reopened — a second,
+ *     narrower flicker band, confirmed by the user measuring it to a
+ *     specific character-count range (flickers from ~19 to ~34 characters,
+ *     stable below and above that). The fix at the time was an invisible
+ *     Text laid out at the fixed open width regardless of which shape was
+ *     currently showing, so its measured height never moved as a side
+ *     effect of composerOpen flipping — but it was still a second live
+ *     view rendering a copy of the user's own text on every keystroke.
+ *
+ *  This function is what replaced that view: being pure arithmetic over the
+ *  text and a width, with nothing read back from any rendered layout, it
+ *  cannot feed back into itself the way all three measurements above
+ *  did — its answer for a given (text, width) pair never depends on
+ *  whichever shape the composer currently happens to be in. */
+function estimateWrappedLines(text: string, maxWidth: number): number {
+  if (maxWidth <= 0) return 1;
+  let lines = 0;
+  text.split('\n').forEach((paragraph) => {
+    let lineWidth = 0;
+    let linesInParagraph = 1;
+    paragraph.split(' ').forEach((word, i) => {
+      const wordWidth = textWidth(word);
+      const spaceWidth = i === 0 ? 0 : GLYPH_WIDTH_SPACE * INPUT_FONT_SIZE;
+      if (lineWidth > 0 && lineWidth + spaceWidth + wordWidth > maxWidth) {
+        linesInParagraph += 1;
+        lineWidth = wordWidth;
+      } else {
+        lineWidth += spaceWidth + wordWidth;
+      }
+      // A word wider than the whole line on its own wraps mid-word, the
+      // way a text field does, instead of overflowing it.
+      while (lineWidth > maxWidth) {
+        linesInParagraph += 1;
+        lineWidth -= maxWidth;
+      }
+    });
+    lines += linesInParagraph;
+  });
+  return Math.max(1, lines);
+}
 
 /**
  * There is no socket client in this app (see usePoll.ts) — a WhatsApp thread
@@ -859,47 +949,9 @@ export default function Assistant() {
    *  effect below. */
   const [webWrapHeight, setWebWrapHeight] = useState(INPUT_LINE_HEIGHT);
   /** Native only: the composer card's own measured width (see its onLayout
-   *  below), used to size the invisible wrap-measuring Text beneath this —
-   *  it needs a fixed width to measure against before it can report
-   *  anything useful. */
+   *  below) — the rest→open wrap estimate (estimateWrappedLines, defined
+   *  near the top of this file) needs a width to reckon against. */
   const [composerCardWidth, setComposerCardWidth] = useState(0);
-  /** Native only: the current draft's height when laid out, at this width,
-   *  as plain wrapped Text — i.e. the rest→open wrap signal. Two earlier
-   *  approaches to this both fed back into themselves and were dropped:
-   *
-   *  1. Reading the real TextInput's own `onContentSizeChange`. On Android
-   *     that is not pure text height — the underlying EditText carries its
-   *     own intrinsic padding on top of whatever the style declares, baked
-   *     into `contentSize.height` too, enough on its own to misread one
-   *     line as wrapped the instant the first character was typed.
-   *  2. Tracking that field's own one-line floor and measuring growth from
-   *     it (cancelling the padding out) fixed the above, but exposed that
-   *     rest and open applied different padding to the *same* TextInput —
-   *     so the instant the composer opened, that was itself a big enough
-   *     measured-height change to misread as "back to one line", closing
-   *     it again, re-applying rest's padding, and reopening — a loop
-   *     visible as the composer flickering continuously while typing.
-   *     Equalizing that padding (see INPUT_OPEN_PAD_TOP/BOTTOM) stopped it.
-   *  3. Even then, a second, independent feedback loop was still there,
-   *     this time through *width*: rest reserves much more horizontal
-   *     padding than open does (room for the +/mic/send buttons sitting on
-   *     top of the field), so the very same text can wrap under rest's
-   *     narrower width and fit on one line under open's wider one. Opening
-   *     made it fit again, so it closed, so it wrapped again, so it
-   *     reopened — a second, narrower flicker band, confirmed by the user
-   *     measuring it to a specific character-count range (flickers from
-   *     ~19 to ~34 characters, stable below and above that): the band
-   *     where typed text crosses rest's width but not open's.
-   *
-   *  This Text is the fix for both at once: it is never actually shown or
-   *  interacted with (see its render, absolutely positioned and
-   *  transparent), is always laid out at the *open* width regardless of
-   *  which shape the real composer is currently in, and — being a Text,
-   *  not a TextInput — carries none of Android's EditText intrinsic
-   *  padding either. So its reported height only ever changes when the
-   *  text itself actually wraps differently, never as a side effect of
-   *  composerOpen flipping. */
-  const [nativeWrapHeight, setNativeWrapHeight] = useState(INPUT_LINE_HEIGHT);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -1566,12 +1618,31 @@ export default function Assistant() {
    * height, so the newly taller composer's top edge ended up repositioned
    * behind the keyboard instead of above it.
    */
+  const nativeWrapHeight =
+    Platform.OS !== 'web'
+      ? estimateWrappedLines(draft, composerCardWidth - INPUT_OPEN_PAD_HORIZONTAL * 2) * INPUT_LINE_HEIGHT
+      : INPUT_LINE_HEIGHT;
   const openOnWrap = Platform.OS === 'web' ? webWrapHeight : nativeWrapHeight;
   // The `draft.length > 0` guard is a fast-path for the empty case: it
   // keeps the composer in its one-row shape the instant the draft clears
   // (e.g. right after sending), without waiting on the next measurement
   // event to catch up and report the field's now-empty content height.
   const composerOpen = !listening && draft.length > 0 && openOnWrap > INPUT_LINE_HEIGHT * 1.5;
+
+  // Animates the rest↔open switch above (and each added line once open)
+  // instead of letting it snap straight to its new size in one frame — the
+  // mounted-ref guard just skips arming it for the very first render, where
+  // there's nothing yet to transition from. Not needed on web, which has
+  // its own separate height handling (webInputHeight below).
+  const composerOpenMounted = useRef(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    if (composerOpenMounted.current) {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    } else {
+      composerOpenMounted.current = true;
+    }
+  }, [composerOpen]);
 
   // Web only: a textarea keeps whatever height it is given, so the text's
   // natural height is measured (by collapsing the box for an instant and
@@ -1795,48 +1866,6 @@ export default function Assistant() {
                   Platform.OS === 'web' ? undefined : (e) => setComposerCardWidth(e.nativeEvent.layout.width)
                 }
               >
-                {/* Native only, and never actually seen: this exists purely
-                    to measure where the draft would wrap if the composer
-                    were open, at a width that never itself changes with
-                    composerOpen — see nativeWrapHeight's own comment above
-                    for why that fixed width is what makes this reliable
-                    where reading the real field's own size twice wasn't.
-                    position: 'absolute' keeps it out of the card's layout
-                    entirely, and opacity 0 plus pointerEvents 'none' keep it
-                    invisible and untouchable without skipping layout (which
-                    display:'none' or not rendering it at all would). */}
-                {Platform.OS !== 'web' && composerCardWidth > 0 ? (
-                  <Text
-                    style={[
-                      styles.input,
-                      {
-                        position: 'absolute',
-                        opacity: 0,
-                        width: Math.max(0, composerCardWidth - INPUT_OPEN_PAD_HORIZONTAL * 2),
-                      },
-                    ]}
-                    pointerEvents="none"
-                    onLayout={(e) => {
-                      const height = e.nativeEvent.layout.height;
-                      // Only worth animating an actual change — configuring
-                      // it unconditionally would also arm it for whatever
-                      // unrelated layout change happens to land in the same
-                      // commit as a no-op measurement. This is what makes
-                      // the rest→open switch (and each added line once
-                      // open) read as the composer *growing*, in place,
-                      // around the text that's already there, instead of
-                      // snapping straight to its new size the way it did
-                      // before — the open shape replacing the rest shape
-                      // outright rather than growing out of it.
-                      if (height !== nativeWrapHeight) {
-                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                      }
-                      setNativeWrapHeight(height);
-                    }}
-                  >
-                    {draft || ' '}
-                  </Text>
-                ) : null}
                 <TextInput
                   ref={inputRef}
                   style={[
