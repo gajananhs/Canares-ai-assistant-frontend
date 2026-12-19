@@ -430,7 +430,7 @@ export default function Documents() {
         disabled={uploading}
         style={({ pressed }) => [
           styles.fab,
-          { bottom: fabBottomOffset + spacing.lg },
+          { bottom: spacing.lg },
           (pressed || uploading) && styles.fabPressed,
         ]}
       >

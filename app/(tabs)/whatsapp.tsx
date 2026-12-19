@@ -18,7 +18,7 @@ import { useAuth } from '../../src/auth/AuthContext';
 import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
-import { Body, Button, Dialog, Empty, ErrorNote, Loading, Pill, useFabBottomOffset } from '../../src/components/ui';
+import { Body, Button, Dialog, Empty, ErrorNote, Loading, Pill } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
 import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
@@ -316,7 +316,6 @@ export default function Whatsapp() {
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [query, setQuery] = useState('');
   const tabBarHeight = useBottomTabBarHeight();
-  const fabBottomOffset = useFabBottomOffset();
   const conversations = data.data?.conversations ?? [];
   // Called unconditionally, before either early return below, so the hooks
   // inside it run in the same order on every render of this component.
@@ -429,7 +428,7 @@ export default function Whatsapp() {
           accessibilityRole="button"
           accessibilityLabel="Start a conversation"
           onPress={() => setStartOpen(true)}
-          style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
+          style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
         >
           <Svg width={24} height={24} viewBox="0 0 448 512">
             <Path

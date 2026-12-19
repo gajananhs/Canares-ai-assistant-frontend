@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Text, TextInput } from '../../src/components/Text';
-import { Body, Button, Empty, ErrorNote, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import { Body, Button, Empty, ErrorNote, Loading, PlusIcon } from '../../src/components/ui';
 import { notes as notesApi } from '../../src/api/endpoints';
 import { friendlyError } from '../../src/lib/errors';
 import {
@@ -53,7 +53,6 @@ function charCount(title: string, body: string): number {
 
 export default function Notes() {
   const tabBarHeight = useBottomTabBarHeight();
-  const fabBottomOffset = useFabBottomOffset();
   // In a web browser with room for it, notes are laid out as cards, two to a
   // row. The phone app, and a browser window as narrow as a phone, keep the
   // single list.
@@ -306,7 +305,7 @@ export default function Notes() {
         accessibilityRole="button"
         accessibilityLabel="New note"
         onPress={startNew}
-        style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
+        style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
       >
         <PlusIcon size={26} color={colors.blue500} />
       </Pressable>

@@ -346,7 +346,7 @@ export default function Events() {
         accessibilityRole="button"
         accessibilityLabel="New event"
         onPress={() => setNewOpen(true)}
-        style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
+        style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
       >
         <PlusIcon size={22} color={colors.blue500} />
       </Pressable>

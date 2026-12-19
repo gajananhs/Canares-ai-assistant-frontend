@@ -288,7 +288,7 @@ export default function Tasks() {
         accessibilityRole="button"
         accessibilityLabel="New task"
         onPress={() => openNew(null)}
-        style={({ pressed }) => [styles.fab, { bottom: fabBottomOffset + spacing.lg }, pressed && styles.fabPressed]}
+        style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
       >
         <PlusIcon size={26} color={colors.blue500} />
       </Pressable>
