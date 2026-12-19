@@ -786,41 +786,49 @@ export default function Calls() {
         </View>
       </Modal>
 
-      <Dialog
-        visible={contactDialogOpen}
-        onClose={closeContactDialog}
-        title="New contact"
-        actions={
-          <>
-            <Button title="Cancel" variant="ghost" size="small" onPress={closeContactDialog} />
-            <Button title={savingContact ? 'Saving…' : 'Done'} size="small" onPress={() => void saveNewContact()} disabled={savingContact} />
-          </>
-        }
-      >
-        <ErrorNote message={contactError} />
-        <View style={styles.newContactAvatarRow}>
-          {newContactName.trim() ? (
-            <View style={[styles.newContactAvatar, { backgroundColor: avatarColorsFor(newContactName).bg }]}>
-              <Text style={[styles.newContactAvatarText, { color: avatarColorsFor(newContactName).fg }]}>
-                {newContactName.trim().charAt(0).toUpperCase()}
+      {/* A full page rather than a centered card — this is meant to feel
+          like a phone's own "New contact" screen, not a popup on top of
+          the list behind it. */}
+      <Modal visible={contactDialogOpen} animationType="slide" onRequestClose={closeContactDialog}>
+        <View style={[styles.contactSheet, { paddingTop: insets.top }]}>
+          <View style={styles.contactSheetHeader}>
+            <Pressable accessibilityRole="button" onPress={closeContactDialog} hitSlop={8}>
+              <Text style={styles.contactSheetCancel}>Cancel</Text>
+            </Pressable>
+            <Text style={styles.contactSheetTitle}>New contact</Text>
+            <Pressable accessibilityRole="button" onPress={() => void saveNewContact()} disabled={savingContact} hitSlop={8}>
+              <Text style={[styles.contactSheetDone, savingContact && styles.contactSheetDoneMuted]}>
+                {savingContact ? 'Saving…' : 'Done'}
               </Text>
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.contactSheetBody} keyboardShouldPersistTaps="handled">
+            <ErrorNote message={contactError} />
+            <View style={styles.newContactAvatarRow}>
+              {newContactName.trim() ? (
+                <View style={[styles.newContactAvatar, { backgroundColor: avatarColorsFor(newContactName).bg }]}>
+                  <Text style={[styles.newContactAvatarText, { color: avatarColorsFor(newContactName).fg }]}>
+                    {newContactName.trim().charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.newContactAvatar}>
+                  <PersonGlyph size={32} color={colors.textMuted} />
+                </View>
+              )}
             </View>
-          ) : (
-            <View style={styles.newContactAvatar}>
-              <PersonGlyph size={28} color={colors.textMuted} />
-            </View>
-          )}
+            <Field label="Name" value={newContactName} onChangeText={setNewContactName} placeholder="Full name" autoFocus />
+            <Field
+              label="Number"
+              value={newContactNumber}
+              onChangeText={setNewContactNumber}
+              placeholder="+919876543210"
+              keyboardType="phone-pad"
+              inputMode="tel"
+            />
+          </ScrollView>
         </View>
-        <Field label="Name" value={newContactName} onChangeText={setNewContactName} placeholder="Full name" autoFocus />
-        <Field
-          label="Number"
-          value={newContactNumber}
-          onChangeText={setNewContactNumber}
-          placeholder="+919876543210"
-          keyboardType="phone-pad"
-          inputMode="tel"
-        />
-      </Dialog>
+      </Modal>
 
       <Dialog
         visible={smsOpen}
@@ -1104,16 +1112,33 @@ const styles = StyleSheet.create({
   indexRailItem: { paddingVertical: 1, paddingHorizontal: 4 },
   indexRailLetter: { fontSize: 10.5, lineHeight: 12, fontWeight: '700', color: colors.blue500 },
   indexRailLetterMuted: { color: colors.border },
+  /** The New Contact screen — a full page, not a card over the list, so it
+   *  reads the same way a phone's own "New contact" screen does. */
+  contactSheet: { flex: 1, backgroundColor: colors.page },
+  contactSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
+  },
+  contactSheetCancel: { ...type.body, fontSize: 16, color: colors.textMuted },
+  contactSheetTitle: { ...type.h2, fontSize: 17 },
+  contactSheetDone: { ...type.body, fontSize: 16, fontWeight: '700', color: colors.blue500 },
+  contactSheetDoneMuted: { color: colors.textMuted },
+  contactSheetBody: { padding: spacing.xl, gap: spacing.md },
   newContactAvatarRow: { alignItems: 'center', marginBottom: spacing.md },
   newContactAvatar: {
-    width: 72,
-    height: 72,
+    width: 88,
+    height: 88,
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceRaised,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  newContactAvatarText: { fontSize: 26, fontWeight: '700' },
+  newContactAvatarText: { fontSize: 30, fontWeight: '700' },
   /** The three floating buttons, bottom right, stacked bottom-to-top: the
    *  green keypad, the blue new-message button, and — Contacts tab only —
    *  the new-contact button directly above that. */
