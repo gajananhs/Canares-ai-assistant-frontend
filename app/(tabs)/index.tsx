@@ -837,13 +837,23 @@ export default function Assistant() {
    *  effect below. */
   const [webWrapHeight, setWebWrapHeight] = useState(INPUT_LINE_HEIGHT);
   /** Native only: the field's own natural content height, from its
-   *  `onContentSizeChange` (RN's native equivalent of the measurement
-   *  above — its content size excludes the field's own padding on native,
-   *  so unlike the web case one signal serves both purposes there) — this
-   *  is what tells composerOpen whether the text has actually wrapped to a
-   *  second line yet, rather than switching the moment any character is
-   *  typed. */
+   *  `onContentSizeChange`. On Android this is NOT pure text height — the
+   *  underlying EditText carries its own intrinsic padding on top of
+   *  whatever the style declares, and that padding is baked into
+   *  `contentSize.height` too. Compared directly against
+   *  INPUT_LINE_HEIGHT * 1.5, that fixed extra padding alone was enough to
+   *  read as "wrapped to a second line" the instant the first character was
+   *  typed (the composer at rest reporting the same inflated height as one
+   *  that had actually wrapped). nativeWrapBaselineRef below records that
+   *  one-line floor so composerOpen can key off the *change* from it
+   *  instead — the same fix the web wrap measurement above already uses,
+   *  adapted to a signal we can't zero out and re-measure imperatively. */
   const [nativeTextHeight, setNativeTextHeight] = useState(INPUT_LINE_HEIGHT);
+  /** Smallest content height `onContentSizeChange` has ever reported for
+   *  this field instance — i.e. its one-line floor, Android's intrinsic
+   *  padding included. Everything above that floor is text that has
+   *  actually grown past one line. */
+  const nativeWrapBaselineRef = useRef<number | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -1510,7 +1520,14 @@ export default function Assistant() {
    * height, so the newly taller composer's top edge ended up repositioned
    * behind the keyboard instead of above it.
    */
-  const openOnWrap = Platform.OS === 'web' ? webWrapHeight : nativeTextHeight;
+  // Native: measure growth from this field's own one-line floor (see
+  // nativeWrapBaselineRef above) rather than nativeTextHeight directly, so
+  // Android's intrinsic EditText padding — which inflates every reading,
+  // typed or not — cancels out instead of reading as an instant wrap.
+  const nativeWrapGrowth =
+    nativeWrapBaselineRef.current == null ? 0 : nativeTextHeight - nativeWrapBaselineRef.current;
+  const openOnWrap =
+    Platform.OS === 'web' ? webWrapHeight : INPUT_LINE_HEIGHT + Math.max(0, nativeWrapGrowth);
   // The `draft.length > 0` guard is a fast-path for the empty case: it
   // keeps the composer in its one-row shape the instant the draft clears
   // (e.g. right after sending), without waiting on the next measurement
@@ -1751,11 +1768,23 @@ export default function Assistant() {
                   editable={!sending && !activeRun && !listening}
                   // Native-only measurement feeding composerOpen (see
                   // above) — web measures the textarea directly instead,
-                  // in the layout effect above.
+                  // in the layout effect above. Also tracks this field's
+                  // one-line floor (nativeWrapBaselineRef): the smallest
+                  // content height ever reported, which on Android already
+                  // includes the EditText's own intrinsic padding — taking
+                  // the running minimum keeps that floor from drifting to a
+                  // larger reading, which would mask real wraps as the
+                  // field falls back to center the shrunk draft.
                   onContentSizeChange={
                     Platform.OS === 'web'
                       ? undefined
-                      : (e) => setNativeTextHeight(e.nativeEvent.contentSize.height)
+                      : (e) => {
+                          const height = e.nativeEvent.contentSize.height;
+                          if (nativeWrapBaselineRef.current == null || height < nativeWrapBaselineRef.current) {
+                            nativeWrapBaselineRef.current = height;
+                          }
+                          setNativeTextHeight(height);
+                        }
                   }
                   // On a phone the keyboard's Enter key starts a new line —
                   // the field grows upward to hold it — and the arrow button
