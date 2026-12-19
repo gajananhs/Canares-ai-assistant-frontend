@@ -120,6 +120,13 @@ const INPUT_OPEN_PAD_HORIZONTAL = 20;
  *  point the at-rest field would actually wrap it. */
 const INPUT_REST_PAD_LEFT = 56;
 const INPUT_REST_PAD_RIGHT = 108;
+/** Native only: the button row's own rendered height once open (44 for the
+ *  tallest button, the send button, plus the row's own top/bottom padding)
+ *  — reserved as blank space at the bottom of the field itself (see
+ *  inputOpenNativeControlsGap) so the row can sit pinned there instead of
+ *  following the text as a normal sibling. See controlsOpenNative's own
+ *  comment for why. */
+const CONTROLS_ROW_HEIGHT = 44 + 2 + spacing.sm;
 
 /** Average glyph widths, as a fraction of font size, for the system sans
  *  body font this field uses — bucketed by shape rather than measured per
@@ -1882,6 +1889,7 @@ export default function Assistant() {
                   style={[
                     styles.input,
                     composerOpen ? styles.inputOpen : styles.inputRest,
+                    composerOpen && Platform.OS !== 'web' && styles.inputOpenNativeControlsGap,
                     listening && styles.inputHidden,
                     webInputHeight,
                   ]}
@@ -1904,7 +1912,13 @@ export default function Assistant() {
                     <MicWave level={micLevel} />
                   </View>
                 ) : null}
-                <View style={[styles.controls, !composerOpen && styles.controlsRest]}>
+                <View
+                  style={[
+                    styles.controls,
+                    composerOpen && Platform.OS !== 'web' && styles.controlsOpenNative,
+                    !composerOpen && styles.controlsRest,
+                  ]}
+                >
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Attach a document or image"
@@ -2338,10 +2352,21 @@ const styles = StyleSheet.create({
     minHeight: INPUT_LINE_HEIGHT + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM,
     maxHeight: INPUT_LINE_HEIGHT * INPUT_MAX_LINES + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM,
   },
+  /** Native only, layered on top of inputOpen (see controlsOpenNative for
+   *  why): reserves a blank strip the height of the button row at the
+   *  field's own bottom, so growing by a line only ever adds room *above*
+   *  that reserved strip — never shifts where the strip itself starts. */
+  inputOpenNativeControlsGap: {
+    paddingBottom: INPUT_OPEN_PAD_BOTTOM + CONTROLS_ROW_HEIGHT,
+    minHeight: INPUT_LINE_HEIGHT + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM + CONTROLS_ROW_HEIGHT,
+    maxHeight:
+      INPUT_LINE_HEIGHT * INPUT_MAX_LINES + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM + CONTROLS_ROW_HEIGHT,
+  },
   /** While listening the field stays mounted (so it keeps its text and
    *  place) but is not shown; the waveform stands in for it. */
   inputHidden: { opacity: 0 },
-  /** The button row. Opened up, it is an ordinary row under the text. */
+  /** The button row. Opened up, on web this is still an ordinary row under
+   *  the text (controlsOpenNative below overrides it for native). */
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2349,6 +2374,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingTop: 2,
     paddingBottom: spacing.sm,
+  },
+  /** Native only. Left as an ordinary row after the text (as web still has
+   *  it), growing the text by a line pushed this row down by a line too —
+   *  each new line added as much space *below* the row as above it, which
+   *  read as the buttons sinking rather than the text alone growing
+   *  upward above a row that stays put. Pinning this row to the card's own
+   *  bottom instead, with the text reserving a strip the row's own height
+   *  for it (inputOpenNativeControlsGap), means the row's position never
+   *  moves at all — only the text above it grows. */
+  controlsOpenNative: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: CONTROLS_ROW_HEIGHT,
+    paddingTop: 0,
   },
   /** At rest the same row is laid over the field instead, so the field does
    *  not have to move in the tree (which would drop the keyboard) when the
