@@ -124,12 +124,12 @@ export default {
           web: true,
         },
       },
-      // No eas.projectId and no owner here on purpose: both pointed at the
-      // old "jacksonmongbams-team" account, whose free-tier Android build
-      // quota is exhausted this month. With these left out, the next
-      // `eas build` run (once you're logged into a new account via
-      // `eas login`) will prompt to link a fresh EAS project under whatever
-      // account is logged in locally, instead of reusing the old one.
+      // Linked to the new EAS account/project created via `eas init`
+      // (replacing the old "jacksonmongbams-team" project, whose free-tier
+      // Android build quota was exhausted).
+      eas: {
+        projectId: '0eb96f34-e849-4941-8595-7fbb3df0dd1f',
+      },
     },
   },
 };
