@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Linking from 'expo-linking';
+import * as IntentLauncher from 'expo-intent-launcher';
 
 /**
  * Puts a reminder into the phone's own Clock app as a real alarm, so it
@@ -10,13 +10,26 @@ import * as Linking from 'expo-linking';
  *
  * How: Android's AlarmClock intent (`android.intent.action.SET_ALARM`), with
  * SKIP_UI so the Clock app saves the alarm quietly instead of taking over
- * the screen. Two things this needs, both easy to get wrong:
+ * the screen. Several things this needs, all easy to get wrong:
  *
  *  - The manifest must declare `com.android.alarm.permission.SET_ALARM`
  *    (app.config.js does). Without it Android throws a SecurityException and
  *    no alarm is ever set — which is what used to happen here: reminders
  *    showed up in Google Calendar (the backend mirrors them there when a
  *    calendar is connected) but never in the Clock app.
+ *  - The intent's HOUR/MINUTES extras must reach the Clock app as genuine
+ *    Android `Integer`s — the Clock app reads them with `getIntExtra()`,
+ *    which returns its default (not found) for any other stored type. This
+ *    used to go through React Native core's own `Linking.sendIntent`, whose
+ *    native module always boxes a JS number as a `Double` before calling
+ *    `Intent.putExtra` (see `IntentModule.kt`'s own comment: "We cannot know
+ *    from JS if is an Integer or Double"). So the Clock app's own
+ *    `resolveActivity` check passed, the intent "launched" successfully, and
+ *    `sendIntent`'s promise resolved — but `getIntExtra(EXTRA_HOUR, -1)` came
+ *    back empty every time, so no alarm was ever actually created, silently.
+ *    `expo-intent-launcher` exists for exactly this: its native module casts
+ *    a small JS number back to `Int` before building the Bundle, so this is
+ *    now routed through `IntentLauncher.startActivityAsync` instead.
  *  - The intent carries only an hour and a minute, no date. It means "the
  *    next time the clock reads HH:MM", so it is only correct for a reminder
  *    due within the next 24 hours. A reminder further out is left alone for
@@ -24,7 +37,7 @@ import * as Linking from 'expo-linking';
  *    app is opened and sets the alarm once the reminder is inside that day.
  *
  * A repeating reminder gets one alarm per occurrence the same way (the
- * intent's repeat-days extra needs a list type `sendIntent` cannot send), so
+ * intent's repeat-days extra needs a list type this still can't send), so
  * the repeat itself stays with this app and its backend.
  *
  * iOS has no public way to hand the Clock app an alarm, so all of this is a
@@ -99,13 +112,15 @@ export async function ensureNativeAlarm(request: AlarmRequest): Promise<boolean>
   try {
     const handled = await loadHandled();
     if (handled.includes(key)) return false;
-    await Linking.sendIntent('android.intent.action.SET_ALARM', [
-      { key: 'android.intent.extra.alarm.HOUR', value: request.at.getHours() },
-      { key: 'android.intent.extra.alarm.MINUTES', value: request.at.getMinutes() },
-      { key: 'android.intent.extra.alarm.MESSAGE', value: request.title.slice(0, 200) },
-      // Save it without opening the Clock app over whatever is on screen.
-      { key: 'android.intent.extra.alarm.SKIP_UI', value: true },
-    ]);
+    await IntentLauncher.startActivityAsync('android.intent.action.SET_ALARM', {
+      extra: {
+        'android.intent.extra.alarm.HOUR': request.at.getHours(),
+        'android.intent.extra.alarm.MINUTES': request.at.getMinutes(),
+        'android.intent.extra.alarm.MESSAGE': request.title.slice(0, 200),
+        // Save it without opening the Clock app over whatever is on screen.
+        'android.intent.extra.alarm.SKIP_UI': true,
+      },
+    });
     await rememberHandled(key);
     return true;
   } catch {
