@@ -680,6 +680,38 @@ export function MessageIcon({ size = 22, color = colors.textOnDark }: { size?: n
   );
 }
 
+/** A small pushpin glyph for "pin this note" — a filled head for pinned,
+ *  an outline ring for unpinned, each drawn from plain shapes (a circle and
+ *  a short stem) rather than an icon-font path, the same way MessageIcon's
+ *  bubble above is built. */
+export function PinIcon({
+  size = 20,
+  color = colors.textMuted,
+  filled = false,
+}: {
+  size?: number;
+  color?: string;
+  filled?: boolean;
+}) {
+  const headSize = size * 0.56;
+  const strokeWidth = Math.max(1.5, size * 0.09);
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center' }}>
+      <View
+        style={{
+          width: headSize,
+          height: headSize,
+          borderRadius: headSize / 2,
+          backgroundColor: filled ? color : 'transparent',
+          borderWidth: filled ? 0 : strokeWidth,
+          borderColor: color,
+        }}
+      />
+      <View style={{ width: strokeWidth, height: size * 0.38, backgroundColor: color, marginTop: -1 }} />
+    </View>
+  );
+}
+
 /** A row of small stat tiles — a count and its label, e.g. "128 Processed". */
 export function StatStrip({ stats }: { stats: { value: string | number; label: string }[] }) {
   return (

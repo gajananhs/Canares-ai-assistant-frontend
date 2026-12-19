@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -8,8 +8,9 @@ import {
   View,
 } from 'react-native';
 import { Text, TextInput } from '../../src/components/Text';
-import { Body, Button, Empty, ErrorNote, Loading, PlusIcon } from '../../src/components/ui';
+import { Body, Button, Empty, ErrorNote, Loading, PinIcon, PlusIcon, SegmentedToggle } from '../../src/components/ui';
 import { notes as notesApi } from '../../src/api/endpoints';
+import { useAuth } from '../../src/auth/AuthContext';
 import { friendlyError } from '../../src/lib/errors';
 import {
   matchesQuery,
@@ -18,9 +19,18 @@ import {
   sortNotes,
   type Note,
 } from '../../src/lib/notes';
+import { storage, userScopedKey } from '../../src/lib/storage';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
+import { useNavigation } from 'expo-router';
 import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { useBreakpoint } from '../../src/lib/useBreakpoint';
+
+/** Which notes are pinned is purely a local, per-device preference — the
+ *  backend's notes endpoint only knows title/body (see src/api/endpoints.ts),
+ *  so this never round-trips to the server. Scoped by account the same way
+ *  as the assistant's thread id, so two people sharing a browser don't share
+ *  a pinned set. */
+const PINNED_NOTES_KEY = 'canaresai.pinnedNotes';
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -68,6 +78,58 @@ export default function Notes() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const { user } = useAuth();
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
+  const [noteFilter, setNoteFilter] = useState<'all' | 'pinned'>('all');
+  const pinnedKey = userScopedKey(PINNED_NOTES_KEY, user?.id);
+
+  useEffect(() => {
+    let cancelled = false;
+    void storage.get(pinnedKey).then((raw) => {
+      if (cancelled) return;
+      try {
+        const ids = raw ? (JSON.parse(raw) as string[]) : [];
+        setPinnedIds(new Set(Array.isArray(ids) ? ids : []));
+      } catch {
+        setPinnedIds(new Set());
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pinnedKey]);
+
+  const togglePin = useCallback(
+    (id: string) => {
+      setPinnedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        void storage.set(pinnedKey, JSON.stringify(Array.from(next)));
+        return next;
+      });
+    },
+    [pinnedKey]
+  );
+
+  // Replaces the plain "Notes" title with an All/Pinned switch, centred in
+  // the header the same way Assistant's Chat/Task history toggle is.
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerTitle: () => (
+        <SegmentedToggle
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'pinned', label: 'Pinned' },
+          ]}
+          value={noteFilter}
+          onChange={setNoteFilter}
+        />
+      ),
+    });
+  }, [navigation, noteFilter]);
 
   /**
    * Notes live on the server, scoped to the signed-in account. They were
@@ -164,7 +226,15 @@ export default function Notes() {
     }
   }
 
-  const visible = useMemo(() => notes.filter((n) => matchesQuery(n, query)), [notes, query]);
+  const visible = useMemo(() => {
+    const matching = notes.filter((n) => matchesQuery(n, query));
+    if (noteFilter === 'pinned') return matching.filter((n) => pinnedIds.has(n.id));
+    // "All" still surfaces pinned notes first, each group kept in its
+    // existing (most-recently-edited-first) order.
+    const pinned = matching.filter((n) => pinnedIds.has(n.id));
+    const rest = matching.filter((n) => !pinnedIds.has(n.id));
+    return [...pinned, ...rest];
+  }, [notes, query, noteFilter, pinnedIds]);
 
   if (loading) return <Loading label="Loading notes…" />;
 
@@ -179,6 +249,16 @@ export default function Notes() {
             <Text style={styles.editorTopActionText}>Cancel</Text>
           </Pressable>
           <View style={styles.editorTopRight}>
+            {!isNew ? (
+              <Pressable
+                onPress={() => togglePin(editing.id)}
+                style={styles.editorTopAction}
+                accessibilityRole="button"
+                accessibilityLabel={pinnedIds.has(editing.id) ? 'Unpin note' : 'Pin note'}
+              >
+                <PinIcon size={20} color={colors.blue500} filled={pinnedIds.has(editing.id)} />
+              </Pressable>
+            ) : null}
             {!isNew ? (
               <Pressable onPress={() => void remove(editing.id)} style={styles.editorTopAction} disabled={busy}>
                 <Text style={[styles.editorTopActionText, styles.actionDanger]}>
@@ -227,7 +307,6 @@ export default function Notes() {
         contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + 88 }]}
       >
         <View style={styles.listHead}>
-          <Text style={styles.pageTitle}>Notes</Text>
           <Text style={styles.pageSubtitle}>{notes.length} {notes.length === 1 ? 'note' : 'notes'}</Text>
         </View>
         {saved ? <Text style={styles.saved}>{saved}</Text> : null}
@@ -256,9 +335,16 @@ export default function Notes() {
                       onPress={() => startEdit(note)}
                       style={({ pressed }) => [styles.noteCard, pressed && styles.rowPressed]}
                     >
-                      <Text style={styles.rowTitle} numberOfLines={1}>
-                        {noteHeading(note)}
-                      </Text>
+                      <View style={styles.titleRow}>
+                        <Text style={[styles.rowTitle, styles.titleRowText]} numberOfLines={1}>
+                          {noteHeading(note)}
+                        </Text>
+                        {/* Indicator only, not a separate control — tap the
+                            card and use Pin/Unpin in the editor instead; see
+                            the Calls tab's "i" indicator for the same
+                            one-Pressable-per-row reasoning. */}
+                        {pinnedIds.has(note.id) ? <PinIcon size={14} color={colors.blue500} filled /> : null}
+                      </View>
                       <Text style={styles.rowMeta} numberOfLines={1}>
                         {when(note.updatedAt)}
                       </Text>
@@ -284,9 +370,12 @@ export default function Notes() {
                 onPress={() => startEdit(note)}
                 style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
               >
-                <Text style={styles.rowTitle} numberOfLines={1}>
-                  {noteHeading(note)}
-                </Text>
+                <View style={styles.titleRow}>
+                  <Text style={[styles.rowTitle, styles.titleRowText]} numberOfLines={1}>
+                    {noteHeading(note)}
+                  </Text>
+                  {pinnedIds.has(note.id) ? <PinIcon size={14} color={colors.blue500} filled /> : null}
+                </View>
                 <Text style={styles.rowMeta} numberOfLines={1}>
                   {when(note.updatedAt)}
                   {notePreview(note) ? `  ${notePreview(note)}` : ''}
@@ -317,7 +406,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, paddingBottom: spacing.xl },
   listHead: { marginBottom: spacing.md },
-  pageTitle: { ...type.title, color: colors.text },
   pageSubtitle: { ...type.small, color: colors.textMuted, marginTop: 2 },
   saved: { ...type.small, color: colors.successText, marginBottom: spacing.sm },
   search: {
@@ -355,6 +443,8 @@ const styles = StyleSheet.create({
   gridFiller: { flex: 1, minWidth: 0, padding: spacing.lg, borderWidth: 1, borderColor: 'transparent' },
   cardPreview: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
   rowTitle: { ...type.body, color: colors.text, fontWeight: '700' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  titleRowText: { flexShrink: 1 },
   rowMeta: { ...type.small, color: colors.textMuted },
   editorTopBar: {
     flexDirection: 'row',
