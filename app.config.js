@@ -118,6 +118,7 @@ export default {
       typedRoutes: true,
     },
     icon: './assets/icon.png',
+    owner: 'jacksonmongbam121',
     extra: {
       router: {
         asyncRoutes: {
