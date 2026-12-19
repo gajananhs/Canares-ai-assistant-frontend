@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { Text, TextInput } from '../../src/components/Text';
@@ -17,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Button, Dialog, ErrorNote, Field, Loading, MessageIcon, Pill, PhoneIcon, SegmentedToggle } from '../../src/components/ui';
+import { Button, Dialog, ErrorNote, Field, Loading, MessageIcon, Pill, PhoneIcon, PlusIcon, SegmentedToggle } from '../../src/components/ui';
 import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -256,6 +257,35 @@ function contactNameFor(number: string, contacts: Contact[]): string {
   return match?.name ?? number;
 }
 
+/** The letters shown on the alphabetical index rail beside the contacts
+ *  list, "#" first for anything that doesn't start with a letter. */
+const CONTACT_INDEX_LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+
+/** A handful of tinted pairs (background + matching text color), cycled by
+ *  a stable hash of the contact's name so the same contact always lands on
+ *  the same color, and a short contact list still shows some variety
+ *  rather than every avatar being identical. */
+const AVATAR_PALETTE: { bg: string; fg: string }[] = [
+  { bg: colors.blue100, fg: colors.blue500 },
+  { bg: colors.successSoft, fg: colors.successText },
+  { bg: colors.warningSoft, fg: colors.warningText },
+  { bg: colors.dangerSoft, fg: colors.dangerText },
+];
+
+function avatarColorsFor(name: string): { bg: string; fg: string } {
+  const trimmed = name.trim();
+  let hash = 0;
+  for (let i = 0; i < trimmed.length; i++) hash = (hash * 31 + trimmed.charCodeAt(i)) >>> 0;
+  return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
+}
+
+/** The letter this contact is grouped and indexed under — "#" for a name
+ *  that doesn't start with a plain A-Z letter. */
+function indexLetterFor(name: string): string {
+  const first = name.trim().charAt(0).toUpperCase();
+  return /[A-Z]/.test(first) ? first : '#';
+}
+
 export default function Calls() {
   const contentWidth = useContentWidth();
   const data = useApi(
@@ -383,6 +413,47 @@ export default function Calls() {
   const [sendingSms, setSendingSms] = useState(false);
   const [smsError, setSmsError] = useState<string | null>(null);
 
+  const [contactDialogOpen, setContactDialogOpen] = useState(false);
+  const [newContactName, setNewContactName] = useState('');
+  const [newContactNumber, setNewContactNumber] = useState('');
+  const [savingContact, setSavingContact] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
+
+  // Scroll position of each A-Z section header, keyed by letter, filled in
+  // as each header's onLayout fires — lets the index rail jump straight to
+  // a letter instead of only highlighting it.
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const sectionOffsets = useRef<Record<string, number>>({});
+
+  function closeContactDialog() {
+    setContactDialogOpen(false);
+    setContactError(null);
+    setNewContactName('');
+    setNewContactNumber('');
+  }
+
+  async function saveNewContact() {
+    setContactError(null);
+    if (newContactName.trim().length < 1) {
+      setContactError('Enter a name.');
+      return;
+    }
+    if (newContactNumber.trim().length < 5) {
+      setContactError('Enter a number (e.g. +919876543210).');
+      return;
+    }
+    setSavingContact(true);
+    try {
+      await callsApi.createContact({ name: newContactName.trim(), phoneNumber: newContactNumber.trim() });
+      await data.reload({ silent: true });
+      closeContactDialog();
+    } catch (err) {
+      setContactError(err instanceof ApiError ? err.message : 'Could not save the contact.');
+    } finally {
+      setSavingContact(false);
+    }
+  }
+
   async function sendSms() {
     setSmsError(null);
     if (smsTo.trim().length < 5) {
@@ -465,12 +536,20 @@ export default function Calls() {
     return matches(number, contactNameFor(number, contacts));
   });
   const visibleContacts = contacts.filter((contact) => matches(contact.name, contact.phoneNumber));
+  // Sorted and grouped by first letter, A-Z-app style, so the index rail
+  // beside the list and the section headers above each run of names agree
+  // on exactly where every contact sits.
+  const sortedContacts = [...visibleContacts].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+  );
+  const contactLetters = Array.from(new Set(sortedContacts.map((c) => indexLetterFor(c.name))));
   const visibleSms = filter === 'all' ? smsMessages.filter((msg) => matches(msg.fromNumber, msg.toNumber, msg.body)) : [];
 
   return (
     <View style={styles.root}>
       <View style={styles.body}>
         <ScrollView
+          ref={scrollRef}
           style={styles.root}
           contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
           keyboardShouldPersistTaps="handled"
@@ -561,44 +640,100 @@ export default function Calls() {
               ) : null}
             </>
           ) : (
-            visibleContacts.map((contact, i) => {
+            sortedContacts.map((contact, i) => {
               const id = entityId(contact) || String(i);
               const calling = placingCall === contact.phoneNumber;
+              const letter = indexLetterFor(contact.name);
+              const isFirstOfLetter = i === 0 || indexLetterFor(sortedContacts[i - 1].name) !== letter;
+              const avatarColors = avatarColorsFor(contact.name);
               return (
-                <View key={id} style={styles.contactRow}>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>{(contact.name || '?').trim().charAt(0).toUpperCase()}</Text>
-                  </View>
-                  <View style={[styles.callMain, i < visibleContacts.length - 1 && styles.rowDivider]}>
-                    <View style={styles.callText}>
-                      <Text style={styles.callName} numberOfLines={1}>
-                        {contact.name}
-                      </Text>
-                      <Text style={styles.callSub} numberOfLines={1}>
-                        {contact.phoneNumber}
-                        {contact.vipRouting ? ` · ${contact.vipRouting}` : ''}
+                <React.Fragment key={id}>
+                  {isFirstOfLetter ? (
+                    <Text
+                      style={styles.letterHeader}
+                      onLayout={(e) => {
+                        sectionOffsets.current[letter] = e.nativeEvent.layout.y;
+                      }}
+                    >
+                      {letter}
+                    </Text>
+                  ) : null}
+                  <View style={styles.contactRow}>
+                    <View style={[styles.avatar, { backgroundColor: avatarColors.bg }]}>
+                      <Text style={[styles.avatarText, { color: avatarColors.fg }]}>
+                        {(contact.name || '?').trim().charAt(0).toUpperCase()}
                       </Text>
                     </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Call ${contact.name}`}
-                      disabled={calling}
-                      onPress={() => void placeCall(contact.phoneNumber, id)}
-                      hitSlop={6}
-                      style={({ pressed }) => [styles.contactCall, pressed && styles.rowPressed]}
-                    >
-                      {calling ? (
-                        <ActivityIndicator size="small" color={colors.success} />
-                      ) : (
-                        <PhoneIcon size={18} color={colors.success} />
-                      )}
-                    </Pressable>
+                    <View style={[styles.callMain, i < sortedContacts.length - 1 && styles.rowDivider]}>
+                      <View style={styles.callText}>
+                        <Text style={styles.callName} numberOfLines={1}>
+                          {contact.name}
+                        </Text>
+                        <Text style={styles.callSub} numberOfLines={1}>
+                          {contact.phoneNumber}
+                        </Text>
+                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Call ${contact.name}`}
+                        disabled={calling}
+                        onPress={() => void placeCall(contact.phoneNumber, id)}
+                        hitSlop={6}
+                        style={({ pressed }) => [styles.contactCall, pressed && styles.rowPressed]}
+                      >
+                        {calling ? (
+                          <ActivityIndicator size="small" color={colors.success} />
+                        ) : (
+                          <PhoneIcon size={18} color={colors.success} />
+                        )}
+                      </Pressable>
+                    </View>
                   </View>
-                </View>
+                </React.Fragment>
               );
             })
           )}
         </ScrollView>
+
+        {/* Jumps the list straight to a letter's section rather than merely
+            highlighting it — sectionOffsets is filled in by each section
+            header's onLayout as the list renders. Only shown on the
+            Contacts tab, and only while not searching (search already
+            narrows the list, so a fixed A-Z jump no longer lines up). */}
+        {tab === 'contacts' && !searchOpen && sortedContacts.length > 0 ? (
+          <View style={styles.indexRail} pointerEvents="box-none">
+            {CONTACT_INDEX_LETTERS.map((letter) => {
+              const available = contactLetters.includes(letter);
+              return (
+                <Pressable
+                  key={letter}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Jump to ${letter}`}
+                  disabled={!available}
+                  hitSlop={2}
+                  onPress={() => {
+                    const y = sectionOffsets.current[letter];
+                    if (y !== undefined) scrollRef.current?.scrollTo({ y, animated: true });
+                  }}
+                  style={styles.indexRailItem}
+                >
+                  <Text style={[styles.indexRailLetter, !available && styles.indexRailLetterMuted]}>{letter}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {tab === 'contacts' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New contact"
+            onPress={() => setContactDialogOpen(true)}
+            style={({ pressed }) => [styles.contactFab, pressed && styles.contactFabPressed]}
+          >
+            <PlusIcon size={24} />
+          </Pressable>
+        ) : null}
 
         <Pressable
           accessibilityRole="button"
@@ -650,6 +785,42 @@ export default function Calls() {
           </View>
         </View>
       </Modal>
+
+      <Dialog
+        visible={contactDialogOpen}
+        onClose={closeContactDialog}
+        title="New contact"
+        actions={
+          <>
+            <Button title="Cancel" variant="ghost" size="small" onPress={closeContactDialog} />
+            <Button title={savingContact ? 'Saving…' : 'Done'} size="small" onPress={() => void saveNewContact()} disabled={savingContact} />
+          </>
+        }
+      >
+        <ErrorNote message={contactError} />
+        <View style={styles.newContactAvatarRow}>
+          {newContactName.trim() ? (
+            <View style={[styles.newContactAvatar, { backgroundColor: avatarColorsFor(newContactName).bg }]}>
+              <Text style={[styles.newContactAvatarText, { color: avatarColorsFor(newContactName).fg }]}>
+                {newContactName.trim().charAt(0).toUpperCase()}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.newContactAvatar}>
+              <PersonGlyph size={28} color={colors.textMuted} />
+            </View>
+          )}
+        </View>
+        <Field label="Name" value={newContactName} onChangeText={setNewContactName} placeholder="Full name" autoFocus />
+        <Field
+          label="Number"
+          value={newContactNumber}
+          onChangeText={setNewContactNumber}
+          placeholder="+919876543210"
+          keyboardType="phone-pad"
+          inputMode="tel"
+        />
+      </Dialog>
 
       <Dialog
         visible={smsOpen}
@@ -916,8 +1087,49 @@ const styles = StyleSheet.create({
   },
   avatarText: { fontSize: 16, fontWeight: '600', color: colors.blue500 },
   contactCall: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  /** The two floating buttons, bottom right: the green keypad, and the
-   *  blue new-message button stacked directly above it. */
+  /** A bold section divider above the first contact of each letter, the
+   *  same role the "A" / "B" headers play in a phone's own Contacts app. */
+  letterHeader: { ...type.h2, fontSize: 15, fontWeight: '700', color: colors.text, marginTop: spacing.md, marginBottom: spacing.xs },
+  /** The fixed A-Z strip along the right edge of the contacts list —
+   *  letters with no contact are shown muted (not pressable) rather than
+   *  left out, so the strip is always the same familiar full alphabet. */
+  indexRail: {
+    position: 'absolute',
+    right: 2,
+    top: spacing.sm,
+    bottom: spacing.sm,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  indexRailItem: { paddingVertical: 1, paddingHorizontal: 4 },
+  indexRailLetter: { fontSize: 10.5, lineHeight: 12, fontWeight: '700', color: colors.blue500 },
+  indexRailLetterMuted: { color: colors.border },
+  newContactAvatarRow: { alignItems: 'center', marginBottom: spacing.md },
+  newContactAvatar: {
+    width: 72,
+    height: 72,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  newContactAvatarText: { fontSize: 26, fontWeight: '700' },
+  /** The three floating buttons, bottom right, stacked bottom-to-top: the
+   *  green keypad, the blue new-message button, and — Contacts tab only —
+   *  the new-contact button directly above that. */
+  contactFab: {
+    position: 'absolute',
+    right: spacing.lg,
+    bottom: spacing.lg + (58 + spacing.md) * 2,
+    width: 58,
+    height: 58,
+    borderRadius: radius.pill,
+    backgroundColor: colors.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadow.soft,
+  },
+  contactFabPressed: { backgroundColor: colors.textMuted },
   dialFab: {
     position: 'absolute',
     right: spacing.lg,

@@ -32,6 +32,7 @@ import type {
 } from '../../src/api/types';
 import { entityId } from '../../src/api/types';
 import {
+  AssistantIcon,
   Body,
   Button,
   Card,
@@ -45,11 +46,12 @@ import {
   Loading,
   Pill,
   PlusIcon,
+  RemindersIcon,
+  PhoneIcon,
   SegmentedToggle,
 } from '../../src/components/ui';
 import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
-import { DashboardSummary } from '../../src/components/DashboardSummary';
 import { useAuth } from '../../src/auth/AuthContext';
 import { friendlyError, isTransient } from '../../src/lib/errors';
 import { storage, userScopedKey } from '../../src/lib/storage';
@@ -772,8 +774,32 @@ function MessageActions({
   );
 }
 
+/** The three starting points offered on the empty-conversation screen, one
+ *  per capability area (schedule, documents, calls) so a first-time tap
+ *  shows what the assistant can actually do rather than a generic "ask me
+ *  anything". Tapping one sends it immediately, the same as typing it and
+ *  pressing send. */
+const INTRO_SUGGESTIONS: { prompt: string; label: string; icon: React.ReactNode }[] = [
+  {
+    prompt: "What's on my schedule today?",
+    label: "What's on my schedule today?",
+    icon: <RemindersIcon size={18} color={colors.textMuted} />,
+  },
+  {
+    prompt: 'Summarize the document I uploaded last',
+    label: 'Summarize my last document',
+    icon: <DocumentsIcon size={18} color={colors.textMuted} />,
+  },
+  {
+    prompt: 'Place a call and leave a message for me',
+    label: 'Place a call and leave a message',
+    icon: <PhoneIcon size={18} color={colors.textMuted} />,
+  },
+];
+
 export default function Assistant() {
   const { user } = useAuth();
+  const firstName = user?.name?.trim().split(/\s+/)[0] ?? '';
   const threadKey = userScopedKey(THREAD_ID_KEY_BASE, user?.id ?? null);
   const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
   const contentWidth = useContentWidth();
@@ -1577,13 +1603,25 @@ export default function Assistant() {
                 <ErrorNote message={threadError} />
                 {messages.length === 0 && !activeRun ? (
                   <View style={styles.intro}>
-                    <DashboardSummary />
-                    <Text style={styles.introTitle}>Canares AI Assistant</Text>
-                    <Text style={styles.introBody}>
-                      Ask about your schedule, leave a message, or give it a goal in plain words — it plans the
-                      steps, calls the tools it needs (calendar, reminders, documents, OCR, calls, WhatsApp), and
-                      pauses for your approval before any sensitive action.
+                    <View style={styles.introBadge}>
+                      <AssistantIcon size={26} color={colors.blue500} />
+                    </View>
+                    <Text style={styles.introTitle}>
+                      Hi{firstName ? ` ${firstName}` : ''}, what's on your mind?
                     </Text>
+                    <View style={styles.introSuggestions}>
+                      {INTRO_SUGGESTIONS.map((item) => (
+                        <Pressable
+                          key={item.prompt}
+                          onPress={() => send(item.prompt)}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [styles.suggestionRow, pressed && styles.suggestionRowPressed]}
+                        >
+                          {item.icon}
+                          <Text style={styles.suggestionLabel}>{item.label}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
                   </View>
                 ) : (
                   messages.map((message) => {
@@ -1945,9 +1983,35 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
 
-  intro: { paddingVertical: spacing.xxl, gap: spacing.sm },
-  introTitle: { ...type.h1, fontSize: 22, lineHeight: 28, color: colors.text },
-  introBody: { fontSize: 15, lineHeight: 23, color: colors.textMuted },
+  intro: { paddingTop: spacing.xxl * 1.6, paddingBottom: spacing.xxl, alignItems: 'center' },
+  introBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: radius.pill,
+    backgroundColor: colors.blue100,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.lg,
+  },
+  introTitle: {
+    ...type.h1,
+    fontSize: 24,
+    lineHeight: 31,
+    color: colors.text,
+    textAlign: 'center',
+    marginBottom: spacing.xl,
+  },
+  introSuggestions: { alignSelf: 'stretch', gap: spacing.xs },
+  suggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.lg,
+  },
+  suggestionRowPressed: { backgroundColor: colors.surfaceRaised },
+  suggestionLabel: { ...type.body, fontSize: 15, lineHeight: 21, color: colors.text, flex: 1 },
 
   bubbleRow: { flexDirection: 'row', marginBottom: spacing.lg, width: '100%' },
   rowLeft: { justifyContent: 'flex-start' },
