@@ -50,6 +50,7 @@ export default {
       'expo-router',
       'expo-secure-store',
       'expo-document-picker',
+      'expo-sharing',
       [
         'expo-notifications',
         {

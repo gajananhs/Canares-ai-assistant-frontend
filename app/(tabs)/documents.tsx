@@ -20,6 +20,8 @@ import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../
 import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
 import { useNavigation } from 'expo-router';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import {
   Button,
   Empty,
@@ -288,25 +290,50 @@ export default function Documents() {
   }
 
   /**
-   * Opens the document's own stored file in a new tab. Web only for now —
-   * there is no in-app viewer and no file-sharing dependency installed for
-   * native, so on a phone this just says so rather than failing silently.
+   * Opens the document's own stored file. On web this is a new tab (a
+   * browser can already render a PDF/image from a blob URL). On native
+   * there is no DOM to hand a blob to, so the bytes are written to a local
+   * cache file first, then handed to the OS's own viewer (Quick Look on
+   * iOS, an ACTION_VIEW intent on Android via expo-file-system's
+   * `preview()`), falling back to the share sheet for any file type the
+   * device has no built-in viewer for.
    */
   async function view(doc: DocumentItem) {
     const id = entityId(doc);
-    if (Platform.OS !== 'web') {
-      setError('Viewing a document is only available on the web app for now.');
-      return;
-    }
     setError(null);
     setViewingId(id);
     try {
-      const { blob } = await documentsApi.content(id);
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
-      // The new tab holds its own reference to the blob; revoking straight
-      // away would blank a slow-to-load PDF before it has read the bytes.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      const { blob, contentType, fileName } = await documentsApi.content(id);
+      if (Platform.OS === 'web') {
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank');
+        // The new tab holds its own reference to the blob; revoking straight
+        // away would blank a slow-to-load PDF before it has read the bytes.
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        return;
+      }
+      const rawName = fileName ?? doc.originalName ?? doc.name ?? doc.fileName ?? 'document';
+      // Strip characters a filesystem path can't carry — the backend's own
+      // name is free text, not a sanitized file name.
+      const safeName = rawName.replace(/[\\/:*?"<>|]+/g, '_');
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const file = new File(Paths.cache, safeName);
+      file.create({ overwrite: true });
+      await file.write(bytes);
+      try {
+        await file.preview({ title: safeName });
+      } catch {
+        // No viewer registered for this file type (or platform) — offer
+        // the share sheet instead, which lets the person pick any app that
+        // can open it (Drive, a PDF reader, Photos, …).
+        if (!(await Sharing.isAvailableAsync())) {
+          throw new Error('No app on this device can open this file.');
+        }
+        await Sharing.shareAsync(file.uri, {
+          dialogTitle: safeName,
+          mimeType: contentType ?? file.type ?? undefined,
+        });
+      }
     } catch (err) {
       setError(friendlyError(err, 'Could not open the document.'));
     } finally {
