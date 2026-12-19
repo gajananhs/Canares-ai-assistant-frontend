@@ -93,20 +93,18 @@ const COMPOSER_REST_HEIGHT = 60;
 /** Vertical padding around the text once the composer has opened up.
  *
  *  This must total the same as inputRest's own per-side padding below
- *  ((COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2 each). On Android,
- *  onContentSizeChange's reported height bakes in whatever vertical
- *  padding is currently applied to the TextInput (see nativeWrapBaselineRef
- *  below) — so if opening the composer changed that padding, the very act
- *  of opening would itself shift the next measurement, independent of any
- *  text change. That measurement feeds composerOpen, so a style-only shift
- *  big enough to cross back over the wrap threshold flipped composerOpen
- *  straight back, which re-applied the other padding and flipped it again —
- *  the composer fluttering open/closed continuously while typing, not from
- *  the text at all. Keeping both states' padding identical removes the
- *  feedback loop: switching shapes no longer changes the measured height by
- *  itself, so only genuine line wraps do. */
+ *  ((COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2 each) — see
+ *  nativeWrapHeight's own comment (where the composer's measurement lives)
+ *  for why: unequal padding here was one of two ways switching shapes used
+ *  to change the measured height by itself, with nothing to do with the
+ *  text, and flip composerOpen straight back. */
 const INPUT_OPEN_PAD_TOP = (COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2;
 const INPUT_OPEN_PAD_BOTTOM = (COMPOSER_REST_HEIGHT - INPUT_LINE_HEIGHT) / 2;
+/** Horizontal padding once open (see inputOpen) — pulled out to a constant
+ *  because the native wrap measurement (nativeWrapHeight) also needs it, to
+ *  size its fixed measuring width to match what the real field will use
+ *  once it opens. */
+const INPUT_OPEN_PAD_HORIZONTAL = 20;
 /** Horizontal room reserved at rest for the + button on one side and the
  *  mic/send buttons on the other (see inputRest) — also the width the web
  *  measurement below wraps text against, so it detects a wrap at the same
@@ -850,24 +848,48 @@ export default function Assistant() {
    *  exceeds the open/closed threshold for a single line). See the layout
    *  effect below. */
   const [webWrapHeight, setWebWrapHeight] = useState(INPUT_LINE_HEIGHT);
-  /** Native only: the field's own natural content height, from its
-   *  `onContentSizeChange`. On Android this is NOT pure text height — the
-   *  underlying EditText carries its own intrinsic padding on top of
-   *  whatever the style declares, and that padding is baked into
-   *  `contentSize.height` too. Compared directly against
-   *  INPUT_LINE_HEIGHT * 1.5, that fixed extra padding alone was enough to
-   *  read as "wrapped to a second line" the instant the first character was
-   *  typed (the composer at rest reporting the same inflated height as one
-   *  that had actually wrapped). nativeWrapBaselineRef below records that
-   *  one-line floor so composerOpen can key off the *change* from it
-   *  instead — the same fix the web wrap measurement above already uses,
-   *  adapted to a signal we can't zero out and re-measure imperatively. */
-  const [nativeTextHeight, setNativeTextHeight] = useState(INPUT_LINE_HEIGHT);
-  /** Smallest content height `onContentSizeChange` has ever reported for
-   *  this field instance — i.e. its one-line floor, Android's intrinsic
-   *  padding included. Everything above that floor is text that has
-   *  actually grown past one line. */
-  const nativeWrapBaselineRef = useRef<number | null>(null);
+  /** Native only: the composer card's own measured width (see its onLayout
+   *  below), used to size the invisible wrap-measuring Text beneath this —
+   *  it needs a fixed width to measure against before it can report
+   *  anything useful. */
+  const [composerCardWidth, setComposerCardWidth] = useState(0);
+  /** Native only: the current draft's height when laid out, at this width,
+   *  as plain wrapped Text — i.e. the rest→open wrap signal. Two earlier
+   *  approaches to this both fed back into themselves and were dropped:
+   *
+   *  1. Reading the real TextInput's own `onContentSizeChange`. On Android
+   *     that is not pure text height — the underlying EditText carries its
+   *     own intrinsic padding on top of whatever the style declares, baked
+   *     into `contentSize.height` too, enough on its own to misread one
+   *     line as wrapped the instant the first character was typed.
+   *  2. Tracking that field's own one-line floor and measuring growth from
+   *     it (cancelling the padding out) fixed the above, but exposed that
+   *     rest and open applied different padding to the *same* TextInput —
+   *     so the instant the composer opened, that was itself a big enough
+   *     measured-height change to misread as "back to one line", closing
+   *     it again, re-applying rest's padding, and reopening — a loop
+   *     visible as the composer flickering continuously while typing.
+   *     Equalizing that padding (see INPUT_OPEN_PAD_TOP/BOTTOM) stopped it.
+   *  3. Even then, a second, independent feedback loop was still there,
+   *     this time through *width*: rest reserves much more horizontal
+   *     padding than open does (room for the +/mic/send buttons sitting on
+   *     top of the field), so the very same text can wrap under rest's
+   *     narrower width and fit on one line under open's wider one. Opening
+   *     made it fit again, so it closed, so it wrapped again, so it
+   *     reopened — a second, narrower flicker band, confirmed by the user
+   *     measuring it to a specific character-count range (flickers from
+   *     ~19 to ~34 characters, stable below and above that): the band
+   *     where typed text crosses rest's width but not open's.
+   *
+   *  This Text is the fix for both at once: it is never actually shown or
+   *  interacted with (see its render, absolutely positioned and
+   *  transparent), is always laid out at the *open* width regardless of
+   *  which shape the real composer is currently in, and — being a Text,
+   *  not a TextInput — carries none of Android's EditText intrinsic
+   *  padding either. So its reported height only ever changes when the
+   *  text itself actually wraps differently, never as a side effect of
+   *  composerOpen flipping. */
+  const [nativeWrapHeight, setNativeWrapHeight] = useState(INPUT_LINE_HEIGHT);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -1534,14 +1556,7 @@ export default function Assistant() {
    * height, so the newly taller composer's top edge ended up repositioned
    * behind the keyboard instead of above it.
    */
-  // Native: measure growth from this field's own one-line floor (see
-  // nativeWrapBaselineRef above) rather than nativeTextHeight directly, so
-  // Android's intrinsic EditText padding — which inflates every reading,
-  // typed or not — cancels out instead of reading as an instant wrap.
-  const nativeWrapGrowth =
-    nativeWrapBaselineRef.current == null ? 0 : nativeTextHeight - nativeWrapBaselineRef.current;
-  const openOnWrap =
-    Platform.OS === 'web' ? webWrapHeight : INPUT_LINE_HEIGHT + Math.max(0, nativeWrapGrowth);
+  const openOnWrap = Platform.OS === 'web' ? webWrapHeight : nativeWrapHeight;
   // The `draft.length > 0` guard is a fast-path for the empty case: it
   // keeps the composer in its one-row shape the instant the draft clears
   // (e.g. right after sending), without waiting on the next measurement
@@ -1764,7 +1779,38 @@ export default function Assistant() {
               style={styles.composerDock}
               onLayout={() => scrollRef.current?.scrollToEnd({ animated: false })}
             >
-              <View style={styles.composerCard}>
+              <View
+                style={styles.composerCard}
+                onLayout={
+                  Platform.OS === 'web' ? undefined : (e) => setComposerCardWidth(e.nativeEvent.layout.width)
+                }
+              >
+                {/* Native only, and never actually seen: this exists purely
+                    to measure where the draft would wrap if the composer
+                    were open, at a width that never itself changes with
+                    composerOpen — see nativeWrapHeight's own comment above
+                    for why that fixed width is what makes this reliable
+                    where reading the real field's own size twice wasn't.
+                    position: 'absolute' keeps it out of the card's layout
+                    entirely, and opacity 0 plus pointerEvents 'none' keep it
+                    invisible and untouchable without skipping layout (which
+                    display:'none' or not rendering it at all would). */}
+                {Platform.OS !== 'web' && composerCardWidth > 0 ? (
+                  <Text
+                    style={[
+                      styles.input,
+                      {
+                        position: 'absolute',
+                        opacity: 0,
+                        width: Math.max(0, composerCardWidth - INPUT_OPEN_PAD_HORIZONTAL * 2),
+                      },
+                    ]}
+                    pointerEvents="none"
+                    onLayout={(e) => setNativeWrapHeight(e.nativeEvent.layout.height)}
+                  >
+                    {draft || ' '}
+                  </Text>
+                ) : null}
                 <TextInput
                   ref={inputRef}
                   style={[
@@ -1780,26 +1826,6 @@ export default function Assistant() {
                   multiline
                   maxLength={4000}
                   editable={!sending && !activeRun && !listening}
-                  // Native-only measurement feeding composerOpen (see
-                  // above) — web measures the textarea directly instead,
-                  // in the layout effect above. Also tracks this field's
-                  // one-line floor (nativeWrapBaselineRef): the smallest
-                  // content height ever reported, which on Android already
-                  // includes the EditText's own intrinsic padding — taking
-                  // the running minimum keeps that floor from drifting to a
-                  // larger reading, which would mask real wraps as the
-                  // field falls back to center the shrunk draft.
-                  onContentSizeChange={
-                    Platform.OS === 'web'
-                      ? undefined
-                      : (e) => {
-                          const height = e.nativeEvent.contentSize.height;
-                          if (nativeWrapBaselineRef.current == null || height < nativeWrapBaselineRef.current) {
-                            nativeWrapBaselineRef.current = height;
-                          }
-                          setNativeTextHeight(height);
-                        }
-                  }
                   // On a phone the keyboard's Enter key starts a new line —
                   // the field grows upward to hold it — and the arrow button
                   // sends. On web, Enter sends and Shift+Enter is the new
@@ -2242,7 +2268,7 @@ const styles = StyleSheet.create({
   inputOpen: {
     paddingTop: INPUT_OPEN_PAD_TOP,
     paddingBottom: INPUT_OPEN_PAD_BOTTOM,
-    paddingHorizontal: 20,
+    paddingHorizontal: INPUT_OPEN_PAD_HORIZONTAL,
     minHeight: INPUT_LINE_HEIGHT + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM,
     maxHeight: INPUT_LINE_HEIGHT * INPUT_MAX_LINES + INPUT_OPEN_PAD_TOP + INPUT_OPEN_PAD_BOTTOM,
   },
