@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
 import { Platform, Pressable, ScrollView, useWindowDimensions, View, type ColorValue } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Text } from '../../src/components/Text';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -116,6 +117,17 @@ const SIDEBAR_MIN_WIDTH = 900;
 const RAIL_WIDTH = 208;
 
 /**
+ * The bottom bar's own tabs on native, left to right exactly as they sit in
+ * the bar — the five Tabs.Screen entries below that are NOT hidden from the
+ * native bar via `href: Platform.OS !== 'web' ? null : undefined` (Tasks,
+ * Events, WhatsApp, Notes and Settings live only behind More). This is the
+ * order a left/right swipe moves through (see the swipe gesture in
+ * TabsLayout) — not every registered route, just the ones the bar actually
+ * shows, so swiping never jumps to a tab with no icon to land on.
+ */
+const ANDROID_SWIPE_ROUTES = ['/', '/calls', '/reminders', '/documents', '/more'];
+
+/**
  * The desktop rail's own nav list, grouped under NAV_GROUPS's section
  * labels — react-navigation's <BottomTabBar> (used for the bottom bar and,
  * until now, this rail too) renders one flat row per Tabs.Screen with no
@@ -209,6 +221,8 @@ function SidebarTabBar(_props: BottomTabBarProps) {
 
 export default function TabsLayout() {
   const { user, initializing } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   /**
@@ -228,7 +242,41 @@ export default function TabsLayout() {
 
   if (!initializing && !user) return <Redirect href="/(auth)/login" />;
 
-  return (
+  /**
+   * Native app only (this is the bottom bar's own gesture, and the bar only
+   * exists on native — web gets the sidebar, see `sidebar` above): a clear
+   * left/right drag anywhere in the screen moves to the adjacent bottom-bar
+   * tab, same as tapping its icon — left from Assistant reaches Calls, and
+   * so on through ANDROID_SWIPE_ROUTES, stopping at the first/last tab
+   * rather than wrapping around.
+   *
+   * activeOffsetX/failOffsetY are what let this coexist with everything
+   * else already handling touches here — a ScrollView's vertical drag, a
+   * button's tap, typing in the composer: the pan doesn't engage at all
+   * until the finger has moved mostly sideways, so a swipe that starts
+   * vertical fails this gesture and falls through to whatever's under it
+   * untouched. The distance/velocity check in onEnd is a second filter on
+   * top of that, so a short horizontal wobble inside a tap doesn't also
+   * fire a tab change.
+   */
+  const swipeGesture = Gesture.Pan()
+    .activeOffsetX([-20, 20])
+    .failOffsetY([-15, 15])
+    .runOnJS(true)
+    .onEnd((e) => {
+      const distance = e.translationX;
+      const flicked = Math.abs(e.velocityX) > 600;
+      if (Math.abs(distance) < 60 && !flicked) return;
+      const currentIndex = ANDROID_SWIPE_ROUTES.findIndex((route) =>
+        route === '/' ? pathname === '/' || pathname === '/(tabs)' : pathname.startsWith(route)
+      );
+      if (currentIndex === -1) return;
+      const nextIndex = currentIndex + (distance < 0 ? 1 : -1);
+      if (nextIndex < 0 || nextIndex >= ANDROID_SWIPE_ROUTES.length) return;
+      router.navigate(ANDROID_SWIPE_ROUTES[nextIndex] as never);
+    });
+
+  const tabs = (
     <Tabs
       tabBar={sidebar ? (tabBarProps) => <SidebarTabBar {...tabBarProps} /> : undefined}
       screenOptions={{
@@ -401,5 +449,15 @@ export default function TabsLayout() {
         }}
       />
     </Tabs>
+  );
+
+  // Web has no bottom bar to swipe along (see `sidebar` above) — the
+  // gesture wrapper is native-only.
+  if (Platform.OS === 'web') return tabs;
+
+  return (
+    <GestureDetector gesture={swipeGesture}>
+      <View style={{ flex: 1 }}>{tabs}</View>
+    </GestureDetector>
   );
 }
