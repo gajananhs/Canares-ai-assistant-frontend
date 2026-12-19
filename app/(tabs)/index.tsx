@@ -5,12 +5,14 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Linking,
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  UIManager,
   View,
   type ScrollViewInstance,
   type TextInputInstance,
@@ -77,6 +79,14 @@ import { openPermissionSettings } from '../../src/lib/permissions';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
 import { colors, edge, fontFamily, radius, spacing, type } from '../../src/theme';
+
+// Old-architecture Android needs this opt-in before LayoutAnimation (used
+// below to animate the composer's rest↔open transition) does anything; a
+// no-op everywhere else, including the New Architecture, where it's already
+// on and this function may not even exist.
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 const THREAD_ID_KEY_BASE = 'canaresai.agentThreadId';
 const VOICE_KEY_BASE = 'canaresai.voiceReplies';
@@ -1806,7 +1816,23 @@ export default function Assistant() {
                       },
                     ]}
                     pointerEvents="none"
-                    onLayout={(e) => setNativeWrapHeight(e.nativeEvent.layout.height)}
+                    onLayout={(e) => {
+                      const height = e.nativeEvent.layout.height;
+                      // Only worth animating an actual change — configuring
+                      // it unconditionally would also arm it for whatever
+                      // unrelated layout change happens to land in the same
+                      // commit as a no-op measurement. This is what makes
+                      // the rest→open switch (and each added line once
+                      // open) read as the composer *growing*, in place,
+                      // around the text that's already there, instead of
+                      // snapping straight to its new size the way it did
+                      // before — the open shape replacing the rest shape
+                      // outright rather than growing out of it.
+                      if (height !== nativeWrapHeight) {
+                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                      }
+                      setNativeWrapHeight(height);
+                    }}
                   >
                     {draft || ' '}
                   </Text>
