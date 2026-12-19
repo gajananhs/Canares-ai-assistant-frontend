@@ -331,46 +331,79 @@ export default function Calls() {
   const navigation = useNavigation();
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerTitle: () => (
-        <SegmentedToggle
-          options={[
-            { value: 'calls', label: 'Logs' },
-            { value: 'contacts', label: 'Contacts' },
-          ]}
-          value={tab}
-          onChange={(next) => {
-            setQuery('');
-            setTab(next);
-          }}
-        />
-      ),
-      headerRight: () => (
-        <View style={styles.headerActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={searchOpen ? 'Close search' : 'Search'}
-            onPress={() => {
-              setSearchOpen((open) => !open);
+      // While searching, the whole header row becomes the search field —
+      // not a field squeezed in below the Logs/Contacts toggle, which is
+      // where it used to show up. headerRight is left empty in that state
+      // (Cancel lives at the end of this same row) rather than stacking a
+      // second control over it.
+      headerTitle: () =>
+        searchOpen ? (
+          <View style={styles.searchHeaderRow}>
+            <View style={styles.searchPill}>
+              <SearchGlyph size={18} color={colors.textMuted} />
+              <TextInput
+                autoFocus
+                value={query}
+                onChangeText={setQuery}
+                placeholder={tab === 'calls' ? 'Search calls' : 'Search contacts'}
+                placeholderTextColor={colors.textMuted}
+                style={styles.searchPillInput}
+                returnKeyType="search"
+              />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close search"
+              onPress={() => {
+                setSearchOpen(false);
+                setQuery('');
+              }}
+              hitSlop={8}
+            >
+              <Text style={styles.searchCancel}>Cancel</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <SegmentedToggle
+            options={[
+              { value: 'calls', label: 'Logs' },
+              { value: 'contacts', label: 'Contacts' },
+            ]}
+            value={tab}
+            onChange={(next) => {
               setQuery('');
+              setTab(next);
             }}
-            hitSlop={4}
-            style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
-          >
-            <SearchGlyph />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="More options"
-            onPress={() => setMenuOpen(true)}
-            hitSlop={4}
-            style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
-          >
-            <MenuGlyph />
-          </Pressable>
-        </View>
-      ),
+          />
+        ),
+      headerRight: () =>
+        searchOpen ? null : (
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Search"
+              onPress={() => {
+                setSearchOpen(true);
+                setQuery('');
+              }}
+              hitSlop={4}
+              style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
+            >
+              <SearchGlyph />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="More options"
+              onPress={() => setMenuOpen(true)}
+              hitSlop={4}
+              style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
+            >
+              <MenuGlyph />
+            </Pressable>
+          </View>
+        ),
     });
-  }, [navigation, tab, searchOpen]);
+  }, [navigation, tab, searchOpen, query]);
 
   /** Places a real outbound call via Twilio. The callee hears the same AI
    *  assistant an inbound caller would. */
@@ -555,18 +588,6 @@ export default function Calls() {
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}
         >
-          {searchOpen ? (
-            <TextInput
-              autoFocus
-              value={query}
-              onChangeText={setQuery}
-              placeholder={tab === 'calls' ? 'Search calls' : 'Search contacts'}
-              placeholderTextColor={colors.textMuted}
-              style={styles.search}
-              returnKeyType="search"
-            />
-          ) : null}
-
           <ErrorNote message={data.error} />
 
           {tab === 'calls' ? (
@@ -1039,18 +1060,38 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   headerButton: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   headerButtonPressed: { backgroundColor: colors.surfaceRaised },
-  search: {
-    ...edge,
+  /** Replaces the Logs/Contacts toggle entirely while searching — the whole
+   *  header row becomes the search field, the same way the phone's own
+   *  Contacts app does it, rather than a field squeezed in below the
+   *  toggle. alignSelf: 'stretch' is what lets it fill the header's width;
+   *  the row it sits in otherwise only centers its children at their own
+   *  intrinsic size (see AppHeader in app/(tabs)/_layout.tsx). */
+  searchHeaderRow: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+  },
+  searchPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     borderRadius: radius.pill,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
+    paddingHorizontal: spacing.md,
+    height: 40,
+    backgroundColor: colors.surfaceAlt,
+  },
+  searchPillInput: {
+    flex: 1,
     fontSize: 15,
     color: colors.text,
-    backgroundColor: colors.surfaceAlt,
-    marginBottom: spacing.md,
+    padding: 0,
     // The browser's own focus ring is a dark box outside the rounded field.
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'solid', outlineWidth: 0 } as object) : null),
   },
+  searchCancel: { ...type.body, fontSize: 15, fontWeight: '600', color: colors.blue500 },
   /** One call: the direction arrow, then name over number, the time, and
    *  the (i). The hairline under a row starts at the text, not at the
    *  screen edge, the way a phone's log rules its rows. */
