@@ -1618,9 +1618,20 @@ export default function Assistant() {
    * height, so the newly taller composer's top edge ended up repositioned
    * behind the keyboard instead of above it.
    */
+  // Reckoned against *rest's* width (narrower — it shares the row with the
+  // +/mic/send buttons), the same as the web measurement below, and not
+  // open's: rest is what the text is actually confined to right up until
+  // the switch happens, so that's the width whose line it should open on
+  // filling — not some wider width it hasn't been laid out at yet. Using
+  // open's width here instead (as an earlier version of this did) deferred
+  // the switch until well past the point the rest-shaped field's fixed
+  // one-line height already had no room left for what was typed, which is
+  // what made typing past that point feel like it wasn't landing anywhere
+  // rather than like the same field growing a line.
   const nativeWrapHeight =
     Platform.OS !== 'web'
-      ? estimateWrappedLines(draft, composerCardWidth - INPUT_OPEN_PAD_HORIZONTAL * 2) * INPUT_LINE_HEIGHT
+      ? estimateWrappedLines(draft, composerCardWidth - INPUT_REST_PAD_LEFT - INPUT_REST_PAD_RIGHT) *
+        INPUT_LINE_HEIGHT
       : INPUT_LINE_HEIGHT;
   const openOnWrap = Platform.OS === 'web' ? webWrapHeight : nativeWrapHeight;
   // The `draft.length > 0` guard is a fast-path for the empty case: it
