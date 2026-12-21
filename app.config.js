@@ -101,6 +101,7 @@ export default {
         },
       ],
       './plugins/withAndroidSoftInputPan.js',
+      './plugins/withNoAutofillHighlight.js',
       [
         'expo-speech-recognition',
         {
