@@ -34,6 +34,9 @@ export default function Index() {
   }
 
   if (!user) return <Redirect href="/(auth)/login" />;
+  if (!user.emailVerified) {
+    return <Redirect href={{ pathname: '/(auth)/verify-email', params: { email: user.email } }} />;
+  }
   if (!onboardingDone) return <Redirect href="/permissions-onboarding" />;
   return <Redirect href="/(tabs)" />;
 }

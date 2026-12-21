@@ -11,18 +11,17 @@ import { colors, spacing } from '../../src/theme';
 
 /**
  * Where sign-up lands right after creating the account (register.tsx), and
- * reachable again later from Settings for anyone who skipped it. The account
- * already works without this — the backend doesn't gate login on
- * emailVerified, only register() emails a 6-digit code and marks the
- * account unverified — so this screen nudges rather than blocks: "Skip for
- * now" always works, same as closing the app without entering the code
- * would. Not inside the (auth) group's sign-in/sign-up flow only: the
- * person is already signed in by the time they see this (signUp() in
- * AuthContext persists the session straight after register() returns).
+ * where a signed-in-but-unverified user is sent back to on every cold start
+ * (see app/index.tsx) until they verify. Mandatory: there is no skip. The
+ * backend account technically works without verifying (login isn't gated on
+ * emailVerified), but the app itself won't let an unverified session past
+ * this screen, so entering the code is required to actually use the app
+ * after sign-up. Backing out signs the account back out rather than letting
+ * it through, so "cancel" means cancel, not skip.
  */
 export default function VerifyEmail() {
   const router = useRouter();
-  const { refreshUser } = useAuth();
+  const { refreshUser, signOut } = useAuth();
   const params = useLocalSearchParams<{ email?: string | string[] }>();
   const email = (Array.isArray(params.email) ? params.email[0] : params.email) ?? '';
 
@@ -35,6 +34,11 @@ export default function VerifyEmail() {
 
   async function proceed() {
     router.replace(await routeAfterSignIn());
+  }
+
+  async function cancel() {
+    await signOut();
+    router.replace('/(auth)/login');
   }
 
   async function verify() {
@@ -70,7 +74,7 @@ export default function VerifyEmail() {
   }
 
   return (
-    <AuthShell headline={['Verify', 'your email']} onBack={proceed}>
+    <AuthShell headline={['Verify', 'your email']} onBack={cancel}>
       <AuthNote message={error} />
       {done ? (
         <>
@@ -104,7 +108,7 @@ export default function VerifyEmail() {
           <ArrowAction title="Verify" onPress={verify} loading={busy} />
           <AuthLinks>
             <AuthLink title="Resend code" onPress={resend} busy={resending} />
-            <AuthLink title="Skip for now" onPress={proceed} />
+            <AuthLink title="Use a different email" onPress={cancel} />
           </AuthLinks>
         </>
       )}
