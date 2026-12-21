@@ -427,7 +427,7 @@ export default function Documents() {
           All/PDF/IMG/DOCX/XLSX switch leads instead. */}
       <View>
         {docs.length === 0 ? (
-          <Empty title="No documents yet" hint="Upload one to get started." />
+          <Empty title="No documents yet" />
         ) : filteredDocs.length === 0 ? (
           <Empty title="Nothing matches" hint="Try a different filter." />
         ) : (

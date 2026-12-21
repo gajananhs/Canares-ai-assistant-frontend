@@ -355,7 +355,7 @@ export default function Reminders() {
           <ErrorNote message={data.error ?? data.data?.calendarError ?? null} />
         }
         ListEmptyComponent={
-          <Empty title="Nothing scheduled" hint="Tap the + button to add a reminder, or connect Google Calendar in Settings." />
+          <Empty title="Nothing scheduled" />
         }
         renderItem={({ item }) =>
           item.kind === 'reminder' ? (
