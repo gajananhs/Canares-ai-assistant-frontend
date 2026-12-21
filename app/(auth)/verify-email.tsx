@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -28,9 +28,22 @@ export default function VerifyEmail() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [resending, setResending] = useState(false);
+  const [sent, setSent] = useState(false);
   const [devHint, setDevHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const sentOnMount = useRef(false);
+
+  // The code register() emailed expires in 15 minutes, so reaching this
+  // screen any other way (Settings' "Verify now", or the app routing an
+  // already-signed-up-but-unverified session back here on launch) needs a
+  // fresh one — otherwise there is no valid code left to enter at all.
+  useEffect(() => {
+    if (sentOnMount.current || !email) return;
+    sentOnMount.current = true;
+    void resend();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [email]);
 
   async function proceed() {
     router.replace(await routeAfterSignIn());
@@ -66,8 +79,9 @@ export default function VerifyEmail() {
     try {
       const result = await authApi.resendVerification(email);
       if (result.verificationHint) setDevHint(result.verificationHint.otpCode);
+      setSent(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not resend the code.');
+      setError(err instanceof ApiError ? err.message : 'Could not send the code. Check your connection and try again.');
     } finally {
       setResending(false);
     }
@@ -84,7 +98,11 @@ export default function VerifyEmail() {
       ) : (
         <>
           <Text style={styles.sentTo}>
-            {email ? `We sent a 6-digit code to ${email}.` : 'We sent a 6-digit code to your email.'}
+            {sent
+              ? `We sent a 6-digit code to ${email}.`
+              : resending
+                ? `Sending a code to ${email}…`
+                : `We'll send a 6-digit code to ${email}.`}
           </Text>
           {devHint ? (
             <View style={styles.devNote}>
