@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Modal as RNModal,
   Pressable,
   StyleSheet,
+  type StyleProp,
   type TextInputProps,
   View,
   type ViewStyle,
@@ -744,11 +746,60 @@ export function Empty({ title, hint }: { title: string; hint?: string }) {
   );
 }
 
-export function Loading({ label }: { label?: string }) {
+/** A single pulsing opacity value shared by every skeleton block on a
+ *  screen, so they all breathe in sync — one Animated loop per loading
+ *  screen rather than one per block. */
+function useSkeletonPulse() {
+  const opacity = useRef(new Animated.Value(0.4)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.4, duration: 700, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [opacity]);
+  return opacity;
+}
+
+/** One shimmering placeholder shape — a stand-in for an avatar, an icon, or
+ *  a line of text, depending on `style`. */
+function SkeletonBlock({ opacity, style }: { opacity: Animated.Value; style: StyleProp<ViewStyle> }) {
+  return <Animated.View style={[styles.skeletonBlock, style, { opacity }]} />;
+}
+
+/** One row of a skeleton list: a round avatar placeholder beside two lines
+ *  of text placeholders — the shape most of this app's lists share
+ *  (calls, documents, notes, reminders, tasks, conversations), so one
+ *  generic row stands in for all of them while their real content loads. */
+function SkeletonRow({ opacity }: { opacity: Animated.Value }) {
   return (
-    <View style={styles.loading}>
-      <ActivityIndicator color={colors.blue500} />
-      {label ? <Text style={styles.emptyHint}>{label}</Text> : null}
+    <View style={styles.skeletonRow}>
+      <SkeletonBlock opacity={opacity} style={styles.skeletonAvatar} />
+      <View style={styles.skeletonLines}>
+        <SkeletonBlock opacity={opacity} style={[styles.skeletonLine, { width: '70%' }]} />
+        <SkeletonBlock opacity={opacity} style={[styles.skeletonLine, { width: '42%' }]} />
+      </View>
+    </View>
+  );
+}
+
+const SKELETON_ROW_COUNT = 6;
+
+/** The loading state for every list-shaped screen in the app. `label` is
+ *  kept only as an accessibility label (read to a screen reader, never
+ *  shown) — a shimmering placeholder list reads as "content is coming" on
+ *  its own, the way it does in most other apps' own loading screens,
+ *  without needing a caption to say so. */
+export function Loading({ label }: { label?: string }) {
+  const opacity = useSkeletonPulse();
+  return (
+    <View style={styles.loading} accessibilityLabel={label} accessibilityLiveRegion="polite">
+      {Array.from({ length: SKELETON_ROW_COUNT }).map((_, i) => (
+        <SkeletonRow key={i} opacity={opacity} />
+      ))}
     </View>
   );
 }
@@ -936,7 +987,18 @@ const styles = StyleSheet.create({
   empty: { paddingVertical: spacing.xxl, alignItems: 'center', gap: spacing.xs },
   emptyTitle: { ...type.h3, color: colors.text },
   emptyHint: { ...type.small, color: colors.textMuted, textAlign: 'center' },
-  loading: { paddingVertical: spacing.xxl, alignItems: 'center', gap: spacing.sm },
+  loading: { paddingVertical: spacing.lg },
+  skeletonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  skeletonBlock: { backgroundColor: colors.surfaceRaised, borderRadius: radius.md },
+  skeletonAvatar: { width: 44, height: 44, borderRadius: radius.pill },
+  skeletonLines: { flex: 1, gap: spacing.sm },
+  skeletonLine: { height: 12, borderRadius: radius.sm },
   iconTile: {
     width: 40,
     height: 40,
