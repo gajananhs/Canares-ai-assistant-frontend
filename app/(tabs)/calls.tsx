@@ -1,12 +1,14 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  type GestureResponderEvent,
   Linking,
   Modal,
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   View,
   type ScrollViewInstance,
@@ -15,6 +17,7 @@ import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { Text, TextInput } from '../../src/components/Text';
 import { useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAuth } from '../../src/auth/AuthContext';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
@@ -33,6 +36,7 @@ import {
 } from '../../src/components/ui';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { FAVOURITE_CONTACTS_KEY, storage, userScopedKey } from '../../src/lib/storage';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /** Opens the number in the device's own WhatsApp app (not this app's own
@@ -438,9 +442,39 @@ export default function Calls() {
   // phone's own full-page contact card, not another centred Dialog, same
   // reasoning as contactDialogOpen above.
   const [detailContact, setDetailContact] = useState<Contact | null>(null);
-  const [confirmDeleteContact, setConfirmDeleteContact] = useState(false);
+  // Shared by both places a delete can start: the profile screen's own
+  // Delete button, and Delete inside the long-press context menu below —
+  // kept separate from detailContact so the menu can delete a contact
+  // without first opening its full profile screen.
+  const [contactPendingDelete, setContactPendingDelete] = useState<Contact | null>(null);
   const [deletingContact, setDeletingContact] = useState(false);
   const [deleteContactError, setDeleteContactError] = useState<string | null>(null);
+
+  // Long-press context menu on a Contacts-tab row — Share / Favourite / VIP
+  // routing / blocklist / Delete, the same set a phone's own Contacts app
+  // offers on long-press. contextMenuTop is the touch point, read off the
+  // long-press event, so the menu opens right where the finger landed.
+  const { user } = useAuth();
+  const [contextMenuContact, setContextMenuContact] = useState<Contact | null>(null);
+  const [contextMenuTop, setContextMenuTop] = useState(120);
+  const [vipUpdating, setVipUpdating] = useState(false);
+  const [favouriteIds, setFavouriteIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const raw = await storage.get(userScopedKey(FAVOURITE_CONTACTS_KEY, user?.id));
+      if (cancelled || !raw) return;
+      try {
+        setFavouriteIds(new Set(JSON.parse(raw)));
+      } catch {
+        /* corrupt/old value — just start empty, nothing to recover */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   // Scroll position of each A-Z section header, keyed by letter, filled in
   // as each header's onLayout fires — lets the index rail jump straight to
@@ -479,24 +513,82 @@ export default function Calls() {
 
   function closeContactDetail() {
     setDetailContact(null);
-    setConfirmDeleteContact(false);
     setDeleteContactError(null);
   }
 
-  async function deleteDetailContact() {
-    if (!detailContact) return;
-    const id = entityId(detailContact);
+  async function deletePendingContact() {
+    if (!contactPendingDelete) return;
+    const id = entityId(contactPendingDelete);
     if (!id) return;
     setDeletingContact(true);
     setDeleteContactError(null);
     try {
       await callsApi.deleteContact(id);
       await data.reload({ silent: true });
-      closeContactDetail();
+      // If the profile screen for this same contact happens to be open
+      // underneath, close it too rather than leaving it showing a contact
+      // that no longer exists.
+      if (detailContact && entityId(detailContact) === id) setDetailContact(null);
+      setContactPendingDelete(null);
     } catch (err) {
       setDeleteContactError(err instanceof ApiError ? err.message : 'Could not delete the contact.');
     } finally {
       setDeletingContact(false);
+    }
+  }
+
+  function openContactMenu(contact: Contact, e: GestureResponderEvent) {
+    const pageY = e.nativeEvent.pageY;
+    // Clamp so the menu never opens off the top of the screen (close to the
+    // header) or so low it would need to scroll to show its last item.
+    setContextMenuTop(Math.min(Math.max(pageY - 24, insets.top + 48), 520));
+    setContextMenuContact(contact);
+  }
+
+  function closeContactMenu() {
+    setContextMenuContact(null);
+  }
+
+  async function shareContact(contact: Contact) {
+    closeContactMenu();
+    try {
+      await Share.share({ message: `${contact.name}\n${contact.phoneNumber}` });
+    } catch {
+      /* user dismissed the share sheet, or the platform has none — nothing to recover */
+    }
+  }
+
+  async function persistFavourites(next: Set<string>) {
+    setFavouriteIds(next);
+    await storage.set(userScopedKey(FAVOURITE_CONTACTS_KEY, user?.id), JSON.stringify([...next]));
+  }
+
+  async function toggleFavourite(contact: Contact) {
+    const id = entityId(contact);
+    closeContactMenu();
+    if (!id) return;
+    const next = new Set(favouriteIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    await persistFavourites(next);
+  }
+
+  /** VIP routing and blocklisting share one backend field (vipRouting) —
+   *  a contact can be one or the other, not both, same as the enum only
+   *  ever holding one value at a time. */
+  async function setContactVipRouting(contact: Contact, next: Contact['vipRouting']) {
+    const id = entityId(contact);
+    closeContactMenu();
+    if (!id) return;
+    setVipUpdating(true);
+    try {
+      await callsApi.updateContact(id, { vipRouting: next });
+      await data.reload({ silent: true });
+    } catch {
+      /* best-effort from a context menu — the list simply keeps showing
+       * the previous routing state if this fails, nothing destructive */
+    } finally {
+      setVipUpdating(false);
     }
   }
 
@@ -696,6 +788,8 @@ export default function Calls() {
                     accessibilityRole="button"
                     accessibilityLabel={`${contact.name}, contact details`}
                     onPress={() => setDetailContact(contact)}
+                    onLongPress={(e) => openContactMenu(contact, e)}
+                    delayLongPress={350}
                     style={({ pressed }) => [styles.contactRow, pressed && styles.rowPressed]}
                   >
                     <View style={[styles.avatar, { backgroundColor: avatarColors.bg }]}>
@@ -825,6 +919,80 @@ export default function Calls() {
         </View>
       </Modal>
 
+      {/* Long-press menu on a Contacts-tab row — same set of actions a
+          phone's own Contacts app offers on long-press (Share, Favourite,
+          VIP routing, blocklist, Delete), opened at the touch point rather
+          than a fixed spot. VIP routing and blocklisting both write the
+          same vipRouting field the contact already carries, so whichever
+          one is currently active is shown as the one to turn off. */}
+      <Modal visible={!!contextMenuContact} transparent animationType="fade" onRequestClose={closeContactMenu}>
+        <View style={styles.menuLayer}>
+          <Pressable accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={closeContactMenu} />
+          {contextMenuContact ? (
+            <View style={[styles.menu, { top: contextMenuTop }]}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void shareContact(contextMenuContact)}
+                style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+              >
+                <Text style={styles.menuText}>Share</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={!entityId(contextMenuContact)}
+                onPress={() => void toggleFavourite(contextMenuContact)}
+                style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+              >
+                <Text style={styles.menuText}>
+                  {favouriteIds.has(entityId(contextMenuContact) || '') ? 'Remove from Favourites' : 'Add to Favourites'}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={vipUpdating}
+                onPress={() =>
+                  void setContactVipRouting(
+                    contextMenuContact,
+                    contextMenuContact.vipRouting === 'forward' ? 'ai_handle' : 'forward'
+                  )
+                }
+                style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+              >
+                <Text style={styles.menuText}>
+                  {contextMenuContact.vipRouting === 'forward' ? 'Remove from VIP contacts' : 'Add to VIP contacts'}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={vipUpdating}
+                onPress={() =>
+                  void setContactVipRouting(
+                    contextMenuContact,
+                    contextMenuContact.vipRouting === 'block' ? 'ai_handle' : 'block'
+                  )
+                }
+                style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+              >
+                <Text style={styles.menuText}>
+                  {contextMenuContact.vipRouting === 'block' ? 'Remove from blocklist' : 'Add to blocklist'}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  const contact = contextMenuContact;
+                  closeContactMenu();
+                  setContactPendingDelete(contact);
+                }}
+                style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+              >
+                <Text style={[styles.menuText, styles.contactDetailDelete]}>Delete</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
+
       {/* A full page rather than a centered card — this is meant to feel
           like a phone's own "New contact" screen, not a popup on top of
           the list behind it. */}
@@ -887,7 +1055,7 @@ export default function Calls() {
             <View />
             <Pressable
               accessibilityRole="button"
-              onPress={() => setConfirmDeleteContact(true)}
+              onPress={() => setContactPendingDelete(detailContact)}
               disabled={deletingContact}
               hitSlop={8}
             >
@@ -964,16 +1132,16 @@ export default function Calls() {
       </Modal>
 
       <Dialog
-        visible={confirmDeleteContact}
-        onClose={() => setConfirmDeleteContact(false)}
-        title={`Delete ${detailContact?.name ?? 'contact'}?`}
+        visible={!!contactPendingDelete}
+        onClose={() => setContactPendingDelete(null)}
+        title={`Delete ${contactPendingDelete?.name ?? 'contact'}?`}
         actions={
           <>
-            <Button title="Cancel" variant="ghost" size="small" onPress={() => setConfirmDeleteContact(false)} />
+            <Button title="Cancel" variant="ghost" size="small" onPress={() => setContactPendingDelete(null)} />
             <Button
               title={deletingContact ? 'Deleting…' : 'Delete'}
               size="small"
-              onPress={() => void deleteDetailContact()}
+              onPress={() => void deletePendingContact()}
               disabled={deletingContact}
             />
           </>

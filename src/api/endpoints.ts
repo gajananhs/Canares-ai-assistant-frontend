@@ -146,6 +146,10 @@ export const calls = {
     vipRouting?: Contact['vipRouting'];
   }) => api.post<Contact>('/calls/contacts', input),
   deleteContact: (id: string) => api.del<{ deleted: boolean }>(`/calls/contacts/${id}`),
+  /** Used by the contact's long-press menu to flip VIP-routing / blocklist
+   *  state — same field createContact already writes, just changed later. */
+  updateContact: (id: string, input: { vipRouting?: Contact['vipRouting']; notes?: string }) =>
+    api.patch<Contact>(`/calls/contacts/${id}`, input),
 };
 
 export const callSettings = {

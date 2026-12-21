@@ -58,12 +58,20 @@ export function userScopedKey(base: string, userId: string | null | undefined): 
   return `${base}.${userId ?? 'anonymous'}`;
 }
 
+/** Contact IDs marked a favourite from the Contacts long-press menu. This
+ *  app's Contact model has no favourite field of its own (only vipRouting,
+ *  which already covers VIP-routing and blocklisting) — favouriting is a
+ *  per-device, per-account convenience, kept here rather than round-tripped
+ *  to the backend. */
+export const FAVOURITE_CONTACTS_KEY = 'canaresai.favouriteContacts';
+
 /** Local keys that belong to one account and must go when they sign out. */
 export const USER_SCOPED_KEYS = [
   'canaresai.chatHistory',
   'canaresai.notes',
   'canaresai.voiceReplies',
   'canaresai.agentThreadId',
+  FAVOURITE_CONTACTS_KEY,
 ] as const;
 
 /** Removes this account's local content. Called on sign-out. */
