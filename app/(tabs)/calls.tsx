@@ -525,7 +525,11 @@ export default function Calls() {
         return;
       }
 
-      const ExpoContacts = await import('expo-contacts');
+      // expo-contacts (SDK 58) deprecated the functional API on its main
+      // entry point in favor of a new class-based one — getContactsAsync
+      // from 'expo-contacts' now throws instead of just warning.
+      // 'expo-contacts/legacy' is the same functional API unchanged.
+      const ExpoContacts = await import('expo-contacts/legacy');
       const { data: deviceContacts } = await ExpoContacts.getContactsAsync({
         fields: [ExpoContacts.Fields.PhoneNumbers],
       });

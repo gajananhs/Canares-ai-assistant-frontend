@@ -279,7 +279,13 @@ async function requestMicrophone(): Promise<PermissionCheckResult> {
 async function checkContacts(): Promise<PermissionCheckResult> {
   if (Platform.OS === 'web') return unsupported('contacts');
   try {
-    const Contacts = await import('expo-contacts');
+    // expo-contacts (SDK 58) deprecated the old functional API on the
+    // package's main entry point in favor of a new class-based one — calling
+    // getPermissionsAsync/getContactsAsync from 'expo-contacts' now throws
+    // instead of just warning. 'expo-contacts/legacy' keeps the exact same
+    // functional API (getPermissionsAsync, requestPermissionsAsync,
+    // getContactsAsync, Fields) this file and calls.tsx already use.
+    const Contacts = await import('expo-contacts/legacy');
     return fromExpoResponse('contacts', await Contacts.getPermissionsAsync());
   } catch {
     return unknown('contacts');
@@ -290,7 +296,7 @@ async function requestContacts(): Promise<PermissionCheckResult> {
   const current = await checkContacts();
   if (current.status !== 'denied' && current.status !== 'unknown') return current;
   try {
-    const Contacts = await import('expo-contacts');
+    const Contacts = await import('expo-contacts/legacy');
     return fromExpoResponse('contacts', await Contacts.requestPermissionsAsync());
   } catch {
     return unknown('contacts');
