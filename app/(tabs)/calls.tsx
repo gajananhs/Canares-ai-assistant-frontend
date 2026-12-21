@@ -559,7 +559,19 @@ export default function Calls() {
           : 'Your phone contacts are already all here.'
       );
     } catch (err) {
-      Alert.alert('Could not sync contacts', err instanceof ApiError ? err.message : 'Something went wrong reading your phone contacts.');
+      // Surface the real error instead of a fixed generic line — this path
+      // can fail for several unrelated reasons (native module not linked
+      // in an older build, the OS revoking contacts access behind the
+      // permission check's back, a malformed contact tripping the device's
+      // contacts provider) and the generic text left no way to tell which.
+      console.error('syncDeviceContacts failed:', err);
+      const detail =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      Alert.alert('Could not sync contacts', `Something went wrong reading your phone contacts: ${detail}`);
     } finally {
       setSyncingContacts(false);
     }
