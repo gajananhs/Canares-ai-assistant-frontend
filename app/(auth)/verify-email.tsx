@@ -107,8 +107,8 @@ export default function VerifyEmail() {
           {devHint ? (
             <View style={styles.devNote}>
               <Text style={styles.devNoteText}>
-                SMTP isn't sending mail yet on the backend, so nothing actually went out — here's the code instead:{' '}
-                {devHint}
+                The backend is running outside production, so it echoes the code here too — this won't show once
+                it's deployed with NODE_ENV=production: {devHint}
               </Text>
             </View>
           ) : null}
