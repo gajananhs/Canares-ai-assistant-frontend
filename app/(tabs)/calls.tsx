@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   type GestureResponderEvent,
   Linking,
   Modal,
@@ -37,6 +38,7 @@ import {
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { FAVOURITE_CONTACTS_KEY, storage, userScopedKey } from '../../src/lib/storage';
+import { needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /** Opens the number in the device's own WhatsApp app (not this app's own
@@ -489,6 +491,80 @@ export default function Calls() {
     setNewContactNumber('');
   }
 
+  const [syncingContacts, setSyncingContacts] = useState(false);
+
+  /** Imports the phone's own address book into this app's Contacts list —
+   *  the "pick who to call from your phone's contacts" promise the
+   *  Contacts permission is onboarded for (permissions-onboarding.tsx), but
+   *  until now nothing ever actually read the device's contacts. Only adds
+   *  what isn't already here (matched by phone number, loosely normalized
+   *  the same way contactNameFor already does), so running it again later
+   *  just picks up whatever's new on the phone rather than duplicating
+   *  everything every time. One phone number per device contact — a
+   *  person with several numbers saved comes in on their first one, same
+   *  simplification the single-phoneNumber Contact model already forces
+   *  everywhere else in this app. */
+  async function syncDeviceContacts() {
+    if (Platform.OS === 'web') return;
+    setSyncingContacts(true);
+    try {
+      const permission = await requestPermission('contacts');
+      if (permission.status !== 'granted') {
+        if (needsSettings(permission)) {
+          Alert.alert(
+            'Contacts permission blocked',
+            'CanaresAI Assistant needs permission to read your contacts. Open Settings to allow it, then try again.',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Open Settings', onPress: () => void openPermissionSettings() },
+            ]
+          );
+        } else {
+          Alert.alert('Contacts permission needed', 'Allow access to your contacts to sync them in, then try again.');
+        }
+        return;
+      }
+
+      const ExpoContacts = await import('expo-contacts');
+      const { data: deviceContacts } = await ExpoContacts.getContactsAsync({
+        fields: [ExpoContacts.Fields.PhoneNumbers],
+      });
+
+      const normalize = (n: string) => n.replace(/[\s()-]/g, '');
+      const existingNumbers = new Set(contacts.map((c) => normalize(c.phoneNumber)));
+      const toCreate: { name: string; phoneNumber: string }[] = [];
+      for (const dc of deviceContacts) {
+        const name = (dc.name || '').trim();
+        const rawNumber = dc.phoneNumbers?.[0]?.number?.trim();
+        if (!name || !rawNumber) continue;
+        const normalized = normalize(rawNumber);
+        if (!normalized || existingNumbers.has(normalized)) continue;
+        existingNumbers.add(normalized); // also de-dupes multiple device contacts sharing a number
+        toCreate.push({ name, phoneNumber: rawNumber });
+      }
+
+      const CONCURRENCY = 5;
+      let created = 0;
+      for (let i = 0; i < toCreate.length; i += CONCURRENCY) {
+        const batch = toCreate.slice(i, i + CONCURRENCY);
+        const results = await Promise.allSettled(batch.map((c) => callsApi.createContact(c)));
+        created += results.filter((r) => r.status === 'fulfilled').length;
+      }
+
+      if (created > 0) await data.reload({ silent: true });
+      Alert.alert(
+        'Contacts synced',
+        created > 0
+          ? `Added ${created} contact${created === 1 ? '' : 's'} from your phone.`
+          : 'Your phone contacts are already all here.'
+      );
+    } catch (err) {
+      Alert.alert('Could not sync contacts', err instanceof ApiError ? err.message : 'Something went wrong reading your phone contacts.');
+    } finally {
+      setSyncingContacts(false);
+    }
+  }
+
   async function saveNewContact() {
     setContactError(null);
     if (newContactName.trim().length < 1) {
@@ -903,6 +979,19 @@ export default function Calls() {
                 style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
               >
                 <Text style={styles.menuText}>{filter === 'missed' ? 'Show all calls' : 'Show missed calls only'}</Text>
+              </Pressable>
+            ) : null}
+            {tab === 'contacts' && Platform.OS !== 'web' ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={syncingContacts}
+                onPress={() => {
+                  setMenuOpen(false);
+                  void syncDeviceContacts();
+                }}
+                style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+              >
+                <Text style={styles.menuText}>{syncingContacts ? 'Syncing…' : 'Sync contacts from phone'}</Text>
               </Pressable>
             ) : null}
             <Pressable
