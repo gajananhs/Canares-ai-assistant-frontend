@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -18,57 +18,34 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
-import { Button, Dialog, ErrorNote, Field, Loading, MessageIcon, Pill, PhoneIcon, PlusIcon, SegmentedToggle } from '../../src/components/ui';
-import { checkPermission, needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
+import {
+  Button,
+  Dialog,
+  ErrorNote,
+  Field,
+  Loading,
+  MessageIcon,
+  Pill,
+  PhoneIcon,
+  PlusIcon,
+  SegmentedToggle,
+  WhatsAppIcon,
+} from '../../src/components/ui';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
-/** Opens the device contact picker (after the usual permission dance) and
- *  returns the phone number the person picked, or null if they cancelled
- *  or the permission wasn't granted. Native-only — expo-contacts has no
- *  meaningful web implementation and 'contacts' is unsupported there. */
-async function pickContactNumber(): Promise<string | null> {
-  if (Platform.OS === 'web') return null;
-
-  let status = await checkPermission('contacts');
-  if (status.status !== 'granted') {
-    if (needsSettings(status)) {
-      Alert.alert('Contacts access blocked', 'Allow Contacts for Canares AI Assistant in Settings to pick a number.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Open Settings', onPress: () => void openPermissionSettings() },
-      ]);
-      return null;
-    }
-    status = await requestPermission('contacts');
-    if (status.status !== 'granted') return null;
-  }
-
-  const Contacts = await import('expo-contacts');
-  const { data } = await Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers] });
-  const withNumbers = data.filter((c) => c.phoneNumbers && c.phoneNumbers.length > 0);
-  if (withNumbers.length === 0) {
-    Alert.alert('No contacts with a phone number', 'Nothing to pick from your address book.');
-    return null;
-  }
-
-  // expo-contacts has no built-in picker UI on Android, so this offers the
-  // first handful via a native alert — fine for an occasional pick; typing
-  // the number by hand remains the primary path.
-  return new Promise((resolve) => {
-    Alert.alert(
-      'Pick a contact',
-      undefined,
-      [
-        ...withNumbers.slice(0, 8).map((c) => ({
-          text: `${c.name ?? 'Unnamed'} — ${c.phoneNumbers?.[0]?.number ?? ''}`,
-          onPress: () => resolve(c.phoneNumbers?.[0]?.number ?? null),
-        })),
-        { text: 'Cancel', style: 'cancel' as const, onPress: () => resolve(null) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(null) }
-    );
-  });
+/** Opens the number in the device's own WhatsApp app (not this app's own
+ *  WhatsApp tab, which talks to the backend's Business API integration
+ *  instead) — wa.me is WhatsApp's own link scheme for this, so it needs no
+ *  permission and works whether or not WhatsApp is the default handler for
+ *  anything. If WhatsApp isn't installed, the OS simply has nothing to open
+ *  it with; Linking surfaces that as a rejected promise, which is fine to
+ *  leave unhandled here (nothing destructive was attempted). */
+async function openWhatsApp(phoneNumber: string) {
+  const digits = phoneNumber.replace(/[^\d]/g, '');
+  if (!digits) return;
+  await Linking.openURL(`https://wa.me/${digits}`);
 }
 
 /** Standard phone-keypad layout — digit plus the letters printed under it on
@@ -425,9 +402,14 @@ export default function Calls() {
     }
   }
 
-  async function pickAndFillDialNumber() {
-    const number = await pickContactNumber();
-    if (number) setDialNumber(number);
+  /** The person icon beside the dial pad's call button: closes the dialler
+   *  and switches to this screen's own Contacts tab, instead of the old
+   *  device-contact-picker flow (which only offered a plain alert list to
+   *  fill the dialled number from — this app already has a proper Contacts
+   *  tab, so that's where picking a contact to call belongs). */
+  function goToContactsFromDial() {
+    closeDial();
+    setTab('contacts');
   }
 
   function pressDialKey(key: string) {
@@ -451,6 +433,14 @@ export default function Calls() {
   const [newContactNumber, setNewContactNumber] = useState('');
   const [savingContact, setSavingContact] = useState(false);
   const [contactError, setContactError] = useState<string | null>(null);
+
+  // The contact profile screen (tapping a row in the Contacts tab) — a
+  // phone's own full-page contact card, not another centred Dialog, same
+  // reasoning as contactDialogOpen above.
+  const [detailContact, setDetailContact] = useState<Contact | null>(null);
+  const [confirmDeleteContact, setConfirmDeleteContact] = useState(false);
+  const [deletingContact, setDeletingContact] = useState(false);
+  const [deleteContactError, setDeleteContactError] = useState<string | null>(null);
 
   // Scroll position of each A-Z section header, keyed by letter, filled in
   // as each header's onLayout fires — lets the index rail jump straight to
@@ -484,6 +474,29 @@ export default function Calls() {
       setContactError(err instanceof ApiError ? err.message : 'Could not save the contact.');
     } finally {
       setSavingContact(false);
+    }
+  }
+
+  function closeContactDetail() {
+    setDetailContact(null);
+    setConfirmDeleteContact(false);
+    setDeleteContactError(null);
+  }
+
+  async function deleteDetailContact() {
+    if (!detailContact) return;
+    const id = entityId(detailContact);
+    if (!id) return;
+    setDeletingContact(true);
+    setDeleteContactError(null);
+    try {
+      await callsApi.deleteContact(id);
+      await data.reload({ silent: true });
+      closeContactDetail();
+    } catch (err) {
+      setDeleteContactError(err instanceof ApiError ? err.message : 'Could not delete the contact.');
+    } finally {
+      setDeletingContact(false);
     }
   }
 
@@ -679,7 +692,12 @@ export default function Calls() {
                       {letter}
                     </Text>
                   ) : null}
-                  <View style={styles.contactRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${contact.name}, contact details`}
+                    onPress={() => setDetailContact(contact)}
+                    style={({ pressed }) => [styles.contactRow, pressed && styles.rowPressed]}
+                  >
                     <View style={[styles.avatar, { backgroundColor: avatarColors.bg }]}>
                       <Text style={[styles.avatarText, { color: avatarColors.fg }]}>
                         {(contact.name || '?').trim().charAt(0).toUpperCase()}
@@ -709,7 +727,7 @@ export default function Calls() {
                         )}
                       </Pressable>
                     </View>
-                  </View>
+                  </Pressable>
                 </React.Fragment>
               );
             })
@@ -851,6 +869,119 @@ export default function Calls() {
         </View>
       </Modal>
 
+      {/* The contact profile screen — tapping a row in the Contacts tab
+          opens this instead of doing nothing, the way a phone's own
+          Contacts app opens the card for whoever you tap. Matches that
+          shape: avatar and name up top, then the actions this app can
+          actually carry out (call, text, WhatsApp) as a row of round
+          buttons, then the number itself below. No ringtone row and no
+          Meet/WhatsApp-account links — those come from accounts this app
+          has no access to, and a row that does nothing on tap would be
+          worse than not having it. */}
+      <Modal visible={!!detailContact} animationType="slide" onRequestClose={closeContactDetail}>
+        <View style={[styles.contactSheet, { paddingTop: insets.top }]}>
+          <View style={styles.contactSheetHeader}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={closeContactDetail} hitSlop={8}>
+              <Text style={styles.back}>‹</Text>
+            </Pressable>
+            <View />
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setConfirmDeleteContact(true)}
+              disabled={deletingContact}
+              hitSlop={8}
+            >
+              <Text style={[styles.contactSheetCancel, styles.contactDetailDelete]}>Delete</Text>
+            </Pressable>
+          </View>
+          {detailContact ? (
+            <ScrollView contentContainerStyle={styles.contactDetailBody}>
+              <View
+                style={[
+                  styles.contactDetailAvatar,
+                  { backgroundColor: avatarColorsFor(detailContact.name).bg },
+                ]}
+              >
+                <Text style={[styles.contactDetailAvatarText, { color: avatarColorsFor(detailContact.name).fg }]}>
+                  {(detailContact.name || '?').trim().charAt(0).toUpperCase()}
+                </Text>
+              </View>
+              <Text style={styles.contactDetailName}>{detailContact.name}</Text>
+
+              <View style={styles.contactDetailActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Call ${detailContact.name}`}
+                  onPress={() => void placeCall(detailContact.phoneNumber, entityId(detailContact))}
+                  style={({ pressed }) => [styles.contactDetailAction, pressed && styles.rowPressed]}
+                >
+                  <PhoneIcon size={20} color={colors.success} />
+                  <Text style={styles.contactDetailActionLabel}>Call</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Message ${detailContact.name}`}
+                  onPress={() => {
+                    setSmsTo(detailContact.phoneNumber);
+                    closeContactDetail();
+                    setSmsOpen(true);
+                  }}
+                  style={({ pressed }) => [styles.contactDetailAction, pressed && styles.rowPressed]}
+                >
+                  <MessageIcon size={20} color={colors.blue500} />
+                  <Text style={styles.contactDetailActionLabel}>Message</Text>
+                </Pressable>
+                {Platform.OS !== 'web' ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`WhatsApp ${detailContact.name}`}
+                    onPress={() => void openWhatsApp(detailContact.phoneNumber)}
+                    style={({ pressed }) => [styles.contactDetailAction, pressed && styles.rowPressed]}
+                  >
+                    <WhatsAppIcon size={20} filled color={colors.success} />
+                    <Text style={styles.contactDetailActionLabel}>WhatsApp</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+
+              <ErrorNote message={deleteContactError} />
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Call ${detailContact.phoneNumber}`}
+                onPress={() => void placeCall(detailContact.phoneNumber, entityId(detailContact))}
+                style={({ pressed }) => [styles.contactDetailCard, pressed && styles.rowPressed]}
+              >
+                <PhoneIcon size={18} color={colors.textMuted} />
+                <View style={styles.contactDetailNumberText}>
+                  <Text style={styles.contactDetailNumber}>{detailContact.phoneNumber}</Text>
+                  <Text style={styles.contactDetailNumberCaption}>Mobile</Text>
+                </View>
+              </Pressable>
+            </ScrollView>
+          ) : null}
+        </View>
+      </Modal>
+
+      <Dialog
+        visible={confirmDeleteContact}
+        onClose={() => setConfirmDeleteContact(false)}
+        title={`Delete ${detailContact?.name ?? 'contact'}?`}
+        actions={
+          <>
+            <Button title="Cancel" variant="ghost" size="small" onPress={() => setConfirmDeleteContact(false)} />
+            <Button
+              title={deletingContact ? 'Deleting…' : 'Delete'}
+              size="small"
+              onPress={() => void deleteDetailContact()}
+              disabled={deletingContact}
+            />
+          </>
+        }
+      >
+        <Text style={styles.callSub}>This removes the contact from Canares AI Assistant. It can't be undone.</Text>
+      </Dialog>
+
       <Dialog
         visible={smsOpen}
         onClose={closeSms}
@@ -961,8 +1092,8 @@ export default function Calls() {
               {Platform.OS !== 'web' ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Pick from contacts"
-                  onPress={() => void pickAndFillDialNumber()}
+                  accessibilityLabel="Open contacts"
+                  onPress={goToContactsFromDial}
                   style={({ pressed }) => [styles.dialSideButton, pressed && styles.dialSideButtonPressed]}
                 >
                   <PersonGlyph />
@@ -1180,6 +1311,47 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   newContactAvatarText: { fontSize: 30, fontWeight: '700' },
+  /** A plain '‹' rather than a drawn glyph — same lightweight back-button
+   *  convention the WhatsApp tab's own thread header already uses. */
+  back: { fontSize: 32, lineHeight: 32, color: colors.text, fontWeight: '400' },
+  contactDetailDelete: { color: colors.danger },
+  contactDetailBody: { padding: spacing.xl, alignItems: 'center', gap: spacing.md },
+  contactDetailAvatar: {
+    width: 96,
+    height: 96,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: spacing.md,
+  },
+  contactDetailAvatarText: { fontSize: 34, fontWeight: '700' },
+  contactDetailName: { ...type.h2, fontSize: 22, textAlign: 'center' },
+  contactDetailActions: {
+    flexDirection: 'row',
+    gap: spacing.xl,
+    marginTop: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  contactDetailAction: {
+    alignItems: 'center',
+    gap: spacing.xs,
+    width: 72,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.lg,
+  },
+  contactDetailActionLabel: { ...type.small, color: colors.text },
+  contactDetailCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    width: '100%',
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceRaised,
+  },
+  contactDetailNumberText: { gap: 2 },
+  contactDetailNumber: { ...type.body, fontSize: 16, color: colors.text },
+  contactDetailNumberCaption: { ...type.small, color: colors.textMuted },
   /** The three floating buttons, bottom right, stacked bottom-to-top:
    *  dial, message, and — Contacts tab only — new-contact above that. Same
    *  soft blue-100 rounded-square treatment as every other FAB in the app
