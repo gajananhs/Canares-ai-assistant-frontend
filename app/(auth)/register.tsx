@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
 import { ArrowAction, AuthLink, AuthLinks, AuthNote, AuthShell, LineField } from '../../src/components/AuthShell';
-import { routeAfterSignIn } from '../permissions-onboarding';
 
 export default function Register() {
   const { signUp, busy } = useAuth();
@@ -25,7 +24,11 @@ export default function Register() {
     }
     try {
       await signUp({ name, email, password });
-      router.replace(await routeAfterSignIn());
+      // register() on the backend always emails a verification code and
+      // marks the account unverified — this is where that gets collected,
+      // rather than silently dropping the person straight into the app
+      // with no way back to it short of digging through Settings.
+      router.replace({ pathname: '/(auth)/verify-email', params: { email: email.trim().toLowerCase() } });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not create the account.');
     }

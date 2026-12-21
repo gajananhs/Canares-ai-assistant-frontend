@@ -58,6 +58,12 @@ export const auth = {
   me: () => api.get<unknown>('/auth/me').then((d) => unwrapObject<User>(d, 'user')),
   verifyEmail: (input: { email: string; code: string }) =>
     api.post<{ verified: boolean; user: User | null }>('/auth/verify-email', input, { anonymous: true }),
+  resendVerification: (email: string) =>
+    api.post<{ sent: boolean; verificationHint?: { otpCode: string } }>(
+      '/auth/resend-verification',
+      { email },
+      { anonymous: true }
+    ),
   forgotPassword: (email: string) =>
     api.post<{ sent: boolean }>('/auth/forgot-password', { email }, { anonymous: true }),
   resetPassword: (input: { token: string; newPassword: string }) =>

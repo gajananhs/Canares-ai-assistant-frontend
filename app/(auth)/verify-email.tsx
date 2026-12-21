@@ -1,0 +1,124 @@
+import React, { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/Text';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { ApiError } from '../../src/api/client';
+import { auth as authApi } from '../../src/api/endpoints';
+import { useAuth } from '../../src/auth/AuthContext';
+import { ArrowAction, AuthLink, AuthLinks, AuthNote, AuthShell, LineField } from '../../src/components/AuthShell';
+import { routeAfterSignIn } from '../permissions-onboarding';
+import { colors, spacing } from '../../src/theme';
+
+/**
+ * Where sign-up lands right after creating the account (register.tsx), and
+ * reachable again later from Settings for anyone who skipped it. The account
+ * already works without this — the backend doesn't gate login on
+ * emailVerified, only register() emails a 6-digit code and marks the
+ * account unverified — so this screen nudges rather than blocks: "Skip for
+ * now" always works, same as closing the app without entering the code
+ * would. Not inside the (auth) group's sign-in/sign-up flow only: the
+ * person is already signed in by the time they see this (signUp() in
+ * AuthContext persists the session straight after register() returns).
+ */
+export default function VerifyEmail() {
+  const router = useRouter();
+  const { refreshUser } = useAuth();
+  const params = useLocalSearchParams<{ email?: string | string[] }>();
+  const email = (Array.isArray(params.email) ? params.email[0] : params.email) ?? '';
+
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [devHint, setDevHint] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  async function proceed() {
+    router.replace(await routeAfterSignIn());
+  }
+
+  async function verify() {
+    setError(null);
+    if (code.trim().length < 6) {
+      setError('Enter the 6-digit code from your email.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await authApi.verifyEmail({ email, code: code.trim() });
+      await refreshUser().catch(() => undefined); // best-effort — emailVerified just shows in Settings
+      setDone(true);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'That code is incorrect or has expired.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resend() {
+    setError(null);
+    setDevHint(null);
+    setResending(true);
+    try {
+      const result = await authApi.resendVerification(email);
+      if (result.verificationHint) setDevHint(result.verificationHint.otpCode);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not resend the code.');
+    } finally {
+      setResending(false);
+    }
+  }
+
+  return (
+    <AuthShell headline={['Verify', 'your email']} onBack={proceed}>
+      <AuthNote message={error} />
+      {done ? (
+        <>
+          <AuthNote tone="info" message="Email verified — you're all set." />
+          <ArrowAction title="Continue" onPress={proceed} />
+        </>
+      ) : (
+        <>
+          <Text style={styles.sentTo}>
+            {email ? `We sent a 6-digit code to ${email}.` : 'We sent a 6-digit code to your email.'}
+          </Text>
+          {devHint ? (
+            <View style={styles.devNote}>
+              <Text style={styles.devNoteText}>
+                SMTP isn't sending mail yet on the backend, so nothing actually went out — here's the code instead:{' '}
+                {devHint}
+              </Text>
+            </View>
+          ) : null}
+          <LineField
+            label="Verification code"
+            value={code}
+            onChangeText={setCode}
+            placeholder="123456"
+            keyboardType="number-pad"
+            inputMode="numeric"
+            maxLength={6}
+            onSubmitEditing={verify}
+            returnKeyType="go"
+          />
+          <ArrowAction title="Verify" onPress={verify} loading={busy} />
+          <AuthLinks>
+            <AuthLink title="Resend code" onPress={resend} busy={resending} />
+            <AuthLink title="Skip for now" onPress={proceed} />
+          </AuthLinks>
+        </>
+      )}
+    </AuthShell>
+  );
+}
+
+const styles = StyleSheet.create({
+  sentTo: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginBottom: spacing.lg },
+  devNote: {
+    backgroundColor: colors.warningSoft,
+    borderRadius: 10,
+    padding: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  devNoteText: { fontSize: 13, lineHeight: 18, color: colors.warningText },
+});
