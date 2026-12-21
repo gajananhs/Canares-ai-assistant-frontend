@@ -13,6 +13,7 @@ import {
   Switch,
   View,
 } from 'react-native';
+import Svg, { Line, Path } from 'react-native-svg';
 import { Text } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
@@ -62,6 +63,25 @@ type Filter = 'all' | 'reminders' | 'events';
 /** How far the projected timeline reaches. */
 const WINDOW_BACK_DAYS = 1;
 const WINDOW_FORWARD_DAYS = 120;
+
+/** Plain outline trash can, for the bulk-delete bar shown during selection —
+ *  matches a phone's own alarm-list multi-select affordance. */
+function TrashGlyph({ size = 22, color = colors.text }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M5 7h14M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Line x1={10} y1={11} x2={10} y2={17} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Line x1={14} y1={11} x2={14} y2={17} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
 
 function notify(message: string) {
   if (Platform.OS === 'web') console.warn(message);
@@ -206,6 +226,63 @@ export default function Reminders() {
   );
 
   /**
+   * Long-press multi-select, same as a phone's own alarm list: long-press a
+   * row to start, "N selected" + Select all / Cancel up top, a Delete bar
+   * at the bottom. Only real (non-projected) reminders are selectable —
+   * events are read-only here (synced from Google Calendar, no delete API),
+   * and a projected repeat occurrence isn't its own row to delete, same
+   * reasoning ReminderRow already uses to hide Edit/Delete on those.
+   */
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  const selectableIds = useMemo(
+    () =>
+      filteredTimeline
+        .filter((item): item is Extract<TimelineItem, { kind: 'reminder' }> => item.kind === 'reminder' && !item.repeat)
+        .map((item) => entityId(item.reminder)),
+    [filteredTimeline]
+  );
+
+  function startSelecting(id: string) {
+    setSelectionMode(true);
+    setSelectedIds(new Set([id]));
+  }
+
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function cancelSelection() {
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+  }
+
+  function selectAll() {
+    setSelectedIds(new Set(selectableIds));
+  }
+
+  async function deleteSelected() {
+    if (selectedIds.size === 0) return;
+    setBulkDeleting(true);
+    try {
+      await Promise.all([...selectedIds].map((id) => remindersApi.remove(id)));
+      await data.reload({ silent: true });
+      cancelSelection();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Could not delete some reminders.');
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+
+  /**
    * Sets the reminder as an alarm in the phone's own Clock app, right away,
    * straight from the reply to the create call — not waiting on the push
    * notification that announces it, which can arrive late or not at all.
@@ -329,18 +406,34 @@ export default function Reminders() {
   return (
     <View style={styles.root}>
       {/* Centred, and a sibling of the FlatList rather than part of its
-          scrolling header, so it stays put while the cards scroll under it. */}
-      <View style={[styles.filterToggleBar, { maxWidth: contentWidth }]}>
-        <SegmentedToggle
-          options={[
-            { value: 'all', label: `All (${reminderCount + eventCount})` },
-            { value: 'reminders', label: `Reminders (${reminderCount})` },
-            { value: 'events', label: `Events (${eventCount})` },
-          ]}
-          value={filter}
-          onChange={setFilter}
-        />
-      </View>
+          scrolling header, so it stays put while the cards scroll under it.
+          Swapped for the selection header (Cancel / Select all / "N
+          selected") while a long-press has started multi-select. */}
+      {selectionMode ? (
+        <View style={[styles.selectionHeader, { maxWidth: contentWidth }]}>
+          <View style={styles.selectionHeaderTopRow}>
+            <Pressable accessibilityRole="button" onPress={cancelSelection} hitSlop={8}>
+              <Text style={styles.selectionHeaderAction}>Cancel</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={selectAll} hitSlop={8}>
+              <Text style={styles.selectionHeaderAction}>Select all</Text>
+            </Pressable>
+          </View>
+          <Text style={styles.selectionHeaderCount}>{selectedIds.size} selected</Text>
+        </View>
+      ) : (
+        <View style={[styles.filterToggleBar, { maxWidth: contentWidth }]}>
+          <SegmentedToggle
+            options={[
+              { value: 'all', label: `All (${reminderCount + eventCount})` },
+              { value: 'reminders', label: `Reminders (${reminderCount})` },
+              { value: 'events', label: `Events (${eventCount})` },
+            ]}
+            value={filter}
+            onChange={setFilter}
+          />
+        </View>
+      )}
       <FlatList
         style={{ flex: 1 }}
         contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 88 }]}
@@ -366,6 +459,10 @@ export default function Reminders() {
               onComplete={complete}
               onDelete={remove}
               onUpdate={update}
+              selectionMode={selectionMode}
+              selected={selectedIds.has(entityId(item.reminder))}
+              onLongPressSelect={() => startSelecting(entityId(item.reminder))}
+              onToggleSelect={() => toggleSelected(entityId(item.reminder))}
             />
           ) : (
             <EventRow event={item.event} at={item.at} end={item.end} repeat={item.repeat} allDay={item.allDay} />
@@ -373,14 +470,34 @@ export default function Reminders() {
         }
       />
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="New reminder"
-        onPress={openNew}
-        style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
-      >
-        <PlusIcon size={22} color={colors.blue500} />
-      </Pressable>
+      {selectionMode ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete selected reminders"
+          disabled={selectedIds.size === 0 || bulkDeleting}
+          onPress={() => void deleteSelected()}
+          style={({ pressed }) => [
+            styles.bulkDeleteBar,
+            { paddingBottom: spacing.md + spacing.xs },
+            (selectedIds.size === 0 || bulkDeleting) && styles.bulkDeleteBarDisabled,
+            pressed && selectedIds.size > 0 && !bulkDeleting && styles.bulkDeleteBarPressed,
+          ]}
+        >
+          <TrashGlyph size={22} color={selectedIds.size === 0 ? colors.textMuted : colors.danger} />
+          <Text style={[styles.bulkDeleteLabel, selectedIds.size === 0 && styles.bulkDeleteLabelMuted]}>
+            {bulkDeleting ? 'Deleting…' : 'Delete'}
+          </Text>
+        </Pressable>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New reminder"
+          onPress={openNew}
+          style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
+        >
+          <PlusIcon size={22} color={colors.blue500} />
+        </Pressable>
+      )}
 
       <Dialog
         visible={newOpen}
@@ -550,6 +667,10 @@ function ReminderRow({
   onComplete,
   onDelete,
   onUpdate,
+  selectionMode,
+  selected,
+  onLongPressSelect,
+  onToggleSelect,
 }: {
   reminder: Reminder;
   at: Date;
@@ -558,6 +679,10 @@ function ReminderRow({
   onComplete: (r: Reminder) => void;
   onDelete: (r: Reminder) => void;
   onUpdate: (r: Reminder, patch: Partial<Reminder>) => Promise<void>;
+  selectionMode?: boolean;
+  selected?: boolean;
+  onLongPressSelect?: () => void;
+  onToggleSelect?: () => void;
 }) {
   const done = reminder.status === 'completed';
   const [editing, setEditing] = useState(false);
@@ -647,16 +772,31 @@ function ReminderRow({
   const recurrenceSuffix =
     reminder.recurrenceRule && reminder.recurrenceRule !== 'none' ? ` • repeats ${reminder.recurrenceRule}` : '';
 
+  // Projected repeat occurrences aren't their own stored row, so they take
+  // no part in selection — same reasoning that already hides their Edit/
+  // Delete below. A plain View for those, same as before; only the real,
+  // selectable occurrence becomes a Pressable.
   return (
-    <View style={styles.card}>
+    <Pressable
+      disabled={repeat}
+      delayLongPress={350}
+      onLongPress={repeat ? undefined : onLongPressSelect}
+      onPress={!repeat && selectionMode ? onToggleSelect : undefined}
+      style={({ pressed }) => [styles.card, pressed && selectionMode && styles.cardPressed]}
+    >
       <View style={styles.cardTop}>
         <View style={styles.timeBlock}>
           <Text style={styles.timeMain}>{time.main}</Text>
           {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
         </View>
-        {!repeat && done ? (
+        {!repeat && done && !selectionMode ? (
           <View style={styles.doneBadge}>
             <Text style={styles.doneBadgeText}>✓ Done</Text>
+          </View>
+        ) : null}
+        {!repeat && selectionMode ? (
+          <View style={[styles.selectCheckbox, selected && styles.selectCheckboxChecked]}>
+            {selected ? <Text style={styles.selectCheckmark}>✓</Text> : null}
           </View>
         ) : null}
       </View>
@@ -671,8 +811,9 @@ function ReminderRow({
         </Text>
         {/* Edit and Delete act on the whole series, so they belong on the
             stored occurrence only — repeating them on every projected date
-            would imply a per-occurrence action the backend does not support. */}
-        {repeat ? null : (
+            would imply a per-occurrence action the backend does not support.
+            Hidden during selection too: the row itself is the control then. */}
+        {repeat || selectionMode ? null : (
           <View style={styles.cardActions}>
             {done ? null : (
               <Pressable onPress={() => onComplete(reminder)} style={styles.action}>
@@ -688,7 +829,7 @@ function ReminderRow({
           </View>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -850,4 +991,54 @@ const styles = StyleSheet.create({
   action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.xs },
   actionText: { ...type.small, color: colors.blue500, fontWeight: '600' },
   actionDanger: { color: colors.danger },
+  cardPressed: { backgroundColor: colors.surfaceAlt },
+  /** The "Cancel / Select all" + "N selected" header shown instead of the
+   *  filter toggle while a long-press has started multi-select — same slot,
+   *  same width, so nothing else on the screen shifts around it. */
+  selectionHeader: {
+    width: '100%',
+    alignSelf: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    backgroundColor: colors.page,
+  },
+  selectionHeaderTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  selectionHeaderAction: { ...type.body, fontSize: 16, fontWeight: '600', color: colors.danger },
+  selectionHeaderCount: { ...type.h2, fontSize: 24, fontWeight: '700', color: colors.text, marginTop: spacing.md },
+  /** A plain square that fills red with a check mark once selected — same
+   *  shape a phone's own multi-select list uses, sat where the "Done"
+   *  badge normally shows. */
+  selectCheckbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectCheckboxChecked: { backgroundColor: colors.danger, borderColor: colors.danger },
+  selectCheckmark: { fontSize: 15, lineHeight: 17, fontWeight: '700', color: colors.textOnDark },
+  /** Replaces the FAB while selecting — a full-width bar instead of a round
+   *  button, the same spot a phone's own alarm list puts its Delete action
+   *  during multi-select. */
+  bulkDeleteBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSoft,
+  },
+  bulkDeleteBarPressed: { backgroundColor: colors.surfaceAlt },
+  bulkDeleteBarDisabled: { opacity: 0.6 },
+  bulkDeleteLabel: { ...type.body, fontSize: 15, fontWeight: '600', color: colors.danger },
+  bulkDeleteLabelMuted: { color: colors.textMuted },
 });
