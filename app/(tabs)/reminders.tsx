@@ -855,25 +855,27 @@ function ReminderRow({
           <Text style={styles.timeMain}>{time.main}</Text>
           {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
         </View>
-        {!repeat && done && !selectionMode ? (
-          <View style={styles.doneBadge}>
-            <Text style={styles.doneBadgeText}>✓ Done</Text>
-          </View>
-        ) : null}
+        {/* The bill-category tag (EMI/Insurance/Utility bill) sits at the
+            card's top right, next to the time, rather than in its own row
+            underneath — selection's checkbox and the Done badge take that
+            same corner and win when they apply. */}
         {!repeat && selectionMode ? (
           <View style={[styles.selectCheckbox, selected && styles.selectCheckboxChecked]}>
             {selected ? <Text style={styles.selectCheckmark}>✓</Text> : null}
           </View>
-        ) : null}
-      </View>
-      {reminder.callEscalationEnabled || (reminder.category && reminder.category !== 'general') ? (
-        <View style={styles.badgeRow}>
+        ) : !repeat && done ? (
+          <View style={styles.doneBadge}>
+            <Text style={styles.doneBadgeText}>✓ Done</Text>
+          </View>
+        ) : (
           <CategoryTag category={reminder.category} />
-          {reminder.callEscalationEnabled ? (
-            <View style={styles.callBadge}>
-              <Text style={styles.callBadgeText}>📞 Calls if missed</Text>
-            </View>
-          ) : null}
+        )}
+      </View>
+      {reminder.callEscalationEnabled ? (
+        <View style={styles.badgeRow}>
+          <View style={styles.callBadge}>
+            <Text style={styles.callBadgeText}>📞 Calls if missed</Text>
+          </View>
         </View>
       ) : null}
       <View style={styles.cardBottom}>
