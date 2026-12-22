@@ -133,6 +133,20 @@ export function MailIcon({ color = colors.textMuted, size = 16 }: { color?: stri
   );
 }
 
+/** The small outline handset glyph in front of the phone field — same
+ *  stroke weight/size as MailIcon so the two fields read as one family. */
+export function PhoneFieldIcon({ color = colors.textMuted, size = 16 }: { color?: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8}>
+      <Path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M4.5 4h3l1.5 4-2 1.5a12 12 0 006 6l1.5-2 4 1.5v3a1.5 1.5 0 01-1.6 1.5A16 16 0 013 5.6 1.5 1.5 0 014.5 4z"
+      />
+    </Svg>
+  );
+}
+
 export function CardField({
   label,
   error,
