@@ -186,8 +186,10 @@ export interface CalendarConnection {
 }
 
 export interface CalendarConnectionsResponse {
-  /** False when the backend has no GOOGLE_OAUTH_* credentials set. */
+  /** False when the backend has no GOOGLE_OAUTH_* credentials set — the browser-redirect flow. */
   googleOAuthConfigured: boolean;
+  /** False when the backend has no GOOGLE_SIGNIN_WEB_CLIENT_* credentials set — the native flow. */
+  googleSigninConfigured: boolean;
   connections: CalendarConnection[];
 }
 

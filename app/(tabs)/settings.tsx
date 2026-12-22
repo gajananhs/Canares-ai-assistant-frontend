@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AppState, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text, TextInput } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
@@ -13,6 +13,7 @@ import {
 } from '../../src/api/endpoints';
 import type { CalendarConnectionsResponse, WhatsappLink } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
+import { connectGoogleCalendar } from '../../src/auth/useGoogleCalendarConnect';
 import { Body, Button, Card, ErrorNote, H2, IconTile, Loading, Pill } from '../../src/components/ui';
 import { hasLocallyRegisteredPushToken, registerForPushNotifications } from '../../src/lib/pushNotifications';
 import {
@@ -696,18 +697,28 @@ function GoogleCalendarCard() {
 
   const list = info?.connections ?? [];
   const connection = list.find((c) => c.provider === 'google' && c.status === 'active') ?? null;
-  const configured = !!info?.googleOAuthConfigured;
+  // Which flag gates "connect" depends on which flow this platform actually
+  // uses (see useGoogleCalendarConnect): native goes through
+  // GOOGLE_SIGNIN_WEB_CLIENT_*, web through the separate GOOGLE_OAUTH_*
+  // client.
+  const configured = Platform.OS === 'web' ? !!info?.googleOAuthConfigured : !!info?.googleSigninConfigured;
 
-  /** Starts Google's consent flow; the backend handles the callback. */
+  /**
+   * On native, goes straight through the device's own Google account picker
+   * (see useGoogleCalendarConnect) and is done by the time this returns — no
+   * waiting on the person to come back from a browser. On web, there's no
+   * native picker to use, so it still opens Google's own consent page in a
+   * browser tab, same as before.
+   */
   async function connect() {
     setNote(null);
     setBusy(true);
     try {
-      const { authUrl } = await calendarApi.googleConnect();
-      await Linking.openURL(authUrl);
-      setNote('Finish the Google consent screen, then come back here.');
+      const { note, connection } = await connectGoogleCalendar();
+      setNote(note);
+      if (connection) refresh();
     } catch (err) {
-      setNote(err instanceof ApiError ? err.message : 'Could not start the Google connection.');
+      setNote(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Could not start the Google connection.');
     } finally {
       setBusy(false);
     }

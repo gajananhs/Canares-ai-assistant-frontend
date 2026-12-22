@@ -4,6 +4,7 @@ import type {
   AssistReply,
   AuthSession,
   PhoneOtpStartResult,
+  CalendarConnection,
   CalendarConnectionsResponse,
   CalendarEvent,
   CheckoutOrder,
@@ -256,8 +257,17 @@ export const calendar = {
    * one is NOT unwrapped to a bare list.
    */
   connections: () => api.get<CalendarConnectionsResponse>('/calendar/connections'),
-  /** Returns the Google consent URL to send the user to. */
+  /** Returns the Google consent URL to send the user to. Web only — see googleConnectNative. */
   googleConnect: () => api.get<{ authUrl: string }>('/calendar/google/connect'),
+  /**
+   * Native counterpart of googleConnect: hands the backend the serverAuthCode
+   * the device's own native Google account picker returned (see
+   * useGoogleCalendarConnect in src/auth), no browser involved.
+   */
+  googleConnectNative: (serverAuthCode: string) =>
+    api.post<{ connected: boolean; connection: CalendarConnection }>('/calendar/google/connect-native', {
+      serverAuthCode,
+    }),
   /** Queues a background pull from Google; returns 202 before it finishes. */
   sync: () => api.post<{ status: string; connectionId: string }>('/calendar/sync'),
 };
