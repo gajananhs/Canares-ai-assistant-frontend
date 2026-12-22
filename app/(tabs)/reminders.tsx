@@ -710,7 +710,23 @@ export default function Reminders() {
             miss it" is switched per reminder from its Edit form instead. */}
         {newMode === 'clock' ? (
           <>
-            <Text style={styles.nextLabel}>{describeNext(pickedTarget)}</Text>
+            <View style={styles.cardHeaderRow}>
+              <Text style={[styles.nextLabel, styles.cardHeaderTime]}>{describeNext(pickedTarget)}</Text>
+              <View style={styles.categoryTopRow}>
+                <FilterChip label="General" active={newCategory === 'general'} onPress={() => setNewCategory('general')} />
+                <FilterChip label="EMI" active={newCategory === 'emi'} onPress={() => setNewCategory('emi')} />
+                <FilterChip
+                  label="Insurance"
+                  active={newCategory === 'insurance'}
+                  onPress={() => setNewCategory('insurance')}
+                />
+                <FilterChip
+                  label="Utility bill"
+                  active={newCategory === 'utility'}
+                  onPress={() => setNewCategory('utility')}
+                />
+              </View>
+            </View>
             <View style={styles.wheelRow}>
               <WheelColumn data={HOURS} index={pickerHour} onChange={setPickerHour} width={64} />
               <WheelColumn data={MINUTES} index={pickerMinute} onChange={setPickerMinute} width={64} />
@@ -725,19 +741,27 @@ export default function Reminders() {
               <FilterChip label="Monthly" active={newRecurrence === 'monthly'} onPress={() => setNewRecurrence('monthly')} />
             </View>
             <Field label="Reminder name" value={newTitle} onChangeText={setNewTitle} placeholder="Call Ramji" />
-            <Text style={styles.categoryLabel}>Category</Text>
-            <View style={styles.filterRow}>
-              <FilterChip label="General" active={newCategory === 'general'} onPress={() => setNewCategory('general')} />
-              <FilterChip label="EMI" active={newCategory === 'emi'} onPress={() => setNewCategory('emi')} />
-              <FilterChip label="Insurance" active={newCategory === 'insurance'} onPress={() => setNewCategory('insurance')} />
-              <FilterChip label="Utility bill" active={newCategory === 'utility'} onPress={() => setNewCategory('utility')} />
-            </View>
             <Pressable onPress={() => setNewMode('text')}>
               <Text style={styles.switchModeLink}>Describe it in words instead</Text>
             </Pressable>
           </>
         ) : (
           <>
+            <View style={styles.categoryTopRow}>
+              <FilterChip label="General" active={newCategory === 'general'} onPress={() => setNewCategory('general')} />
+              <FilterChip label="EMI" active={newCategory === 'emi'} onPress={() => setNewCategory('emi')} />
+              <FilterChip
+                label="Insurance"
+                active={newCategory === 'insurance'}
+                onPress={() => setNewCategory('insurance')}
+              />
+              <FilterChip
+                label="Utility bill"
+                active={newCategory === 'utility'}
+                onPress={() => setNewCategory('utility')}
+              />
+            </View>
+            <Text style={styles.categoryHint}>Guessed from your words if you leave this on General</Text>
             <Field
               label="Reminder"
               value={text}
@@ -746,13 +770,6 @@ export default function Reminders() {
               onSubmitEditing={createFromNaturalText}
               returnKeyType="done"
             />
-            <Text style={styles.categoryLabel}>Category (guessed from your words if you leave this)</Text>
-            <View style={styles.filterRow}>
-              <FilterChip label="General" active={newCategory === 'general'} onPress={() => setNewCategory('general')} />
-              <FilterChip label="EMI" active={newCategory === 'emi'} onPress={() => setNewCategory('emi')} />
-              <FilterChip label="Insurance" active={newCategory === 'insurance'} onPress={() => setNewCategory('insurance')} />
-              <FilterChip label="Utility bill" active={newCategory === 'utility'} onPress={() => setNewCategory('utility')} />
-            </View>
             <Pressable onPress={() => setNewMode('clock')}>
               <Text style={styles.switchModeLink}>Set an exact time instead</Text>
             </Pressable>
@@ -783,7 +800,23 @@ export default function Reminders() {
         <ErrorNote message={editError} />
         {editMode === 'clock' ? (
           <>
-            <Text style={styles.nextLabel}>{describeNext(editPickedTarget)}</Text>
+            <View style={styles.cardHeaderRow}>
+              <Text style={[styles.nextLabel, styles.cardHeaderTime]}>{describeNext(editPickedTarget)}</Text>
+              <View style={styles.categoryTopRow}>
+                <FilterChip label="General" active={editCategory === 'general'} onPress={() => setEditCategory('general')} />
+                <FilterChip label="EMI" active={editCategory === 'emi'} onPress={() => setEditCategory('emi')} />
+                <FilterChip
+                  label="Insurance"
+                  active={editCategory === 'insurance'}
+                  onPress={() => setEditCategory('insurance')}
+                />
+                <FilterChip
+                  label="Utility bill"
+                  active={editCategory === 'utility'}
+                  onPress={() => setEditCategory('utility')}
+                />
+              </View>
+            </View>
             <View style={styles.wheelRow}>
               <WheelColumn data={HOURS} index={editPickerHour} onChange={setEditPickerHour} width={64} />
               <WheelColumn data={MINUTES} index={editPickerMinute} onChange={setEditPickerMinute} width={64} />
@@ -806,21 +839,6 @@ export default function Reminders() {
               />
             </View>
             <Field label="Reminder name" value={editTitle} onChangeText={setEditTitle} placeholder="Call Ramji" />
-            <Text style={styles.categoryLabel}>Category</Text>
-            <View style={styles.filterRow}>
-              <FilterChip label="General" active={editCategory === 'general'} onPress={() => setEditCategory('general')} />
-              <FilterChip label="EMI" active={editCategory === 'emi'} onPress={() => setEditCategory('emi')} />
-              <FilterChip
-                label="Insurance"
-                active={editCategory === 'insurance'}
-                onPress={() => setEditCategory('insurance')}
-              />
-              <FilterChip
-                label="Utility bill"
-                active={editCategory === 'utility'}
-                onPress={() => setEditCategory('utility')}
-              />
-            </View>
             <View style={styles.escalationRow}>
               <View style={styles.escalationLabelBlock}>
                 <Text style={styles.escalationLabel}>Call me if I miss it</Text>
@@ -839,6 +857,20 @@ export default function Reminders() {
           </>
         ) : (
           <>
+            <View style={styles.categoryTopRow}>
+              <FilterChip label="General" active={editCategory === 'general'} onPress={() => setEditCategory('general')} />
+              <FilterChip label="EMI" active={editCategory === 'emi'} onPress={() => setEditCategory('emi')} />
+              <FilterChip
+                label="Insurance"
+                active={editCategory === 'insurance'}
+                onPress={() => setEditCategory('insurance')}
+              />
+              <FilterChip
+                label="Utility bill"
+                active={editCategory === 'utility'}
+                onPress={() => setEditCategory('utility')}
+              />
+            </View>
             <Field
               label="Reminder"
               value={editTitle}
@@ -853,21 +885,6 @@ export default function Reminders() {
               onSubmitEditing={saveEditFromText}
               returnKeyType="done"
             />
-            <Text style={styles.categoryLabel}>Category</Text>
-            <View style={styles.filterRow}>
-              <FilterChip label="General" active={editCategory === 'general'} onPress={() => setEditCategory('general')} />
-              <FilterChip label="EMI" active={editCategory === 'emi'} onPress={() => setEditCategory('emi')} />
-              <FilterChip
-                label="Insurance"
-                active={editCategory === 'insurance'}
-                onPress={() => setEditCategory('insurance')}
-              />
-              <FilterChip
-                label="Utility bill"
-                active={editCategory === 'utility'}
-                onPress={() => setEditCategory('utility')}
-              />
-            </View>
             <View style={styles.escalationRow}>
               <View style={styles.escalationLabelBlock}>
                 <Text style={styles.escalationLabel}>Call me if I miss it</Text>
@@ -1209,7 +1226,27 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
   },
   categoryTagText: { ...type.small, fontWeight: '700' },
-  categoryLabel: { ...type.small, fontWeight: '700', color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  /** Puts the time-picker dialog's category chips in its top-right corner,
+   *  level with the "next occurrence" summary text instead of in their own
+   *  labeled section below the time wheel and name field. nextLabel keeps
+   *  its own styling; cardHeaderTime only trims its bottom margin so it
+   *  doesn't throw off the row's vertical centering. */
+  cardHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  cardHeaderTime: { flex: 1, marginBottom: 0 },
+  categoryTopRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end',
+    gap: 6,
+    marginBottom: spacing.md,
+  },
+  categoryHint: { ...type.small, color: colors.textMuted, marginTop: -spacing.xs, marginBottom: spacing.sm },
   /** Floating "new reminder" action — same round-FAB convention used on
    *  Notes, WhatsApp, Calls and Documents, bottom-right above the tab bar. */
   fab: {
