@@ -20,7 +20,7 @@ import {
 import { Text, TextInput } from '../../src/components/Text';
 import Svg, { Path } from 'react-native-svg';
 import Markdown from 'react-native-markdown-display';
-import { useFocusEffect, useNavigation } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { agent as agentApi, documents as documentsApi } from '../../src/api/endpoints';
 import { ApiError } from '../../src/api/client';
@@ -922,6 +922,17 @@ export default function Assistant() {
   const threadKey = userScopedKey(THREAD_ID_KEY_BASE, user?.id ?? null);
   const voiceKey = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
   const contentWidth = useContentWidth();
+  /** Set when the Documents tab's "swipe a card right" hands this screen an
+   *  already-uploaded document to attach — see the effect near
+   *  pollAttachmentStatus below, which turns these into the same
+   *  `attachment` state `pickAndAttachDocument` would have produced. */
+  const attachParams = useLocalSearchParams<{
+    attachDocId?: string;
+    attachDocName?: string;
+    attachDocMime?: string;
+    attachDocSize?: string;
+    attachDocStatus?: string;
+  }>();
 
   const [mode, setMode] = useState<'chat' | 'history'>('chat');
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -1024,6 +1035,50 @@ export default function Assistant() {
     stopAttachmentPoll();
     setAttachment(null);
   }
+
+  /** Swiping a document card right, on the Documents tab, lands here with
+   *  attachDoc* params carrying a document that's already uploaded (and
+   *  possibly already processed) — this turns those into the same
+   *  `attachment` state a fresh pick from this screen would produce,
+   *  without re-uploading anything. Guarded by a ref (not by clearing the
+   *  params) so it fires once per hand-off even though the params stay in
+   *  the URL after being read. */
+  const consumedAttachDocIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const documentId = attachParams.attachDocId;
+    if (!documentId || consumedAttachDocIdRef.current === documentId) return;
+    consumedAttachDocIdRef.current = documentId;
+
+    const name = attachParams.attachDocName || 'Document';
+    const mimeType = attachParams.attachDocMime || undefined;
+    const size = attachParams.attachDocSize ? Number(attachParams.attachDocSize) : undefined;
+    const status = attachParams.attachDocStatus;
+
+    stopAttachmentPoll();
+    if (status === 'completed') {
+      setAttachment({ name, mimeType, size, status: 'ready', progress: null, documentId, error: null });
+    } else if (status === 'failed') {
+      setAttachment({
+        name,
+        mimeType,
+        size,
+        status: 'failed',
+        progress: null,
+        documentId,
+        error: 'Processing failed. Try attaching it again.',
+      });
+    } else {
+      setAttachment({ name, mimeType, size, status: 'processing', progress: null, documentId, error: null });
+      pollAttachmentStatus(documentId);
+    }
+    inputRef.current?.focus();
+  }, [
+    attachParams.attachDocId,
+    attachParams.attachDocName,
+    attachParams.attachDocMime,
+    attachParams.attachDocSize,
+    attachParams.attachDocStatus,
+  ]);
 
   /** Picks a file and uploads it right from this composer — same endpoint
    *  and OCR/extraction pipeline the Documents tab uses, just without
