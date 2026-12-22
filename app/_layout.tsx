@@ -4,10 +4,24 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as WebBrowser from 'expo-web-browser';
 import { AuthProvider } from '../src/auth/AuthContext';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { NotificationAlerts } from '../src/components/NotificationAlerts';
 import { colors } from '../src/theme';
+
+/**
+ * On web, Google's "Sign in with Google" popup lands on this site's bare
+ * origin (the registered redirect URI — see src/auth/useGoogleSignIn.ts),
+ * which the root route ("/") then routes onward from based on auth state —
+ * not necessarily to the login/register screen that started the popup. This
+ * call is what notices "I'm the auth popup" and hands the result back to the
+ * window that opened it, then closes itself; it has to run on every route,
+ * not just login/register, since the popup may land somewhere else first.
+ * It's a no-op outside that popup context, so calling it here unconditionally
+ * is safe.
+ */
+WebBrowser.maybeCompleteAuthSession();
 
 export default function RootLayout() {
   return (
