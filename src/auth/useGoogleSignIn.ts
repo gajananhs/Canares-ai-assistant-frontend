@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
+import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
+import * as AuthSession from 'expo-auth-session';
 import * as Google from 'expo-auth-session/providers/google';
 
 /**
@@ -28,6 +30,21 @@ export function useGoogleSignIn() {
   const androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
   const configured = Boolean(webClientId || androidClientId);
 
+  // On native, the Android OAuth client has no "Authorized redirect URI" to
+  // register in Google Cloud (that field only exists for Web clients) — the
+  // provider's own default redirect (`<package name>:/oauthredirect`) relies
+  // on an intent filter for that exact scheme, which this app doesn't have.
+  // The app *does* already have one for its own `scheme` ("canaresai", set
+  // in app.config.js), so pointing the redirect there is what lets Chrome's
+  // custom tab hand control back to the app instead of stranding the user in
+  // the browser after they approve the Google sign-in. Leave it unset on
+  // web: the default there (the page's own origin, no path) is what's
+  // registered on the Web OAuth client's "Authorized redirect URIs".
+  const nativeRedirectUri = useMemo(
+    () => (Platform.OS === 'web' ? undefined : AuthSession.makeRedirectUri({ scheme: 'canaresai', path: 'oauthredirect' })),
+    []
+  );
+
   // expo-auth-session's Google provider throws during render (not just when
   // prompted) if the client ID for the *current* platform is `undefined` —
   // it wants an empty string instead before real IDs are configured. Falling
@@ -37,6 +54,7 @@ export function useGoogleSignIn() {
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     webClientId: webClientId ?? '',
     androidClientId: androidClientId ?? '',
+    ...(nativeRedirectUri ? { redirectUri: nativeRedirectUri } : {}),
   });
 
   const idToken = useMemo(
