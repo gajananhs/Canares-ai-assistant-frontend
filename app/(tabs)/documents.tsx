@@ -522,8 +522,8 @@ export default function Documents() {
               key={id}
               delayLongPress={350}
               onLongPress={() => startSelecting(id)}
-              onPress={selectionMode ? () => toggleSelected(id) : undefined}
-              style={({ pressed }) => [styles.row, pressed && selectionMode && styles.rowPressed]}
+              onPress={selectionMode ? () => toggleSelected(id) : () => view(doc)}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             >
               {selectionMode ? (
                 <View style={[styles.selectCheckbox, selected && styles.selectCheckboxChecked]}>
@@ -558,17 +558,37 @@ export default function Documents() {
                 ) : null}
                 {selectionMode ? null : (
                 <View style={styles.rowActions}>
-                  <Text style={styles.action} onPress={() => view(doc)}>
+                  {/* The card itself now opens the file on tap too (same
+                      view() call), but these stay as their own targets —
+                      stopPropagation keeps a tap here from also re-firing
+                      the card's own onPress underneath it (matters on web,
+                      where touches bubble unlike native's responder system). */}
+                  <Text
+                    style={styles.action}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      view(doc);
+                    }}
+                  >
                     {viewingId === entityId(doc) ? 'Opening…' : 'View'}
                   </Text>
                   {doc.status === 'failed' ? (
-                    <Text style={styles.action} onPress={() => retryProcessing(doc)}>
+                    <Text
+                      style={styles.action}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        retryProcessing(doc);
+                      }}
+                    >
                       {retryingId === entityId(doc) ? 'Retrying…' : 'Retry processing'}
                     </Text>
                   ) : (
                     <Text
                       style={[styles.action, doc.status !== 'completed' && styles.actionDisabled]}
-                      onPress={() => (doc.status === 'completed' ? analyze(doc) : undefined)}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        if (doc.status === 'completed') analyze(doc);
+                      }}
                     >
                       {analyses[entityId(doc)]?.state === 'done' ? 'Re-analyze' : 'Analyze'}
                     </Text>
@@ -578,18 +598,36 @@ export default function Documents() {
                       uploaded before image reading worked, or one whose
                       description came out thin. */}
                   {doc.status === 'completed' && (doc.mimeType ?? '').startsWith('image/') ? (
-                    <Text style={styles.action} onPress={() => retryProcessing(doc)}>
+                    <Text
+                      style={styles.action}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        retryProcessing(doc);
+                      }}
+                    >
                       {retryingId === entityId(doc) ? 'Reading…' : 'Re-read'}
                     </Text>
                   ) : null}
-                  <Text style={[styles.action, styles.actionDanger]} onPress={() => remove(doc)}>
+                  <Text
+                    style={[styles.action, styles.actionDanger]}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      remove(doc);
+                    }}
+                  >
                     Delete
                   </Text>
                 </View>
                 )}
 
                 {selectionMode ? null : analyses[entityId(doc)] ? (
-                  <View style={styles.analysis}>
+                  // Pressable, not View, purely to absorb taps here (text
+                  // selection, the ask box, the Ask button) so they don't
+                  // bubble up to the card's own onPress and reopen the file
+                  // underneath whatever was actually tapped — matters on
+                  // web, where clicks bubble unlike native's responder
+                  // system.
+                  <Pressable style={styles.analysis} onPress={(e) => e.stopPropagation()}>
                     {analyses[entityId(doc)]?.state === 'working' ? (
                       <Text style={styles.analysisMeta}>Asking the assistant…</Text>
                     ) : null}
@@ -625,7 +663,7 @@ export default function Documents() {
                         />
                       </View>
                     ) : null}
-                  </View>
+                  </Pressable>
                 ) : null}
               </View>
               {doc.status ? (
