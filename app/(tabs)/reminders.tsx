@@ -27,7 +27,6 @@ import {
 import {
   Button,
   Dialog,
-  Empty,
   ErrorNote,
   Field,
   Loading,
@@ -490,9 +489,6 @@ export default function Reminders() {
              Google Calendar live in Settings. */
           <ErrorNote message={data.error ?? data.data?.calendarError ?? null} />
         }
-        ListEmptyComponent={
-          <Empty title="Nothing scheduled" />
-        }
         renderItem={({ item }) =>
           item.kind === 'reminder' ? (
             <ReminderRow
@@ -840,16 +836,19 @@ function ReminderRow({
     reminder.recurrenceRule && reminder.recurrenceRule !== 'none' ? ` • repeats ${reminder.recurrenceRule}` : '';
 
   // Projected repeat occurrences aren't their own stored row, so they take
-  // no part in selection — same reasoning that already hides their Edit/
-  // Delete below. A plain View for those, same as before; only the real,
-  // selectable occurrence becomes a Pressable.
+  // no part in selection or editing — same reasoning that already hid
+  // their Edit/Delete buttons before those were dropped. A plain View for
+  // those, same as before; only the real, selectable occurrence becomes a
+  // Pressable, and tapping it opens the inline edit form directly — no
+  // separate Edit button any more, selection's own tap-to-toggle takes
+  // over only once a long press has started it.
   return (
     <Pressable
       disabled={repeat}
       delayLongPress={350}
       onLongPress={repeat ? undefined : onLongPressSelect}
-      onPress={!repeat && selectionMode ? onToggleSelect : undefined}
-      style={({ pressed }) => [styles.card, pressed && selectionMode && styles.cardPressed]}
+      onPress={repeat ? undefined : selectionMode ? onToggleSelect : startEdit}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
       <View style={styles.cardTop}>
         <View style={styles.timeBlock}>
@@ -881,25 +880,6 @@ function ReminderRow({
         <Text style={styles.cardMeta} numberOfLines={2}>
           {cardDateLabel(at, false)} • {reminder.title} • Reminder{recurrenceSuffix}
         </Text>
-        {/* Edit and Delete act on the whole series, so they belong on the
-            stored occurrence only — repeating them on every projected date
-            would imply a per-occurrence action the backend does not support.
-            Hidden during selection too: the row itself is the control then. */}
-        {repeat || selectionMode ? null : (
-          <View style={styles.cardActions}>
-            {done ? null : (
-              <Pressable onPress={() => onComplete(reminder)} style={styles.action}>
-                <Text style={styles.actionText}>Done</Text>
-              </Pressable>
-            )}
-            <Pressable onPress={startEdit} style={styles.action}>
-              <Text style={styles.actionText}>Edit</Text>
-            </Pressable>
-            <Pressable onPress={() => onDelete(reminder)} style={styles.action}>
-              <Text style={[styles.actionText, styles.actionDanger]}>Delete</Text>
-            </Pressable>
-          </View>
-        )}
       </View>
     </Pressable>
   );
