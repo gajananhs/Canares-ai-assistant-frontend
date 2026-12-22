@@ -123,19 +123,17 @@ export default {
       typedRoutes: true,
     },
     icon: './assets/icon.png',
-    owner: 'jacksonmongbam121',
+    owner: 'hitman3753',
     extra: {
       router: {
         asyncRoutes: {
           web: true,
         },
       },
-      // Linked to the new EAS account/project created via `eas init`
-      // (replacing the old "jacksonmongbams-team" project, whose free-tier
-      // Android build quota was exhausted).
-      eas: {
-        projectId: '0eb96f34-e849-4941-8595-7fbb3df0dd1f',
-      },
+      // Previously linked to the "jacksonmongbam121" EAS account/project,
+      // whose free-tier Android build quota was exhausted; `eas init` fills
+      // in a fresh projectId here, under the "hitman3753" account above,
+      // once run.
     },
   },
 };
