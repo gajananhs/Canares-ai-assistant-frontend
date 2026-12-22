@@ -8,23 +8,16 @@ import {
   View,
 } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
-import { Text, TextInput } from '../../src/components/Text';
+import { Text } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { friendlyError } from '../../src/lib/errors';
-import {
-  ANALYSIS_PROMPT,
-  isMissingContext,
-  readAnswer,
-  readChatId,
-} from '../../src/lib/documentAnalysis';
 import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
-import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
+import { documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
 import { useNavigation } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {
-  Button,
   Empty,
   ErrorNote,
   FileExcelIcon,
@@ -42,7 +35,7 @@ import { describeError } from '../../src/lib/errorText';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
-import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
+import { colors, radius, shadow, spacing, type } from '../../src/theme';
 
 /**
  * The backend stores whatever the provider said, which for Gemini is a raw
@@ -111,13 +104,6 @@ export default function Documents() {
   const [uploading, setUploading] = useState(false);
   /** Fraction 0–1 while a file is actually transferring; null the rest of the time. */
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  /** Per-document analysis, keyed by document id. */
-  const [analyses, setAnalyses] = useState<
-    Record<string, { state: 'working' | 'done' | 'failed'; text?: string }>
-  >({});
-  const [chatIds, setChatIds] = useState<Record<string, string>>({});
-  const [questions, setQuestions] = useState<Record<string, string>>({});
-  const [viewingId, setViewingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<DocTypeFilter>('all');
@@ -236,13 +222,11 @@ export default function Documents() {
 
   /**
    * Re-runs extraction/summarization on the backend — for a document stuck
-   * in `failed`, or an image to be read afresh ("Re-read"). It is the
-   * existing, already-safe retry path (documentsService
-   * .triggerAnalysis → re-enqueues the same idempotent worker job that ran on
-   * upload; it clears and rewrites pages/chunks/analysis rather than
-   * appending to them, so running it again can't duplicate anything).
-   * Distinct from `analyze()` below, which only drives the document-chat
-   * Q&A and needs chunks that don't exist yet for a failed document.
+   * in `failed`. It is the existing, already-safe retry path
+   * (documentsService.triggerAnalysis → re-enqueues the same idempotent
+   * worker job that ran on upload; it clears and rewrites pages/chunks
+   * rather than appending to them, so running it again can't duplicate
+   * anything).
    */
   async function retryProcessing(doc: DocumentItem) {
     const id = entityId(doc);
@@ -251,95 +235,11 @@ export default function Documents() {
     setRetryingId(id);
     try {
       await documentsApi.analyze(id);
-      // Clear any stale "no text extracted yet" message from a previous
-      // chat-based Analyze attempt — the retry may fix exactly that.
-      setAnalyses((prev) => {
-        const { [id]: _drop, ...rest } = prev;
-        return rest;
-      });
       await list.reload({ silent: true });
     } catch (err) {
       setError(friendlyError(err, 'Could not restart processing for this document.'));
     } finally {
       setRetryingId(null);
-    }
-  }
-
-  /**
-   * Analysis runs through the assistant rather than the documents pipeline.
-   * The assistant answers from text chunks held in the database, so it still
-   * works after Render has wiped the uploaded file off the ephemeral disk —
-   * the failure that made the old Analyze button useless.
-   */
-  async function analyze(doc: DocumentItem) {
-    const id = entityId(doc);
-    setError(null);
-    setAnalyses((prev) => ({ ...prev, [id]: { state: 'working' } }));
-
-    try {
-      let chatId: string | null = chatIds[id] ?? null;
-      if (!chatId) {
-        const created = await documentChats.create({
-          documentId: id,
-          title: doc.originalName ?? doc.name ?? 'Document',
-        });
-        const openedId = readChatId(created);
-        if (!openedId) {
-          throw new ApiError(0, 'NO_CHAT', 'The assistant did not open a chat for this document.');
-        }
-        chatId = openedId;
-        setChatIds((prev) => ({ ...prev, [id]: openedId }));
-      }
-
-      const replied = await documentChats.ask(chatId, ANALYSIS_PROMPT);
-      const answer = readAnswer(replied);
-
-      if (!answer) {
-        setAnalyses((prev) => ({
-          ...prev,
-          [id]: { state: 'failed', text: 'The assistant replied with nothing readable.' },
-        }));
-        return;
-      }
-
-      setAnalyses((prev) => ({
-        ...prev,
-        [id]: isMissingContext(answer)
-          ? {
-              state: 'failed',
-              text: 'No text has been extracted from this document yet, so there is nothing for the assistant to read. Re-upload it if processing never finished.',
-            }
-          : { state: 'done', text: answer },
-      }));
-    } catch (err) {
-      setAnalyses((prev) => ({
-        ...prev,
-        [id]: { state: 'failed', text: friendlyError(err, 'The assistant could not analyse it.') },
-      }));
-    }
-  }
-
-  /** A follow-up question against the same document, in the same chat. */
-  async function askFollowUp(doc: DocumentItem) {
-    const id = entityId(doc);
-    const question = (questions[id] ?? '').trim();
-    const chatId = chatIds[id];
-    if (!question || !chatId) return;
-
-    setAnalyses((prev) => ({ ...prev, [id]: { state: 'working', text: prev[id]?.text } }));
-    try {
-      const replied = await documentChats.ask(chatId, question);
-      const answer = readAnswer(replied);
-      setQuestions((prev) => ({ ...prev, [id]: '' }));
-      setAnalyses((prev) => ({
-        ...prev,
-        [id]: { state: answer ? 'done' : 'failed', text: answer ?? 'The assistant replied with nothing readable.' },
-      }));
-    } catch (err) {
-      setAnalyses((prev) => ({
-        ...prev,
-        [id]: { state: 'failed', text: friendlyError(err, 'The assistant could not answer that.') },
-      }));
     }
   }
 
@@ -385,7 +285,6 @@ export default function Documents() {
   async function view(doc: DocumentItem) {
     const id = entityId(doc);
     setError(null);
-    setViewingId(id);
     try {
       const { blob, contentType, fileName } = await documentsApi.content(id);
       if (Platform.OS === 'web') {
@@ -431,8 +330,6 @@ export default function Documents() {
       setError(
         detail ? `Could not open the document. (${detail})` : friendlyError(err, 'Could not open the document.')
       );
-    } finally {
-      setViewingId(null);
     }
   }
 
@@ -556,22 +453,16 @@ export default function Documents() {
                 {doc.status === 'failed' && failureText(doc.errorMessage) ? (
                   <Text style={styles.rowError}>{failureText(doc.errorMessage)}</Text>
                 ) : null}
+                {/* View/Analyze/Re-read are gone — the card itself opens
+                    the file on tap (see the Pressable's own onPress), and
+                    the assistant Q&A entry point that Analyze used to open
+                    went with it. Retry processing (for a failed document)
+                    and Delete still have their own targets here —
+                    stopPropagation keeps a tap on them from also re-firing
+                    the card's own onPress underneath (matters on web, where
+                    touches bubble unlike native's responder system). */}
                 {selectionMode ? null : (
                 <View style={styles.rowActions}>
-                  {/* The card itself now opens the file on tap too (same
-                      view() call), but these stay as their own targets —
-                      stopPropagation keeps a tap here from also re-firing
-                      the card's own onPress underneath it (matters on web,
-                      where touches bubble unlike native's responder system). */}
-                  <Text
-                    style={styles.action}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      view(doc);
-                    }}
-                  >
-                    {viewingId === entityId(doc) ? 'Opening…' : 'View'}
-                  </Text>
                   {doc.status === 'failed' ? (
                     <Text
                       style={styles.action}
@@ -581,31 +472,6 @@ export default function Documents() {
                       }}
                     >
                       {retryingId === entityId(doc) ? 'Retrying…' : 'Retry processing'}
-                    </Text>
-                  ) : (
-                    <Text
-                      style={[styles.action, doc.status !== 'completed' && styles.actionDisabled]}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        if (doc.status === 'completed') analyze(doc);
-                      }}
-                    >
-                      {analyses[entityId(doc)]?.state === 'done' ? 'Re-analyze' : 'Analyze'}
-                    </Text>
-                  )}
-                  {/* An image is read by a vision model when it is uploaded;
-                      this runs that reading again — for a photo that was
-                      uploaded before image reading worked, or one whose
-                      description came out thin. */}
-                  {doc.status === 'completed' && (doc.mimeType ?? '').startsWith('image/') ? (
-                    <Text
-                      style={styles.action}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        retryProcessing(doc);
-                      }}
-                    >
-                      {retryingId === entityId(doc) ? 'Reading…' : 'Re-read'}
                     </Text>
                   ) : null}
                   <Text
@@ -619,52 +485,6 @@ export default function Documents() {
                   </Text>
                 </View>
                 )}
-
-                {selectionMode ? null : analyses[entityId(doc)] ? (
-                  // Pressable, not View, purely to absorb taps here (text
-                  // selection, the ask box, the Ask button) so they don't
-                  // bubble up to the card's own onPress and reopen the file
-                  // underneath whatever was actually tapped — matters on
-                  // web, where clicks bubble unlike native's responder
-                  // system.
-                  <Pressable style={styles.analysis} onPress={(e) => e.stopPropagation()}>
-                    {analyses[entityId(doc)]?.state === 'working' ? (
-                      <Text style={styles.analysisMeta}>Asking the assistant…</Text>
-                    ) : null}
-                    {analyses[entityId(doc)]?.text ? (
-                      <Text
-                        style={[
-                          styles.analysisText,
-                          analyses[entityId(doc)]?.state === 'failed' && styles.analysisFailed,
-                        ]}
-                      >
-                        {analyses[entityId(doc)]?.text}
-                      </Text>
-                    ) : null}
-
-                    {chatIds[entityId(doc)] && analyses[entityId(doc)]?.state !== 'working' ? (
-                      <View style={styles.askRow}>
-                        <TextInput
-                          style={styles.askInput}
-                          value={questions[entityId(doc)] ?? ''}
-                          onChangeText={(v: string) =>
-                            setQuestions((prev) => ({ ...prev, [entityId(doc)]: v }))
-                          }
-                          placeholder="Ask about this document"
-                          placeholderTextColor={colors.textMuted}
-                          onSubmitEditing={() => askFollowUp(doc)}
-                          returnKeyType="send"
-                        />
-                        <Button
-                          title="Ask"
-                          size="small"
-                          onPress={() => askFollowUp(doc)}
-                          disabled={!(questions[entityId(doc)] ?? '').trim()}
-                        />
-                      </View>
-                    ) : null}
-                  </Pressable>
-                ) : null}
               </View>
               {doc.status ? (
                 <Pill
@@ -723,28 +543,6 @@ export default function Documents() {
 }
 
 const styles = StyleSheet.create({
-  analysis: {
-    ...edge,
-    marginTop: spacing.sm,
-    padding: spacing.sm,
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.sm,
-    gap: spacing.sm,
-  },
-  analysisMeta: { ...type.small, color: colors.textMuted },
-  analysisText: { ...type.small, color: colors.text, lineHeight: 20 },
-  analysisFailed: { color: colors.dangerText },
-  askRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
-  askInput: {
-    ...edge,
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.sm,
-    color: colors.text,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
-    ...type.small,
-  },
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: {
@@ -761,7 +559,6 @@ const styles = StyleSheet.create({
   rowActions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.sm, justifyContent: 'flex-end' },
   action: { ...type.small, color: colors.blue500, fontWeight: '600' },
   actionDanger: { color: colors.danger },
-  actionDisabled: { color: colors.textMuted },
   progressWrap: { marginTop: spacing.sm, gap: 4 },
   progressTrack: {
     height: 6,
