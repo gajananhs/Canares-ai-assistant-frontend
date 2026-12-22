@@ -22,6 +22,7 @@ import {
   type CalendarEvent,
   type Reminder,
   type RecurrenceRule,
+  type ReminderCategory,
 } from '../../src/api/types';
 import {
   Button,
@@ -58,7 +59,29 @@ type TimelineItem =
       allDay: boolean;
     };
 
-type Filter = 'all' | 'reminders' | 'events';
+type Filter = 'all' | 'reminders' | 'bills' | 'events';
+
+/** Labels and square-cornered tag colours for each bill-type category —
+ *  "general" gets no badge at all, it's the default, unmarked case. */
+const CATEGORY_META: Record<Exclude<ReminderCategory, 'general'>, { label: string; soft: string; text: string }> = {
+  emi: { label: 'EMI', soft: colors.warningSoft, text: colors.warningText },
+  insurance: { label: 'Insurance', soft: colors.blue100, text: colors.blue500 },
+  utility: { label: 'Utility bill', soft: colors.successSoft, text: colors.successText },
+};
+
+/** Small square-cornered tag naming a reminder's bill category — matches
+ *  this app's "status tags, not soft pill badges" visual language. Renders
+ *  nothing for a "general" (or missing/unrecognised) category. */
+function CategoryTag({ category }: { category?: ReminderCategory }) {
+  if (!category || category === 'general') return null;
+  const meta = CATEGORY_META[category];
+  if (!meta) return null;
+  return (
+    <View style={[styles.categoryTag, { backgroundColor: meta.soft }]}>
+      <Text style={[styles.categoryTagText, { color: meta.text }]}>{meta.label}</Text>
+    </View>
+  );
+}
 
 /** How far the projected timeline reaches. */
 const WINDOW_BACK_DAYS = 1;
@@ -145,6 +168,7 @@ export default function Reminders() {
   const [newMode, setNewMode] = useState<'clock' | 'text'>('clock');
   const [newTitle, setNewTitle] = useState('');
   const [newRecurrence, setNewRecurrence] = useState<RecurrenceRule>('none');
+  const [newCategory, setNewCategory] = useState<ReminderCategory>('general');
   const [pickerHour, setPickerHour] = useState(7); // index into HOURS — 0 = "1"
   const [pickerMinute, setPickerMinute] = useState(0);
   const [pickerMeridiem, setPickerMeridiem] = useState(0); // 0 = AM, 1 = PM
@@ -220,10 +244,22 @@ export default function Reminders() {
 
   const reminderCount = useMemo(() => timeline.filter((i) => i.kind === 'reminder').length, [timeline]);
   const eventCount = useMemo(() => timeline.filter((i) => i.kind === 'event').length, [timeline]);
-  const filteredTimeline = useMemo(
-    () => (filter === 'all' ? timeline : timeline.filter((i) => i.kind === (filter === 'reminders' ? 'reminder' : 'event'))),
-    [timeline, filter]
+  /** EMI / insurance / utility reminders — segregated from everyday ("general") ones. */
+  const billCount = useMemo(
+    () => timeline.filter((i) => i.kind === 'reminder' && i.reminder.category && i.reminder.category !== 'general').length,
+    [timeline]
   );
+  const filteredTimeline = useMemo(() => {
+    if (filter === 'all') return timeline;
+    if (filter === 'events') return timeline.filter((i) => i.kind === 'event');
+    if (filter === 'bills') {
+      return timeline.filter(
+        (i): i is Extract<TimelineItem, { kind: 'reminder' }> =>
+          i.kind === 'reminder' && !!i.reminder.category && i.reminder.category !== 'general'
+      );
+    }
+    return timeline.filter((i) => i.kind === 'reminder');
+  }, [timeline, filter]);
 
   /**
    * Long-press multi-select, same as a phone's own alarm list: long-press a
@@ -315,6 +351,10 @@ export default function Reminders() {
         scheduledAtUtc: parsed.scheduledAtUtc,
         timezone: parsed.timezone ?? timezone,
         recurrenceRule: parsed.recurrenceRule ?? 'none',
+        // An explicit chip pick (anything but the neutral "General" default)
+        // always wins; otherwise fall back to Gemini's own read of the phrase
+        // (e.g. "pay the SBI EMI" -> emi).
+        category: newCategory !== 'general' ? newCategory : parsed.category ?? 'general',
         rawNaturalText: phrase,
       });
       setPhoneAlarm(created);
@@ -343,6 +383,7 @@ export default function Reminders() {
         scheduledAtUtc: target.toISOString(),
         timezone: deviceTimezone(),
         recurrenceRule: newRecurrence,
+        category: newCategory,
       });
       setPhoneAlarm(created);
       closeNew();
@@ -395,6 +436,7 @@ export default function Reminders() {
     setPickerMeridiem(soon.getHours() >= 12 ? 1 : 0);
     setNewTitle('');
     setNewRecurrence('none');
+    setNewCategory('general');
     setText('');
     setNewMode('clock');
     setFormError(null);
@@ -427,6 +469,7 @@ export default function Reminders() {
             options={[
               { value: 'all', label: `All (${reminderCount + eventCount})` },
               { value: 'reminders', label: `Reminders (${reminderCount})` },
+              { value: 'bills', label: `Bills (${billCount})` },
               { value: 'events', label: `Events (${eventCount})` },
             ]}
             value={filter}
@@ -535,6 +578,13 @@ export default function Reminders() {
               <FilterChip label="Monthly" active={newRecurrence === 'monthly'} onPress={() => setNewRecurrence('monthly')} />
             </View>
             <Field label="Reminder name" value={newTitle} onChangeText={setNewTitle} placeholder="Call Ramji" />
+            <Text style={styles.categoryLabel}>Category</Text>
+            <View style={styles.filterRow}>
+              <FilterChip label="General" active={newCategory === 'general'} onPress={() => setNewCategory('general')} />
+              <FilterChip label="EMI" active={newCategory === 'emi'} onPress={() => setNewCategory('emi')} />
+              <FilterChip label="Insurance" active={newCategory === 'insurance'} onPress={() => setNewCategory('insurance')} />
+              <FilterChip label="Utility bill" active={newCategory === 'utility'} onPress={() => setNewCategory('utility')} />
+            </View>
             <Pressable onPress={() => setNewMode('text')}>
               <Text style={styles.switchModeLink}>Describe it in words instead</Text>
             </Pressable>
@@ -549,6 +599,13 @@ export default function Reminders() {
               onSubmitEditing={createFromNaturalText}
               returnKeyType="done"
             />
+            <Text style={styles.categoryLabel}>Category (guessed from your words if you leave this)</Text>
+            <View style={styles.filterRow}>
+              <FilterChip label="General" active={newCategory === 'general'} onPress={() => setNewCategory('general')} />
+              <FilterChip label="EMI" active={newCategory === 'emi'} onPress={() => setNewCategory('emi')} />
+              <FilterChip label="Insurance" active={newCategory === 'insurance'} onPress={() => setNewCategory('insurance')} />
+              <FilterChip label="Utility bill" active={newCategory === 'utility'} onPress={() => setNewCategory('utility')} />
+            </View>
             <Pressable onPress={() => setNewMode('clock')}>
               <Text style={styles.switchModeLink}>Set an exact time instead</Text>
             </Pressable>
@@ -688,6 +745,7 @@ function ReminderRow({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(reminder.title);
   const [when, setWhen] = useState('');
+  const [category, setCategory] = useState<ReminderCategory>(reminder.category ?? 'general');
   const [callEscalation, setCallEscalation] = useState(!!reminder.callEscalationEnabled);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -695,6 +753,7 @@ function ReminderRow({
   function startEdit() {
     setTitle(reminder.title);
     setWhen('');
+    setCategory(reminder.category ?? 'general');
     setCallEscalation(!!reminder.callEscalationEnabled);
     setError(null);
     setEditing(true);
@@ -717,6 +776,7 @@ function ReminderRow({
       patch.scheduledAtUtc = parsed.date.toISOString();
       if (parsed.recurrence !== 'none') patch.recurrenceRule = parsed.recurrence;
     }
+    if (category !== (reminder.category ?? 'general')) patch.category = category;
     if (callEscalation !== !!reminder.callEscalationEnabled) patch.callEscalationEnabled = callEscalation;
     if (Object.keys(patch).length === 0) {
       setEditing(false);
@@ -745,6 +805,13 @@ function ReminderRow({
           placeholder="tomorrow at 3pm"
         />
         <Text style={styles.editCurrent}>Currently {timeLabel(at)}</Text>
+        <Text style={styles.categoryLabel}>Category</Text>
+        <View style={styles.filterRow}>
+          <FilterChip label="General" active={category === 'general'} onPress={() => setCategory('general')} />
+          <FilterChip label="EMI" active={category === 'emi'} onPress={() => setCategory('emi')} />
+          <FilterChip label="Insurance" active={category === 'insurance'} onPress={() => setCategory('insurance')} />
+          <FilterChip label="Utility bill" active={category === 'utility'} onPress={() => setCategory('utility')} />
+        </View>
         <View style={styles.escalationRow}>
           <View style={styles.escalationLabelBlock}>
             <Text style={styles.escalationLabel}>Call me if I miss it</Text>
@@ -800,9 +867,14 @@ function ReminderRow({
           </View>
         ) : null}
       </View>
-      {reminder.callEscalationEnabled ? (
-        <View style={styles.callBadge}>
-          <Text style={styles.callBadgeText}>📞 Calls if missed</Text>
+      {reminder.callEscalationEnabled || (reminder.category && reminder.category !== 'general') ? (
+        <View style={styles.badgeRow}>
+          <CategoryTag category={reminder.category} />
+          {reminder.callEscalationEnabled ? (
+            <View style={styles.callBadge}>
+              <Text style={styles.callBadgeText}>📞 Calls if missed</Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
       <View style={styles.cardBottom}>
@@ -936,15 +1008,25 @@ const styles = StyleSheet.create({
   escalationLabelBlock: { flex: 1 },
   escalationLabel: { ...type.small, fontWeight: '700', color: colors.text },
   escalationHint: { ...type.small, color: colors.textMuted, marginTop: 2 },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.sm },
   callBadge: {
     alignSelf: 'flex-start',
-    marginBottom: spacing.sm,
     paddingVertical: 4,
     paddingHorizontal: 10,
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceRaised,
   },
   callBadgeText: { ...type.small, fontWeight: '600', color: colors.textMuted },
+  /** Square-cornered status tag for a reminder's bill category — this app's
+   *  tag style, not a soft pill (see theme.ts's own note on that). */
+  categoryTag: {
+    alignSelf: 'flex-start',
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: radius.sm,
+  },
+  categoryTagText: { ...type.small, fontWeight: '700' },
+  categoryLabel: { ...type.small, fontWeight: '700', color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
   /** Floating "new reminder" action — same round-FAB convention used on
    *  Notes, WhatsApp, Calls and Documents, bottom-right above the tab bar. */
   fab: {

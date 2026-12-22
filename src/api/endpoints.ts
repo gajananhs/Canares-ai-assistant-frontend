@@ -26,6 +26,7 @@ import type {
   ParsedReminder,
   RecurrenceRule,
   Reminder,
+  ReminderCategory,
   Task,
   TaskPriority,
   TaskStatus,
@@ -95,6 +96,7 @@ export const reminders = {
     scheduledAtUtc: string;
     timezone?: string;
     recurrenceRule?: RecurrenceRule;
+    category?: ReminderCategory;
     rawNaturalText?: string | null;
     callEscalationEnabled?: boolean;
     escalationDelaySeconds?: number;

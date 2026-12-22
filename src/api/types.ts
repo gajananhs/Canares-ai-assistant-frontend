@@ -67,6 +67,9 @@ export interface Task {
 export type RecurrenceRule = 'none' | 'daily' | 'weekly' | 'monthly';
 export type ReminderStatus = 'scheduled' | 'completed' | 'cancelled';
 export type EscalationStatus = 'none' | 'scheduled' | 'called' | 'skipped';
+/** 'general' is an everyday reminder; the other three are bill-type reminders,
+ *  segregated from "general" ones in the Reminders tab. */
+export type ReminderCategory = 'general' | 'emi' | 'insurance' | 'utility';
 
 export interface Reminder {
   id?: string;
@@ -76,6 +79,7 @@ export interface Reminder {
   scheduledAtUtc: string;
   timezone: string;
   recurrenceRule: RecurrenceRule;
+  category?: ReminderCategory;
   status: ReminderStatus;
   createdAt?: string;
   /** If true and the reminder's notification goes unread, the backend calls the user. */
@@ -90,6 +94,7 @@ export interface ParsedReminder {
   scheduledAtUtc: string;
   timezone?: string;
   recurrenceRule?: RecurrenceRule;
+  category?: ReminderCategory;
   confidence?: number;
 }
 
