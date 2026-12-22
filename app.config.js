@@ -56,9 +56,16 @@ export default {
       'expo-secure-store',
       'expo-document-picker',
       'expo-sharing',
-      // Lets Google's sign-in page open in a system browser tab/custom-tab
-      // and hand control back to the app — see src/auth/useGoogleSignIn.ts.
+      // Web build only: lets Google's sign-in page open in a browser tab
+      // and hand control back to the app — see src/auth/useGoogleSignIn.web.ts.
       'expo-web-browser',
+      // Native (Android/iOS) Google sign-in via the device's own account
+      // picker — see src/auth/useGoogleSignIn.ts (no ".web"). No options
+      // passed: that makes the plugin read android/google-services.json
+      // (already set up for push notifications, see GOOGLE_SERVICES_JSON
+      // above) for its Android setup, rather than requiring an iosUrlScheme
+      // we don't have (this app doesn't build for iOS yet).
+      '@react-native-google-signin/google-signin',
       [
         'expo-notifications',
         {
