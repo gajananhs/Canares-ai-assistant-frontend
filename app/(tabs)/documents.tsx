@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useState } from 'react';
 import {
+  Dimensions,
   Platform,
   Pressable,
   RefreshControl,
@@ -93,6 +94,13 @@ function fileIcon(doc: DocumentItem): string | React.ReactNode {
   if (mime.includes('sheet') || mime.includes('csv') || /\.(xlsx?|csv)$/i.test(name)) return <FileExcelIcon />;
   return '📄';
 }
+
+/**
+ * A fifth of the way across the screen is meant to be a quick flick, not a
+ * drag you have to commit to all the way across the card — see the same
+ * constant and reasoning in reminders.tsx, which this mirrors.
+ */
+const SWIPE_TRIGGER_DISTANCE = Math.round(Dimensions.get('window').width * 0.2);
 
 type DocTypeFilter = 'all' | 'pdf' | 'img' | 'docx' | 'xlsx';
 
@@ -515,7 +523,7 @@ export default function Documents() {
               <Swipeable
                 key={id}
                 friction={2}
-                leftThreshold={64}
+                leftThreshold={SWIPE_TRIGGER_DISTANCE}
                 overshootLeft={false}
                 renderLeftActions={(progress) => <SwipeAttachAction progress={progress} />}
                 onSwipeableOpen={(direction) => {
@@ -616,15 +624,18 @@ const styles = StyleSheet.create({
   selectCheckmark: { fontSize: 15, lineHeight: 17, fontWeight: '700', color: colors.textOnDark },
   /** The blue "send to the assistant" panel revealed behind a document
    *  card when it's swiped right — square-cornered like the rest of this
-   *  app's status tags. */
+   *  app's status tags. A FIXED width (not flex:1, which left its natural
+   *  size equal to the whole row's, forcing a near-edge-to-edge drag before
+   *  Swipeable would treat it as "open" regardless of leftThreshold) — see
+   *  the matching fix and comment on reminders.tsx's swipeDone style. */
   swipeAttach: {
-    flex: 1,
+    width: 136,
     backgroundColor: colors.blue500,
     justifyContent: 'center',
-    alignItems: 'flex-start',
-    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+    paddingHorizontal: spacing.sm,
   },
-  swipeAttachText: { ...type.small, fontWeight: '700', color: colors.textOnDark },
+  swipeAttachText: { ...type.small, fontWeight: '700', color: colors.textOnDark, textAlign: 'center' },
   /** Replaces the FAB while selecting — a full-width bar instead of a round
    *  button, same spot Reminders' own multi-select Delete bar uses. */
   bulkDeleteBar: {

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Dimensions,
   FlatList,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -13,7 +14,7 @@ import {
   Switch,
   View,
 } from 'react-native';
-import Svg, { Line, Path } from 'react-native-svg';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { Text } from '../../src/components/Text';
@@ -88,6 +89,17 @@ function CategoryTag({ category }: { category?: ReminderCategory }) {
 const WINDOW_BACK_DAYS = 1;
 const WINDOW_FORWARD_DAYS = 120;
 
+/**
+ * A fifth of the way across the screen is meant to be a quick flick, not a
+ * drag you have to commit to all the way across the card. Swipeable's own
+ * `leftThreshold` is an absolute pixel distance, so this converts that 20%
+ * once at module load (the app is portrait-locked — see app.config.js — so
+ * there's no rotation to chase). The real width the card renders at can be
+ * narrower on a wide/tablet layout (see useContentWidth), which only makes
+ * this an easier swipe there, never harder.
+ */
+const SWIPE_TRIGGER_DISTANCE = Math.round(Dimensions.get('window').width * 0.2);
+
 /** Plain outline trash can, for the bulk-delete bar shown during selection —
  *  matches a phone's own alarm-list multi-select affordance. */
 function TrashGlyph({ size = 22, color = colors.text }: { size?: number; color?: string }) {
@@ -103,6 +115,25 @@ function TrashGlyph({ size = 22, color = colors.text }: { size?: number; color?:
       />
       <Line x1={10} y1={11} x2={10} y2={17} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
       <Line x1={14} y1={11} x2={14} y2={17} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/** White tick-in-a-circle, for the "swipe to mark done" panel — a filled
+ *  circle (so it reads clearly against the green background) with a check
+ *  stroked in the same green, matching the done-badge's "✓" meaning. */
+function CheckCircleGlyph({ size = 28 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Circle cx={12} cy={12} r={10} fill={colors.textOnDark} />
+      <Path
+        d="M7.5 12.5l3 3 6-6.5"
+        fill="none"
+        stroke={colors.success}
+        strokeWidth={2.4}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </Svg>
   );
 }
@@ -1059,7 +1090,7 @@ function ReminderRow({
   return (
     <Swipeable
       friction={2}
-      leftThreshold={64}
+      leftThreshold={SWIPE_TRIGGER_DISTANCE}
       overshootLeft={false}
       renderLeftActions={(progress) => <SwipeDoneAction progress={progress} />}
       onSwipeableOpen={(direction) => {
@@ -1073,12 +1104,19 @@ function ReminderRow({
 
 /** The green "mark as done" panel revealed by swiping a reminder card to the
  *  right — completing happens as soon as the swipe passes its threshold
- *  (onSwipeableOpen above), so this is feedback, not its own button. */
+ *  (onSwipeableOpen above), so this is feedback, not its own button.
+ *
+ *  Its width here is a FIXED dp (styles.swipeDone), not flex:1 — flex:1
+ *  left the panel's natural width equal to the whole card's, which is what
+ *  made Swipeable treat "open" as a near-edge-to-edge drag regardless of
+ *  leftThreshold. A fixed width gives it a real, small natural size, so a
+ *  short ~20%-of-screen flick is enough to snap it open and fire. */
 function SwipeDoneAction({ progress }: { progress: SharedValue<number> }) {
   const style = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 1], [0, 1], 'clamp') }));
   return (
     <Animated.View style={[styles.swipeDone, style]}>
-      <Text style={styles.swipeDoneText}>✓ Done</Text>
+      <CheckCircleGlyph size={26} />
+      <Text style={styles.swipeDoneText}>Done</Text>
     </Animated.View>
   );
 }
@@ -1252,13 +1290,14 @@ const styles = StyleSheet.create({
   cardPressed: { backgroundColor: colors.surfaceAlt },
   /** The green "swipe right to mark done" panel revealed behind a reminder
    *  card — square-cornered to match this app's status-tag style, filling
-   *  the full height of the row it sits behind. */
+   *  the full height of the row it sits behind. A FIXED width (not flex:1 —
+   *  see SwipeDoneAction's comment) so a short flick is enough to open it. */
   swipeDone: {
-    flex: 1,
+    width: 104,
     backgroundColor: colors.success,
     justifyContent: 'center',
-    alignItems: 'flex-start',
-    paddingHorizontal: spacing.lg,
+    alignItems: 'center',
+    gap: 2,
     borderRadius: radius.lg,
     marginBottom: spacing.md,
   },
