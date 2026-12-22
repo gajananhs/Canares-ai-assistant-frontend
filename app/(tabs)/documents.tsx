@@ -333,16 +333,6 @@ export default function Documents() {
     }
   }
 
-  async function remove(doc: DocumentItem) {
-    setError(null);
-    try {
-      await documentsApi.remove(entityId(doc));
-      await list.reload({ silent: true });
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not delete the document.');
-    }
-  }
-
   function selectAll() {
     setSelectedIds(new Set((list.data ?? []).map((d) => entityId(d)).filter(Boolean)));
   }
@@ -453,35 +443,25 @@ export default function Documents() {
                 {doc.status === 'failed' && failureText(doc.errorMessage) ? (
                   <Text style={styles.rowError}>{failureText(doc.errorMessage)}</Text>
                 ) : null}
-                {/* View/Analyze/Re-read are gone — the card itself opens
-                    the file on tap (see the Pressable's own onPress), and
-                    the assistant Q&A entry point that Analyze used to open
-                    went with it. Retry processing (for a failed document)
-                    and Delete still have their own targets here —
-                    stopPropagation keeps a tap on them from also re-firing
-                    the card's own onPress underneath (matters on web, where
-                    touches bubble unlike native's responder system). */}
-                {selectionMode ? null : (
+                {/* View/Analyze/Re-read/Delete are gone from here — the card
+                    itself opens the file on tap (see the Pressable's own
+                    onPress), and deleting is a long-press-to-select action
+                    now (see the bulk delete bar below). Retry processing
+                    (for a failed document) is the only per-row action left,
+                    and it stops propagation so a tap on it doesn't also
+                    re-fire the card's own onPress underneath (matters on
+                    web, where touches bubble unlike native's responder
+                    system). */}
+                {selectionMode || doc.status !== 'failed' ? null : (
                 <View style={styles.rowActions}>
-                  {doc.status === 'failed' ? (
-                    <Text
-                      style={styles.action}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        retryProcessing(doc);
-                      }}
-                    >
-                      {retryingId === entityId(doc) ? 'Retrying…' : 'Retry processing'}
-                    </Text>
-                  ) : null}
                   <Text
-                    style={[styles.action, styles.actionDanger]}
+                    style={styles.action}
                     onPress={(e) => {
                       e.stopPropagation();
-                      remove(doc);
+                      retryProcessing(doc);
                     }}
                   >
-                    Delete
+                    {retryingId === entityId(doc) ? 'Retrying…' : 'Retry processing'}
                   </Text>
                 </View>
                 )}
@@ -558,7 +538,6 @@ const styles = StyleSheet.create({
   rowError: { ...type.small, color: colors.dangerText, marginTop: spacing.xs },
   rowActions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.sm, justifyContent: 'flex-end' },
   action: { ...type.small, color: colors.blue500, fontWeight: '600' },
-  actionDanger: { color: colors.danger },
   progressWrap: { marginTop: spacing.sm, gap: 4 },
   progressTrack: {
     height: 6,
