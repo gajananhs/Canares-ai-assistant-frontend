@@ -857,25 +857,25 @@ function ReminderRow({
           <Text style={styles.timeMain}>{time.main}</Text>
           {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
         </View>
-        {!repeat && done && !selectionMode ? (
-          <View style={styles.doneBadge}>
-            <Text style={styles.doneBadgeText}>✓ Done</Text>
-          </View>
-        ) : null}
-        {!repeat && selectionMode ? (
-          <View style={[styles.selectCheckbox, selected && styles.selectCheckboxChecked]}>
-            {selected ? <Text style={styles.selectCheckmark}>✓</Text> : null}
-          </View>
-        ) : null}
-      </View>
-      {reminder.callEscalationEnabled || (reminder.category && reminder.category !== 'general') ? (
-        <View style={styles.badgeRow}>
-          <CategoryTag category={reminder.category} />
-          {reminder.callEscalationEnabled ? (
-            <View style={styles.callBadge}>
-              <Text style={styles.callBadgeText}>📞 Calls if missed</Text>
+        <View style={styles.cardTopRight}>
+          {!repeat ? <CategoryTag category={reminder.category} /> : null}
+          {!repeat && done && !selectionMode ? (
+            <View style={styles.doneBadge}>
+              <Text style={styles.doneBadgeText}>✓ Done</Text>
             </View>
           ) : null}
+          {!repeat && selectionMode ? (
+            <View style={[styles.selectCheckbox, selected && styles.selectCheckboxChecked]}>
+              {selected ? <Text style={styles.selectCheckmark}>✓</Text> : null}
+            </View>
+          ) : null}
+        </View>
+      </View>
+      {reminder.callEscalationEnabled ? (
+        <View style={styles.badgeRow}>
+          <View style={styles.callBadge}>
+            <Text style={styles.callBadgeText}>📞 Calls if missed</Text>
+          </View>
         </View>
       ) : null}
       <View style={styles.cardBottom}>
@@ -1060,6 +1060,10 @@ const styles = StyleSheet.create({
     ...shadow.soft,
   },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
+  /** The category tag (EMI/Insurance/Utility bill) plus whatever status
+   *  indicator applies (done check or select circle) — top-right, next to
+   *  the time, instead of its own row further down the card. */
+  cardTopRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   timeBlock: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   // The time is set in regular-weight Roboto, the way a clock shows it.
   timeMain: { fontSize: 32, lineHeight: 36, fontWeight: '400', color: colors.text },
