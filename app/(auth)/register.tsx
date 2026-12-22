@@ -11,7 +11,6 @@ import {
   CardCheckbox,
   CardDivider,
   CardField,
-  GitHubIcon,
   GoogleIcon,
   MailIcon,
   PasswordField,
@@ -141,9 +140,8 @@ export default function Register() {
       <PrimaryButton title="Create Account" onPress={submit} loading={busy} />
 
       <CardDivider label="or continue with" />
-      <View style={{ flexDirection: 'row', gap: 12 }}>
+      <View style={{ flexDirection: 'row' }}>
         <SocialButton label="Google" icon={<GoogleIcon />} onPress={() => unavailableSocial('Google')} />
-        <SocialButton label="GitHub" icon={<GitHubIcon />} onPress={() => unavailableSocial('GitHub')} />
       </View>
 
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 20 }}>
