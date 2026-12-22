@@ -87,7 +87,7 @@ export default function Register() {
   return (
     <AuthCardScreen>
       <AuthToast toast={toast} onDismiss={hideToast} />
-      <AuthCardHeader heading="Canares AI Assistant" subheading="Your intelligent AI partner" />
+      <AuthCardHeader heading="Create your account" subheading="Start using Canares AI Assistant in seconds" />
       <AuthTabs value="signup" />
 
       <CardField
@@ -95,7 +95,7 @@ export default function Register() {
         value={name}
         onChangeText={setName}
         error={nameError}
-        placeholder="Gajanan H S"
+        placeholder="Aarav Mehta"
         autoComplete="name"
       />
       <CardField

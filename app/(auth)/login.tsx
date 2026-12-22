@@ -9,6 +9,7 @@ import {
   AuthCardScreen,
   AuthTabs,
   AuthToast,
+  CardCheckbox,
   CardDivider,
   CardField,
   GitHubIcon,
@@ -33,6 +34,7 @@ export default function Login() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const { toast, show: showToast, hide: hideToast } = useAuthToast();
 
   async function submit() {
@@ -77,7 +79,7 @@ export default function Login() {
   return (
     <AuthCardScreen>
       <AuthToast toast={toast} onDismiss={hideToast} />
-      <AuthCardHeader heading="Canares AI Assistant" subheading="Your intelligent AI partner" />
+      <AuthCardHeader heading="Welcome back" subheading="Sign in to your Canares AI Assistant workspace" />
       <AuthTabs value="signin" />
 
       <CardField
@@ -103,7 +105,18 @@ export default function Login() {
         returnKeyType="go"
       />
 
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: -4, marginBottom: 16 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginTop: -4,
+          marginBottom: 16,
+        }}
+      >
+        <CardCheckbox checked={rememberMe} onToggle={() => setRememberMe((v) => !v)}>
+          Remember me
+        </CardCheckbox>
         <TextLink title="Forgot password?" onPress={() => setForgotOpen(true)} />
       </View>
 
