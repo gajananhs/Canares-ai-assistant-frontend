@@ -40,6 +40,16 @@ export function useGoogleSignIn() {
     setError(null);
     try {
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      // Google's native sign-in (Android's Credential Manager under the
+      // hood) remembers the account from last time and, when there's only
+      // one on the device, hands it straight back instead of showing the
+      // picker — the same "one tap" behaviour Google apps use for a
+      // returning user, but not what we want on *every* tap of "Sign in
+      // with Google" here. signOut() first clears that remembered session
+      // (it's a local, synchronous-feeling no-op if there wasn't one), so
+      // signIn() always shows the full account chooser, "Add another
+      // account" included.
+      await GoogleSignin.signOut().catch(() => {});
       const response = await GoogleSignin.signIn();
       if (attempt.current !== thisAttempt) return; // a newer attempt started
       if (response.type === 'success') {
