@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { auth as authApi } from '../../src/api/endpoints';
 import { useAuth } from '../../src/auth/AuthContext';
+import { useGoogleSignIn } from '../../src/auth/useGoogleSignIn';
 import {
   AuthCardHeader,
   AuthCardScreen,
@@ -26,7 +27,7 @@ import { routeAfterSignIn } from '../permissions-onboarding';
 import { colors } from '../../src/theme';
 
 export default function Login() {
-  const { signIn, busy } = useAuth();
+  const { signIn, signInWithGoogle, busy } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -35,6 +36,27 @@ export default function Login() {
   const [forgotOpen, setForgotOpen] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const { toast, show: showToast, hide: hideToast } = useAuthToast();
+  const google = useGoogleSignIn();
+  const handledGoogleToken = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!google.idToken || handledGoogleToken.current === google.idToken) return;
+    handledGoogleToken.current = google.idToken;
+    (async () => {
+      try {
+        await signInWithGoogle(google.idToken!);
+        router.replace(await routeAfterSignIn());
+      } catch (err) {
+        showToast('Google sign-in failed', err instanceof ApiError ? err.message : 'Please try again.', 'error');
+      }
+    })();
+  }, [google.idToken, router, showToast, signInWithGoogle]);
+
+  useEffect(() => {
+    if (google.error) {
+      showToast('Google sign-in failed', google.error, 'error');
+    }
+  }, [google.error, showToast]);
 
   async function submit() {
     setEmailError(null);
@@ -71,8 +93,12 @@ export default function Login() {
     }
   }
 
-  function unavailableSocial(provider: string) {
-    showToast(`${provider} sign-in isn't set up yet`, 'Use your email and password for now.', 'info');
+  function continueWithGoogle() {
+    if (!google.configured) {
+      showToast('Google sign-in isn\u2019t set up yet', 'Use your email and password for now.', 'info');
+      return;
+    }
+    void google.promptAsync();
   }
 
   return (
@@ -123,7 +149,7 @@ export default function Login() {
 
       <CardDivider label="or continue with" />
       <View style={{ flexDirection: 'row' }}>
-        <SocialButton label="Google" icon={<GoogleIcon />} onPress={() => unavailableSocial('Google')} />
+        <SocialButton label="Google" icon={<GoogleIcon />} onPress={continueWithGoogle} />
       </View>
 
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 20 }}>

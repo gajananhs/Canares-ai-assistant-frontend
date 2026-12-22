@@ -51,6 +51,9 @@ export default {
       'expo-secure-store',
       'expo-document-picker',
       'expo-sharing',
+      // Lets Google's sign-in page open in a system browser tab/custom-tab
+      // and hand control back to the app — see src/auth/useGoogleSignIn.ts.
+      'expo-web-browser',
       [
         'expo-notifications',
         {

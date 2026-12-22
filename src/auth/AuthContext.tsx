@@ -17,6 +17,9 @@ interface AuthState {
    *  via authApi.requestPhoneOtp). Returns whether this created a new
    *  account, so the caller can route first-timers somewhere appropriate. */
   signInWithPhone: (input: { phoneNumber: string; code: string; name?: string }) => Promise<{ isNewUser: boolean }>;
+  /** Completes Google sign-in/sign-up given the ID token from the Google
+   *  prompt (see src/auth/useGoogleSignIn.ts). */
+  signInWithGoogle: (idToken: string) => Promise<{ isNewUser: boolean }>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -158,6 +161,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [persistSession]
   );
 
+  const signInWithGoogle = useCallback(
+    async (idToken: string) => {
+      setBusy(true);
+      try {
+        const session = await authApi.googleSignIn(idToken);
+        await persistSession(session);
+        return { isNewUser: session.isNewUser };
+      } finally {
+        setBusy(false);
+      }
+    },
+    [persistSession]
+  );
+
   const signOut = useCallback(async () => {
     setBusy(true);
     try {
@@ -180,8 +197,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ user, initializing, busy, signIn, signUp, signInWithPhone, signOut, refreshUser }),
-    [user, initializing, busy, signIn, signUp, signInWithPhone, signOut, refreshUser]
+    () => ({ user, initializing, busy, signIn, signUp, signInWithPhone, signInWithGoogle, signOut, refreshUser }),
+    [user, initializing, busy, signIn, signUp, signInWithPhone, signInWithGoogle, signOut, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

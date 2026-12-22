@@ -72,6 +72,10 @@ export const auth = {
     api.post<PhoneOtpStartResult>('/auth/phone/start', { phoneNumber }, { anonymous: true }),
   verifyPhoneOtp: (input: { phoneNumber: string; code: string; name?: string }) =>
     api.post<AuthSession & { isNewUser: boolean }>('/auth/phone/verify', input, { anonymous: true }),
+  /** Signs in (or signs up on first use) with the ID token Google's
+   *  implicit flow hands back — see src/auth/useGoogleSignIn.ts. */
+  googleSignIn: (idToken: string) =>
+    api.post<AuthSession & { isNewUser: boolean }>('/auth/google', { idToken }, { anonymous: true }),
 };
 
 export const users = {
