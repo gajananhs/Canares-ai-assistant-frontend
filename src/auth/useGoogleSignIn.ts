@@ -1,7 +1,5 @@
 import { useMemo } from 'react';
-import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
-import * as AuthSession from 'expo-auth-session';
 import * as Google from 'expo-auth-session/providers/google';
 
 /**
@@ -30,20 +28,15 @@ export function useGoogleSignIn() {
   const androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
   const configured = Boolean(webClientId || androidClientId);
 
-  // On native, the Android OAuth client has no "Authorized redirect URI" to
-  // register in Google Cloud (that field only exists for Web clients) — the
-  // provider's own default redirect (`<package name>:/oauthredirect`) relies
-  // on an intent filter for that exact scheme, which this app doesn't have.
-  // The app *does* already have one for its own `scheme` ("canaresai", set
-  // in app.config.js), so pointing the redirect there is what lets Chrome's
-  // custom tab hand control back to the app instead of stranding the user in
-  // the browser after they approve the Google sign-in. Leave it unset on
-  // web: the default there (the page's own origin, no path) is what's
-  // registered on the Web OAuth client's "Authorized redirect URIs".
-  const nativeRedirectUri = useMemo(
-    () => (Platform.OS === 'web' ? undefined : AuthSession.makeRedirectUri({ scheme: 'canaresai', path: 'oauthredirect' })),
-    []
-  );
+  // On native, do NOT override the redirect URI: Google's Android OAuth
+  // client policy requires it to use the app's *package name* as the custom
+  // scheme (expo-auth-session's own default, `com.canares.aiassistant:/oauth
+  // redirect`) — any other scheme (this used to point at the app's own
+  // "canaresai" scheme instead) is rejected outright with "Error 400:
+  // invalid_request / doesn't comply with Google's OAuth 2.0 policy for
+  // keeping apps secure". For Android to actually catch that redirect, the
+  // package name itself has to be registered as one of the app's schemes
+  // too — see the `scheme` array in app.config.js.
 
   // expo-auth-session's Google provider throws during render (not just when
   // prompted) if the client ID for the *current* platform is `undefined` —
@@ -54,7 +47,6 @@ export function useGoogleSignIn() {
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     webClientId: webClientId ?? '',
     androidClientId: androidClientId ?? '',
-    ...(nativeRedirectUri ? { redirectUri: nativeRedirectUri } : {}),
   });
 
   const idToken = useMemo(

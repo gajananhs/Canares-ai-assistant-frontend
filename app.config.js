@@ -8,7 +8,12 @@ export default {
     slug: 'canares-ai-assistant',
     version: '0.1.0',
     orientation: 'portrait',
-    scheme: 'canaresai',
+    // "canaresai" is the app's own deep-link scheme. The package name is
+    // also registered here so Android has an intent filter for it: Google's
+    // Android OAuth client redirects to "<package name>:/oauthredirect" (a
+    // policy requirement — see src/auth/useGoogleSignIn.ts), and without a
+    // matching intent filter there's nothing to catch that redirect.
+    scheme: ['canaresai', 'com.canares.aiassistant'],
     userInterfaceStyle: 'light',
     backgroundColor: '#EEF1F7',
     ios: {
