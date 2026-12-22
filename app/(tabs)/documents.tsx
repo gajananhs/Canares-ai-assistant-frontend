@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -9,8 +9,6 @@ import {
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import Svg, { Line, Path } from 'react-native-svg';
-import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { ApiError } from '../../src/api/client';
 import { friendlyError } from '../../src/lib/errors';
 import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
@@ -58,23 +56,6 @@ function TrashGlyph({ size = 22, color = colors.text }: { size?: number; color?:
   );
 }
 
-/** The blue "send to the assistant" panel revealed by swiping a document
- *  card to the right — see attachToChat below. The swipe itself attaches as
- *  soon as it passes its threshold (onSwipeableWillOpen at the call site);
- *  `onPress` is a second, independent path to the same result — tapping the
- *  revealed panel calls it directly, so attaching never depends solely on
- *  the swipe gesture's own release event firing. */
-function SwipeAttachAction({ progress, onPress }: { progress: SharedValue<number>; onPress: () => void }) {
-  const style = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 1], [0, 1], 'clamp') }));
-  return (
-    <Animated.View style={[styles.swipeAttach, style]}>
-      <Pressable onPress={onPress} style={styles.swipeAttachHit} hitSlop={8}>
-        <Text style={styles.swipeAttachText}>💬 Ask Assistant</Text>
-      </Pressable>
-    </Animated.View>
-  );
-}
-
 /**
  * The backend stores whatever the provider said, which for Gemini is a raw
  * JSON blob. describeError already maps those, so a failed document says
@@ -99,32 +80,6 @@ function fileIcon(doc: DocumentItem): string | React.ReactNode {
   if (mime.includes('sheet') || mime.includes('csv') || /\.(xlsx?|csv)$/i.test(name)) return <FileExcelIcon />;
   return '📄';
 }
-
-/**
- * The blue "Ask Assistant" panel's own rendered width (styles.swipeAttach.width)
- * — shared with SWIPE_TRIGGER_DISTANCE below so the two can never drift
- * apart again (see that constant's comment, and the matching one in
- * reminders.tsx, for why they must stay linked).
- */
-const SWIPE_ATTACH_PANEL_WIDTH = 136;
-
-/**
- * Swipeable's `overshootLeft={false}` caps how far the panel can ever look
- * open at the panel's own rendered width (SWIPE_ATTACH_PANEL_WIDTH) — no
- * matter how much further the real drag continues, the panel stops moving
- * once it's fully revealed. But `leftThreshold` below is compared against
- * the gesture's RAW, uncapped drag distance, not the visual one — so a
- * previous version of this constant (20% of the window's width) was fine on
- * a narrow phone screen, where 20% comes out smaller than the panel, but on
- * a wide desktop/web browser window, 20% of the window (e.g. ~256px on a
- * 1280px-wide window) is well past where the panel caps out (136px): the
- * panel looks fully revealed, the natural thing to do is let go right then,
- * and that release lands short of the real threshold — so it silently
- * snaps back without ever attaching. Tying this to the panel's own width
- * instead means "looks fully open" and "will attach on release" are always
- * the same point, on any screen size.
- */
-const SWIPE_TRIGGER_DISTANCE = Math.round(SWIPE_ATTACH_PANEL_WIDTH * 0.6);
 
 type DocTypeFilter = 'all' | 'pdf' | 'img' | 'docx' | 'xlsx';
 
@@ -152,11 +107,6 @@ export default function Documents() {
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<DocTypeFilter>('all');
-  /** One Swipeable ref per visible row, keyed by document id — so a swipe
-   *  that attaches a document can spring the card back closed immediately
-   *  (see the Swipeable below) instead of leaving it sitting open behind
-   *  whatever's revealed underneath. */
-  const swipeRefs = useRef<Record<string, SwipeableMethods | null>>({});
 
   /** Long-press multi-select, same pattern as the Reminders tab: long-press
    *  a card to start, a Cancel/Select all header with a running count, and
@@ -524,11 +474,20 @@ export default function Documents() {
                   {/* View, Analyze and Re-read are gone — tapping the card
                       already opens the file, and Analyze/Re-read aren't
                       offered here any more. Retry processing stays: it's
-                      the only way to recover a failed document. */}
-                  {!selectionMode && doc.status === 'failed' ? (
+                      the only way to recover a failed document.
+                      "Ask Assistant" used to be a swipe-reveal; swipe-to-
+                      attach never reliably fired on a plain swipe-and-
+                      release on web, so it's back to an explicit, always-
+                      visible button, calling the same attachToChat(doc). */}
+                  {!selectionMode ? (
                     <View style={styles.rowActions}>
-                      <Text style={styles.action} onPress={() => retryProcessing(doc)}>
-                        {retryingId === id ? 'Retrying…' : 'Retry processing'}
+                      {doc.status === 'failed' ? (
+                        <Text style={styles.action} onPress={() => retryProcessing(doc)}>
+                          {retryingId === id ? 'Retrying…' : 'Retry processing'}
+                        </Text>
+                      ) : null}
+                      <Text style={styles.action} onPress={() => attachToChat(doc)}>
+                        💬 Ask Assistant
                       </Text>
                     </View>
                   ) : null}
@@ -546,63 +505,7 @@ export default function Documents() {
               </View>
             );
 
-            return selectionMode ? (
-              <View key={id}>{row}</View>
-            ) : (
-              <Swipeable
-                key={id}
-                ref={(instance) => {
-                  swipeRefs.current[id] = instance;
-                }}
-                // friction scales up the RAW drag distance needed to reach a
-                // given leftThreshold (1 = "exactly follows your finger", 2
-                // = "needs twice the physical travel") — it was 2 here,
-                // which silently required ~2x SWIPE_TRIGGER_DISTANCE of
-                // actual finger movement to release-trigger the attach
-                // below, well past where the panel's own (fixed, clamped)
-                // width made the swipe already look fully revealed. That's
-                // why swiping used to show the blue panel but never
-                // actually attached anything.
-                friction={1}
-                leftThreshold={SWIPE_TRIGGER_DISTANCE}
-                overshootLeft={false}
-                renderLeftActions={(progress) => (
-                  <SwipeAttachAction
-                    progress={progress}
-                    onPress={() => {
-                      swipeRefs.current[id]?.close();
-                      attachToChat(doc);
-                    }}
-                  />
-                )}
-                // onSwipeableOpen only fires once the open spring animation
-                // actually finishes (it's dispatched from withSpring's
-                // isFinished callback) — on web that completion callback can
-                // simply never fire, which is exactly what silently
-                // swallowed every web swipe-to-attach even after the
-                // friction fix above. onSwipeableWillOpen instead fires
-                // synchronously inside the pan gesture's own release
-                // handler, the instant the threshold is crossed, on every
-                // platform, so it can't be dropped by a flaky web animation
-                // callback.
-                //
-                // SwipeAttachAction's own onPress above is the real belt-
-                // and-suspenders fix: tapping the revealed blue panel
-                // attaches directly, so this still works even if some
-                // other gesture-library quirk ever keeps the release event
-                // itself from firing on a given platform.
-                onSwipeableWillOpen={(direction) => {
-                  if (direction !== 'left') return;
-                  // Springs back closed immediately rather than sitting
-                  // open while the Assistant tab takes over the screen —
-                  // the attach itself doesn't wait on this.
-                  swipeRefs.current[id]?.close();
-                  attachToChat(doc);
-                }}
-              >
-                {row}
-              </Swipeable>
-            );
+            return <View key={id}>{row}</View>;
           })
         )}
       </View>
@@ -692,25 +595,6 @@ const styles = StyleSheet.create({
   },
   selectCheckboxChecked: { backgroundColor: colors.danger, borderColor: colors.danger },
   selectCheckmark: { fontSize: 15, lineHeight: 17, fontWeight: '700', color: colors.textOnDark },
-  /** The blue "send to the assistant" panel revealed behind a document
-   *  card when it's swiped right — square-cornered like the rest of this
-   *  app's status tags. A FIXED width (not flex:1, which left its natural
-   *  size equal to the whole row's, forcing a near-edge-to-edge drag before
-   *  Swipeable would treat it as "open" regardless of leftThreshold) — see
-   *  the matching fix and comment on reminders.tsx's swipeDone style. */
-  swipeAttach: {
-    width: SWIPE_ATTACH_PANEL_WIDTH,
-    backgroundColor: colors.blue500,
-  },
-  /** Fills the panel above so the whole revealed area is one tap target,
-   *  not just the label — see SwipeAttachAction's onPress. */
-  swipeAttachHit: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-  },
-  swipeAttachText: { ...type.small, fontWeight: '700', color: colors.textOnDark, textAlign: 'center' },
   /** Replaces the FAB while selecting — a full-width bar instead of a round
    *  button, same spot Reminders' own multi-select Delete bar uses. */
   bulkDeleteBar: {

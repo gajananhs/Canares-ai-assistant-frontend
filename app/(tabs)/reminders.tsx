@@ -14,8 +14,6 @@ import {
   View,
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
-import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { Text } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
@@ -88,30 +86,6 @@ function CategoryTag({ category }: { category?: ReminderCategory }) {
 const WINDOW_BACK_DAYS = 1;
 const WINDOW_FORWARD_DAYS = 120;
 
-/**
- * The green "Done" panel's own rendered width (styles.swipeDone.width) —
- * shared with SWIPE_TRIGGER_DISTANCE below so the two can never drift apart
- * again (see that constant's comment for why they must stay linked).
- */
-const SWIPE_DONE_PANEL_WIDTH = 104;
-
-/**
- * Swipeable's `overshootLeft={false}` caps how far the panel can ever look
- * open at the panel's own rendered width (SWIPE_DONE_PANEL_WIDTH) — no
- * matter how much further the real drag continues, the panel stops moving
- * once it's fully revealed. But `leftThreshold` below is compared against
- * the gesture's RAW, uncapped drag distance, not the visual one — so a
- * previous version of this constant (20% of the window's width) was fine on
- * a narrow phone screen, where 20% comes out smaller than the panel, but on
- * a wide desktop/web browser window, 20% of the window (e.g. ~256px on a
- * 1280px-wide window) is well past where the panel caps out (104px): the
- * panel looks fully revealed, the natural thing to do is let go right then,
- * and that release lands short of the real threshold — so it silently
- * snaps back without ever completing. Tying this to the panel's own width
- * instead means "looks fully open" and "will complete on release" are
- * always the same point, on any screen size.
- */
-const SWIPE_TRIGGER_DISTANCE = Math.round(SWIPE_DONE_PANEL_WIDTH * 0.6);
 
 /** Plain outline trash can, for the bulk-delete bar shown during selection —
  *  matches a phone's own alarm-list multi-select affordance. */
@@ -1047,12 +1021,15 @@ function ReminderRow({
   const recurrenceSuffix =
     reminder.recurrenceRule && reminder.recurrenceRule !== 'none' ? ` • repeats ${reminder.recurrenceRule}` : '';
 
-  // No separate Done/Edit/Delete buttons any more: tapping the card opens
-  // the same clock dialog "New reminder" uses (pre-filled, see startEdit
-  // up in Reminders), swiping it right (revealing the green panel below)
-  // marks it done, and a long press starts the existing multi-select-and-
-  // delete flow — all three only apply to a real, stored occurrence, never
-  // a projected repeat or while already selecting (selection's own
+  // Swipe-to-complete reverted: it never reliably fired a plain swipe-and-
+  // release on web (only a tap on the revealed panel ever persisted), so
+  // completing is back to an explicit, always-visible "Done" button next
+  // to the category tag — the exact same onComplete(reminder) call that
+  // was already proven to persist correctly. Tapping the card still opens
+  // the same clock dialog "New reminder" uses (pre-filled, see startEdit up
+  // in Reminders), and a long press still starts the existing multi-select-
+  // and-delete flow — both only apply to a real, stored occurrence, never a
+  // projected repeat or while already selecting (selection's own
   // tap-to-toggle takes over then).
   const actionable = !repeat && !selectionMode;
 
@@ -1076,6 +1053,16 @@ function ReminderRow({
               <Text style={styles.doneBadgeText}>✓ Done</Text>
             </View>
           ) : null}
+          {actionable && !done ? (
+            <Pressable
+              onPress={() => onComplete(reminder)}
+              hitSlop={8}
+              style={({ pressed }) => [styles.doneButton, pressed && styles.doneButtonPressed]}
+            >
+              <CheckCircleGlyph size={16} />
+              <Text style={styles.doneButtonText}>Done</Text>
+            </Pressable>
+          ) : null}
           {!repeat && selectionMode ? (
             <View style={[styles.selectCheckbox, selected && styles.selectCheckboxChecked]}>
               {selected ? <Text style={styles.selectCheckmark}>✓</Text> : null}
@@ -1098,76 +1085,7 @@ function ReminderRow({
     </Pressable>
   );
 
-  if (!actionable || done) return card;
-
-  return (
-    <Swipeable
-      // friction scales up the RAW drag distance needed to reach a given
-      // leftThreshold (1 = "exactly follows your finger", 2 = "needs twice
-      // the physical travel") — it was 2 here, which silently required
-      // ~2x SWIPE_TRIGGER_DISTANCE of actual finger movement to release-
-      // trigger the completion below, well past where the panel's own
-      // (fixed, clamped) width made the swipe already look fully revealed.
-      // That gap is exactly why swiping used to look like it worked (green
-      // panel shows) but never actually completed the reminder: letting go
-      // once the panel looked "done" released short of the real threshold.
-      friction={1}
-      leftThreshold={SWIPE_TRIGGER_DISTANCE}
-      overshootLeft={false}
-      renderLeftActions={(progress) => <SwipeDoneAction progress={progress} onPress={() => onComplete(reminder)} />}
-      // onSwipeableOpen only fires once the open spring animation finishes
-      // (library internals: it's dispatched from withSpring's isFinished
-      // callback, scheduled onto the JS runtime from there) — on web, where
-      // Reanimated's spring driver runs on the same JS thread and timing is
-      // less predictable, that completion callback can simply never fire,
-      // which is exactly what silently swallowed every web swipe-to-complete
-      // even after the friction fix above. onSwipeableWillOpen instead fires
-      // synchronously inside the pan gesture's own release handler, the
-      // instant the threshold is crossed — before any animation plays, on
-      // every platform — so it can't be dropped by a flaky web animation
-      // callback, and completing the instant you cross 20% is also exactly
-      // the feel asked for, rather than waiting on the open animation.
-      //
-      // SwipeDoneAction's own onPress below is the real belt-and-suspenders
-      // fix: the exact same onComplete(reminder) call a plain "Done" button
-      // used to make (and which the person confirms always persisted
-      // correctly) — wired directly to a tap on the revealed green panel.
-      // That makes completion work even if some *other*, still-undiscovered
-      // gesture-library quirk ever keeps onSwipeableWillOpen itself from
-      // firing on a given platform: the swipe still reveals the panel via
-      // the same shared `progress` value either way, and tapping it finishes
-      // the job the same way the old Done button did.
-      onSwipeableWillOpen={(direction) => {
-        if (direction === 'left') onComplete(reminder);
-      }}
-    >
-      {card}
-    </Swipeable>
-  );
-}
-
-/** The green "mark as done" panel revealed by swiping a reminder card to the
- *  right. The swipe itself completes the reminder as soon as it passes its
- *  threshold (onSwipeableWillOpen above); `onPress` is a second, independent
- *  path to the same result — tapping the revealed panel calls it directly,
- *  the same way the reminders list's old plain "Done" button used to, so
- *  completing never depends solely on the swipe gesture's own release event.
- *
- *  Its width here is a FIXED dp (styles.swipeDone), not flex:1 — flex:1
- *  left the panel's natural width equal to the whole card's, which is what
- *  made Swipeable treat "open" as a near-edge-to-edge drag regardless of
- *  leftThreshold. A fixed width gives it a real, small natural size, so a
- *  short ~20%-of-screen flick is enough to snap it open and fire. */
-function SwipeDoneAction({ progress, onPress }: { progress: SharedValue<number>; onPress: () => void }) {
-  const style = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 1], [0, 1], 'clamp') }));
-  return (
-    <Animated.View style={[styles.swipeDone, style]}>
-      <Pressable onPress={onPress} style={styles.swipeDoneHit} hitSlop={8}>
-        <CheckCircleGlyph size={26} />
-        <Text style={styles.swipeDoneText}>Done</Text>
-      </Pressable>
-    </Animated.View>
-  );
+  return card;
 }
 
 function EventRow({
@@ -1337,21 +1255,21 @@ const styles = StyleSheet.create({
   cardBody: { ...type.small, color: colors.text, marginTop: spacing.xs },
   conflict: { ...type.small, color: colors.warningText, marginTop: spacing.xs },
   cardPressed: { backgroundColor: colors.surfaceAlt },
-  /** The green "swipe right to mark done" panel revealed behind a reminder
-   *  card — square-cornered to match this app's status-tag style, filling
-   *  the full height of the row it sits behind. A FIXED width (not flex:1 —
-   *  see SwipeDoneAction's comment) so a short flick is enough to open it. */
-  swipeDone: {
-    width: SWIPE_DONE_PANEL_WIDTH,
+  /** Explicit, always-visible "mark as done" button next to the category
+   *  tag — replaces the swipe gesture, which never reliably fired on a
+   *  plain swipe-and-release on web. Same colors.success as the old swipe
+   *  panel, just as a small pill instead of a hidden reveal. */
+  doneButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: colors.success,
-    borderRadius: radius.lg,
-    marginBottom: spacing.md,
-    overflow: 'hidden',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
   },
-  /** Fills the panel above so the whole revealed area is one tap target,
-   *  not just the icon/label — see SwipeDoneAction's onPress. */
-  swipeDoneHit: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 2 },
-  swipeDoneText: { ...type.small, fontWeight: '700', color: colors.textOnDark },
+  doneButtonPressed: { opacity: 0.8 },
+  doneButtonText: { ...type.small, fontWeight: '700', color: colors.textOnDark },
   /** The "Cancel / Select all" + "N selected" header shown instead of the
    *  filter toggle while a long-press has started multi-select — same slot,
    *  same width, so nothing else on the screen shifts around it. */
