@@ -1093,7 +1093,7 @@ function ReminderRow({
       // leftThreshold (1 = "exactly follows your finger", 2 = "needs twice
       // the physical travel") — it was 2 here, which silently required
       // ~2x SWIPE_TRIGGER_DISTANCE of actual finger movement to release-
-      // trigger onSwipeableOpen below, well past where the panel's own
+      // trigger the completion below, well past where the panel's own
       // (fixed, clamped) width made the swipe already look fully revealed.
       // That gap is exactly why swiping used to look like it worked (green
       // panel shows) but never actually completed the reminder: letting go
@@ -1102,7 +1102,19 @@ function ReminderRow({
       leftThreshold={SWIPE_TRIGGER_DISTANCE}
       overshootLeft={false}
       renderLeftActions={(progress) => <SwipeDoneAction progress={progress} />}
-      onSwipeableOpen={(direction) => {
+      // onSwipeableOpen only fires once the open spring animation finishes
+      // (library internals: it's dispatched from withSpring's isFinished
+      // callback, scheduled onto the JS runtime from there) — on web, where
+      // Reanimated's spring driver runs on the same JS thread and timing is
+      // less predictable, that completion callback can simply never fire,
+      // which is exactly what silently swallowed every web swipe-to-complete
+      // even after the friction fix above. onSwipeableWillOpen instead fires
+      // synchronously inside the pan gesture's own release handler, the
+      // instant the threshold is crossed — before any animation plays, on
+      // every platform — so it can't be dropped by a flaky web animation
+      // callback, and completing the instant you cross 20% is also exactly
+      // the feel asked for, rather than waiting on the open animation.
+      onSwipeableWillOpen={(direction) => {
         if (direction === 'left') onComplete(reminder);
       }}
     >

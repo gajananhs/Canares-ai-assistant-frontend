@@ -534,7 +534,7 @@ export default function Documents() {
                 // given leftThreshold (1 = "exactly follows your finger", 2
                 // = "needs twice the physical travel") — it was 2 here,
                 // which silently required ~2x SWIPE_TRIGGER_DISTANCE of
-                // actual finger movement to release-trigger onSwipeableOpen
+                // actual finger movement to release-trigger the attach
                 // below, well past where the panel's own (fixed, clamped)
                 // width made the swipe already look fully revealed. That's
                 // why swiping used to show the blue panel but never
@@ -543,7 +543,17 @@ export default function Documents() {
                 leftThreshold={SWIPE_TRIGGER_DISTANCE}
                 overshootLeft={false}
                 renderLeftActions={(progress) => <SwipeAttachAction progress={progress} />}
-                onSwipeableOpen={(direction) => {
+                // onSwipeableOpen only fires once the open spring animation
+                // actually finishes (it's dispatched from withSpring's
+                // isFinished callback) — on web that completion callback can
+                // simply never fire, which is exactly what silently
+                // swallowed every web swipe-to-attach even after the
+                // friction fix above. onSwipeableWillOpen instead fires
+                // synchronously inside the pan gesture's own release
+                // handler, the instant the threshold is crossed, on every
+                // platform, so it can't be dropped by a flaky web animation
+                // callback.
+                onSwipeableWillOpen={(direction) => {
                   if (direction !== 'left') return;
                   // Springs back closed immediately rather than sitting
                   // open while the Assistant tab takes over the screen —
