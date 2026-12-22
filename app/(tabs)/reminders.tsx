@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  Dimensions,
   FlatList,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -90,15 +89,29 @@ const WINDOW_BACK_DAYS = 1;
 const WINDOW_FORWARD_DAYS = 120;
 
 /**
- * A fifth of the way across the screen is meant to be a quick flick, not a
- * drag you have to commit to all the way across the card. Swipeable's own
- * `leftThreshold` is an absolute pixel distance, so this converts that 20%
- * once at module load (the app is portrait-locked — see app.config.js — so
- * there's no rotation to chase). The real width the card renders at can be
- * narrower on a wide/tablet layout (see useContentWidth), which only makes
- * this an easier swipe there, never harder.
+ * The green "Done" panel's own rendered width (styles.swipeDone.width) —
+ * shared with SWIPE_TRIGGER_DISTANCE below so the two can never drift apart
+ * again (see that constant's comment for why they must stay linked).
  */
-const SWIPE_TRIGGER_DISTANCE = Math.round(Dimensions.get('window').width * 0.2);
+const SWIPE_DONE_PANEL_WIDTH = 104;
+
+/**
+ * Swipeable's `overshootLeft={false}` caps how far the panel can ever look
+ * open at the panel's own rendered width (SWIPE_DONE_PANEL_WIDTH) — no
+ * matter how much further the real drag continues, the panel stops moving
+ * once it's fully revealed. But `leftThreshold` below is compared against
+ * the gesture's RAW, uncapped drag distance, not the visual one — so a
+ * previous version of this constant (20% of the window's width) was fine on
+ * a narrow phone screen, where 20% comes out smaller than the panel, but on
+ * a wide desktop/web browser window, 20% of the window (e.g. ~256px on a
+ * 1280px-wide window) is well past where the panel caps out (104px): the
+ * panel looks fully revealed, the natural thing to do is let go right then,
+ * and that release lands short of the real threshold — so it silently
+ * snaps back without ever completing. Tying this to the panel's own width
+ * instead means "looks fully open" and "will complete on release" are
+ * always the same point, on any screen size.
+ */
+const SWIPE_TRIGGER_DISTANCE = Math.round(SWIPE_DONE_PANEL_WIDTH * 0.6);
 
 /** Plain outline trash can, for the bulk-delete bar shown during selection —
  *  matches a phone's own alarm-list multi-select affordance. */
@@ -1329,7 +1342,7 @@ const styles = StyleSheet.create({
    *  the full height of the row it sits behind. A FIXED width (not flex:1 —
    *  see SwipeDoneAction's comment) so a short flick is enough to open it. */
   swipeDone: {
-    width: 104,
+    width: SWIPE_DONE_PANEL_WIDTH,
     backgroundColor: colors.success,
     borderRadius: radius.lg,
     marginBottom: spacing.md,

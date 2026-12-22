@@ -1,6 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
-  Dimensions,
   Platform,
   Pressable,
   RefreshControl,
@@ -102,11 +101,30 @@ function fileIcon(doc: DocumentItem): string | React.ReactNode {
 }
 
 /**
- * A fifth of the way across the screen is meant to be a quick flick, not a
- * drag you have to commit to all the way across the card — see the same
- * constant and reasoning in reminders.tsx, which this mirrors.
+ * The blue "Ask Assistant" panel's own rendered width (styles.swipeAttach.width)
+ * — shared with SWIPE_TRIGGER_DISTANCE below so the two can never drift
+ * apart again (see that constant's comment, and the matching one in
+ * reminders.tsx, for why they must stay linked).
  */
-const SWIPE_TRIGGER_DISTANCE = Math.round(Dimensions.get('window').width * 0.2);
+const SWIPE_ATTACH_PANEL_WIDTH = 136;
+
+/**
+ * Swipeable's `overshootLeft={false}` caps how far the panel can ever look
+ * open at the panel's own rendered width (SWIPE_ATTACH_PANEL_WIDTH) — no
+ * matter how much further the real drag continues, the panel stops moving
+ * once it's fully revealed. But `leftThreshold` below is compared against
+ * the gesture's RAW, uncapped drag distance, not the visual one — so a
+ * previous version of this constant (20% of the window's width) was fine on
+ * a narrow phone screen, where 20% comes out smaller than the panel, but on
+ * a wide desktop/web browser window, 20% of the window (e.g. ~256px on a
+ * 1280px-wide window) is well past where the panel caps out (136px): the
+ * panel looks fully revealed, the natural thing to do is let go right then,
+ * and that release lands short of the real threshold — so it silently
+ * snaps back without ever attaching. Tying this to the panel's own width
+ * instead means "looks fully open" and "will attach on release" are always
+ * the same point, on any screen size.
+ */
+const SWIPE_TRIGGER_DISTANCE = Math.round(SWIPE_ATTACH_PANEL_WIDTH * 0.6);
 
 type DocTypeFilter = 'all' | 'pdf' | 'img' | 'docx' | 'xlsx';
 
@@ -681,7 +699,7 @@ const styles = StyleSheet.create({
    *  Swipeable would treat it as "open" regardless of leftThreshold) — see
    *  the matching fix and comment on reminders.tsx's swipeDone style. */
   swipeAttach: {
-    width: 136,
+    width: SWIPE_ATTACH_PANEL_WIDTH,
     backgroundColor: colors.blue500,
   },
   /** Fills the panel above so the whole revealed area is one tap target,
