@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
+import { connectGoogleCalendar } from '../../src/auth/useGoogleCalendarConnect';
 import { calendar as calendarApi } from '../../src/api/endpoints';
 import { entityId, type CalendarConnection, type CalendarEvent } from '../../src/api/types';
 import { Button, Dialog, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
@@ -106,11 +107,15 @@ export default function Events() {
         calendarApi.events(),
         calendarApi.connections(),
       ]);
+      // Which flag gates "connect" depends on which flow this platform
+      // actually uses (see useGoogleCalendarConnect): native goes through
+      // GOOGLE_SIGNIN_WEB_CLIENT_*, web through the separate GOOGLE_OAUTH_*
+      // client — same split settings.tsx's Google Calendar card already uses.
+      const flagKey = Platform.OS === 'web' ? 'googleOAuthConfigured' : 'googleSigninConfigured';
       return {
         events: eventsRes.status === 'fulfilled' ? eventsRes.value : [],
         eventsFailed: eventsRes.status === 'rejected',
-        googleConfigured:
-          connectionsRes.status === 'fulfilled' ? connectionsRes.value.googleOAuthConfigured : false,
+        googleConfigured: connectionsRes.status === 'fulfilled' ? connectionsRes.value[flagKey] : false,
         connections:
           connectionsRes.status === 'fulfilled' ? (connectionsRes.value.connections ?? []) : [],
       };
@@ -192,15 +197,24 @@ export default function Events() {
     return buildAgendaRows(upcoming, windowStart, windowEnd);
   }, [upcoming]);
 
+  /**
+   * On native, goes straight through the device's own Google account picker
+   * (see useGoogleCalendarConnect) and is done by the time this returns — no
+   * browser tab, no "Google hasn't verified this app" detour. On web, there's
+   * no native picker to use, so it still opens Google's own consent page in
+   * a browser tab, same as before. Same split as settings.tsx already uses.
+   */
   async function connectGoogle() {
     setNote(null);
     setBusy(true);
     try {
-      const { authUrl } = await calendarApi.googleConnect();
-      await Linking.openURL(authUrl);
-      setNote('Finish the Google consent screen, then pull down to refresh.');
+      const { note, connection } = await connectGoogleCalendar();
+      setNote(note);
+      if (connection) data.reload({ silent: true });
     } catch (err) {
-      setNote(err instanceof ApiError ? err.message : 'Could not start the Google connection.');
+      setNote(
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Could not start the Google connection.'
+      );
     } finally {
       setBusy(false);
     }
