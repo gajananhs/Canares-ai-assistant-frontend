@@ -37,7 +37,6 @@ import {
 import { ensureNativeAlarm } from '../../src/lib/nativeAlarm';
 import { cardDateLabel, isAllDay, splitTime, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
-import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
@@ -739,41 +738,50 @@ function ReminderRow({
 }) {
   const done = reminder.status === 'completed';
   const [editing, setEditing] = useState(false);
-  const [title, setTitle] = useState(reminder.title);
-  const [when, setWhen] = useState('');
-  const [category, setCategory] = useState<ReminderCategory>(reminder.category ?? 'general');
-  const [callEscalation, setCallEscalation] = useState(!!reminder.callEscalationEnabled);
+  const [editTitle, setEditTitle] = useState(reminder.title);
+  const [editRecurrence, setEditRecurrence] = useState<RecurrenceRule>(reminder.recurrenceRule ?? 'none');
+  const [editCategory, setEditCategory] = useState<ReminderCategory>(reminder.category ?? 'general');
+  const [editCallEscalation, setEditCallEscalation] = useState(!!reminder.callEscalationEnabled);
+  const [editHour, setEditHour] = useState(0);
+  const [editMinute, setEditMinute] = useState(0);
+  const [editMeridiem, setEditMeridiem] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** Pre-fills the clock wheels from the reminder's own current time, same
+   *  12-hour-index convention "New reminder"'s openNew() uses. */
   function startEdit() {
-    setTitle(reminder.title);
-    setWhen('');
-    setCategory(reminder.category ?? 'general');
-    setCallEscalation(!!reminder.callEscalationEnabled);
+    let hour12 = at.getHours() % 12;
+    if (hour12 === 0) hour12 = 12;
+    setEditHour(hour12 - 1);
+    setEditMinute(at.getMinutes());
+    setEditMeridiem(at.getHours() >= 12 ? 1 : 0);
+    setEditTitle(reminder.title);
+    setEditRecurrence(reminder.recurrenceRule ?? 'none');
+    setEditCategory(reminder.category ?? 'general');
+    setEditCallEscalation(!!reminder.callEscalationEnabled);
     setError(null);
     setEditing(true);
   }
 
   async function save() {
-    const trimmedTitle = title.trim();
+    const trimmedTitle = editTitle.trim();
     if (!trimmedTitle) {
-      setError('Title cannot be empty.');
+      setError('Give the reminder a name.');
       return;
     }
+    // Same date the reminder already has — the wheels only change the time
+    // of day, same as "New reminder" never asks for a date either.
+    let hour24 = Number(HOURS[editHour]) % 12;
+    if (editMeridiem === 1) hour24 += 12;
+    const target = new Date(at.getFullYear(), at.getMonth(), at.getDate(), hour24, editMinute, 0, 0);
+
     const patch: Partial<Reminder> = {};
     if (trimmedTitle !== reminder.title) patch.title = trimmedTitle;
-    if (when.trim()) {
-      const parsed = parseLocalDateTime(when.trim());
-      if (!parsed) {
-        setError('Could not work out that time. Try something like "tomorrow at 3pm".');
-        return;
-      }
-      patch.scheduledAtUtc = parsed.date.toISOString();
-      if (parsed.recurrence !== 'none') patch.recurrenceRule = parsed.recurrence;
-    }
-    if (category !== (reminder.category ?? 'general')) patch.category = category;
-    if (callEscalation !== !!reminder.callEscalationEnabled) patch.callEscalationEnabled = callEscalation;
+    if (target.getTime() !== at.getTime()) patch.scheduledAtUtc = target.toISOString();
+    if (editRecurrence !== (reminder.recurrenceRule ?? 'none')) patch.recurrenceRule = editRecurrence;
+    if (editCategory !== (reminder.category ?? 'general')) patch.category = editCategory;
+    if (editCallEscalation !== !!reminder.callEscalationEnabled) patch.callEscalationEnabled = editCallEscalation;
     if (Object.keys(patch).length === 0) {
       setEditing(false);
       return;
@@ -790,46 +798,58 @@ function ReminderRow({
     }
   }
 
-  if (editing) {
-    return (
-      <View style={styles.card}>
-        <Field label="Title" value={title} onChangeText={setTitle} />
-        <Field
-          label="Reschedule to (leave blank to keep the current time)"
-          value={when}
-          onChangeText={setWhen}
-          placeholder="tomorrow at 3pm"
-        />
-        <Text style={styles.editCurrent}>Currently {timeLabel(at)}</Text>
-        <Text style={styles.categoryLabel}>Category</Text>
-        <View style={styles.filterRow}>
-          <FilterChip label="General" active={category === 'general'} onPress={() => setCategory('general')} />
-          <FilterChip label="EMI" active={category === 'emi'} onPress={() => setCategory('emi')} />
-          <FilterChip label="Insurance" active={category === 'insurance'} onPress={() => setCategory('insurance')} />
-          <FilterChip label="Utility bill" active={category === 'utility'} onPress={() => setCategory('utility')} />
-        </View>
-        <View style={styles.escalationRow}>
-          <View style={styles.escalationLabelBlock}>
-            <Text style={styles.escalationLabel}>Call me if I miss it</Text>
-            <Text style={styles.escalationHint}>Rings your phone a minute after, if still unread</Text>
-          </View>
-          <Switch
-            value={callEscalation}
-            onValueChange={setCallEscalation}
-            trackColor={{ false: colors.surfaceRaised, true: colors.success }}
-            thumbColor={colors.surface}
-          />
-        </View>
-        <ErrorNote message={error} />
-        <View style={styles.editActions}>
-          <Pressable onPress={() => setEditing(false)} style={styles.action} disabled={busy}>
-            <Text style={styles.actionText}>Cancel</Text>
-          </Pressable>
-          <Button title="Save" onPress={save} loading={busy} size="small" />
-        </View>
+  // Same popup "New reminder" uses — centred card over a dimmed backdrop,
+  // clock wheels, Once/Daily/Weekly/Monthly, name, category chips — rather
+  // than the card expanding into an inline form; applies to every category
+  // (General included), not just bills/EMI/insurance/utility.
+  const editDialog = (
+    <Dialog
+      visible={editing}
+      onClose={() => setEditing(false)}
+      title="Edit reminder"
+      actions={
+        <>
+          <Button title="Cancel" variant="ghost" size="small" onPress={() => setEditing(false)} disabled={busy} />
+          <Button title={busy ? 'Saving…' : 'Save'} size="small" onPress={save} disabled={busy} />
+        </>
+      }
+    >
+      <ErrorNote message={error} />
+      <View style={styles.wheelRow}>
+        <WheelColumn data={HOURS} index={editHour} onChange={setEditHour} width={64} />
+        <WheelColumn data={MINUTES} index={editMinute} onChange={setEditMinute} width={64} />
+        <WheelColumn data={MERIDIEMS} index={editMeridiem} onChange={setEditMeridiem} width={64} />
+        <View pointerEvents="none" style={[styles.wheelRule, { top: WHEEL_ITEM_HEIGHT }]} />
+        <View pointerEvents="none" style={[styles.wheelRule, { top: WHEEL_ITEM_HEIGHT * 2 }]} />
       </View>
-    );
-  }
+      <View style={styles.filterRow}>
+        <FilterChip label="Once" active={editRecurrence === 'none'} onPress={() => setEditRecurrence('none')} />
+        <FilterChip label="Daily" active={editRecurrence === 'daily'} onPress={() => setEditRecurrence('daily')} />
+        <FilterChip label="Weekly" active={editRecurrence === 'weekly'} onPress={() => setEditRecurrence('weekly')} />
+        <FilterChip label="Monthly" active={editRecurrence === 'monthly'} onPress={() => setEditRecurrence('monthly')} />
+      </View>
+      <Field label="Reminder name" value={editTitle} onChangeText={setEditTitle} placeholder="Call Ramji" />
+      <Text style={styles.categoryLabel}>Category</Text>
+      <View style={styles.filterRow}>
+        <FilterChip label="General" active={editCategory === 'general'} onPress={() => setEditCategory('general')} />
+        <FilterChip label="EMI" active={editCategory === 'emi'} onPress={() => setEditCategory('emi')} />
+        <FilterChip label="Insurance" active={editCategory === 'insurance'} onPress={() => setEditCategory('insurance')} />
+        <FilterChip label="Utility bill" active={editCategory === 'utility'} onPress={() => setEditCategory('utility')} />
+      </View>
+      <View style={styles.escalationRow}>
+        <View style={styles.escalationLabelBlock}>
+          <Text style={styles.escalationLabel}>Call me if I miss it</Text>
+          <Text style={styles.escalationHint}>Rings your phone a minute after, if still unread</Text>
+        </View>
+        <Switch
+          value={editCallEscalation}
+          onValueChange={setEditCallEscalation}
+          trackColor={{ false: colors.surfaceRaised, true: colors.success }}
+          thumbColor={colors.surface}
+        />
+      </View>
+    </Dialog>
+  );
 
   const time = splitTime(at, false);
   const recurrenceSuffix =
@@ -843,47 +863,50 @@ function ReminderRow({
   // separate Edit button any more, selection's own tap-to-toggle takes
   // over only once a long press has started it.
   return (
-    <Pressable
-      disabled={repeat}
-      delayLongPress={350}
-      onLongPress={repeat ? undefined : onLongPressSelect}
-      onPress={repeat ? undefined : selectionMode ? onToggleSelect : startEdit}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-    >
-      <View style={styles.cardTop}>
-        <View style={styles.timeBlock}>
-          <Text style={styles.timeMain}>{time.main}</Text>
-          {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
+    <>
+      <Pressable
+        disabled={repeat}
+        delayLongPress={350}
+        onLongPress={repeat ? undefined : onLongPressSelect}
+        onPress={repeat ? undefined : selectionMode ? onToggleSelect : startEdit}
+        style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+      >
+        <View style={styles.cardTop}>
+          <View style={styles.timeBlock}>
+            <Text style={styles.timeMain}>{time.main}</Text>
+            {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
+          </View>
+          {/* The bill-category tag (EMI/Insurance/Utility bill) sits at the
+              card's top right, next to the time, rather than in its own row
+              underneath — selection's checkbox and the Done badge take that
+              same corner and win when they apply. */}
+          {!repeat && selectionMode ? (
+            <View style={[styles.selectCheckbox, selected && styles.selectCheckboxChecked]}>
+              {selected ? <Text style={styles.selectCheckmark}>✓</Text> : null}
+            </View>
+          ) : !repeat && done ? (
+            <View style={styles.doneBadge}>
+              <Text style={styles.doneBadgeText}>✓ Done</Text>
+            </View>
+          ) : (
+            <CategoryTag category={reminder.category} />
+          )}
         </View>
-        {/* The bill-category tag (EMI/Insurance/Utility bill) sits at the
-            card's top right, next to the time, rather than in its own row
-            underneath — selection's checkbox and the Done badge take that
-            same corner and win when they apply. */}
-        {!repeat && selectionMode ? (
-          <View style={[styles.selectCheckbox, selected && styles.selectCheckboxChecked]}>
-            {selected ? <Text style={styles.selectCheckmark}>✓</Text> : null}
+        {reminder.callEscalationEnabled ? (
+          <View style={styles.badgeRow}>
+            <View style={styles.callBadge}>
+              <Text style={styles.callBadgeText}>📞 Calls if missed</Text>
+            </View>
           </View>
-        ) : !repeat && done ? (
-          <View style={styles.doneBadge}>
-            <Text style={styles.doneBadgeText}>✓ Done</Text>
-          </View>
-        ) : (
-          <CategoryTag category={reminder.category} />
-        )}
-      </View>
-      {reminder.callEscalationEnabled ? (
-        <View style={styles.badgeRow}>
-          <View style={styles.callBadge}>
-            <Text style={styles.callBadgeText}>📞 Calls if missed</Text>
-          </View>
+        ) : null}
+        <View style={styles.cardBottom}>
+          <Text style={styles.cardMeta} numberOfLines={2}>
+            {cardDateLabel(at, false)} • {reminder.title} • Reminder{recurrenceSuffix}
+          </Text>
         </View>
-      ) : null}
-      <View style={styles.cardBottom}>
-        <Text style={styles.cardMeta} numberOfLines={2}>
-          {cardDateLabel(at, false)} • {reminder.title} • Reminder{recurrenceSuffix}
-        </Text>
-      </View>
-    </Pressable>
+      </Pressable>
+      {editDialog}
+    </>
   );
 }
 
