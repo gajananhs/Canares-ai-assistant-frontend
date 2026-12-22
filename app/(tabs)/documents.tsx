@@ -7,26 +7,19 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { Text, TextInput } from '../../src/components/Text';
+import { Text } from '../../src/components/Text';
 import Svg, { Line, Path } from 'react-native-svg';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { ApiError } from '../../src/api/client';
 import { friendlyError } from '../../src/lib/errors';
-import {
-  ANALYSIS_PROMPT,
-  isMissingContext,
-  readAnswer,
-  readChatId,
-} from '../../src/lib/documentAnalysis';
 import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
-import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
+import { documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
 import { useNavigation, useRouter } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {
-  Button,
   Empty,
   ErrorNote,
   FileExcelIcon,
@@ -44,7 +37,7 @@ import { describeError } from '../../src/lib/errorText';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
-import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
+import { colors, radius, shadow, spacing, type } from '../../src/theme';
 
 /** Plain outline trash can, for the bulk-delete bar shown during selection —
  *  same glyph the Reminders tab's own multi-select bar uses. */
@@ -86,7 +79,7 @@ function failureText(message?: string | null): string | null {
   if (message === 'Stored object not found') {
     return 'The uploaded file is no longer on the server — it was lost when the backend restarted. Upload it again.';
   }
-  return describeError('DOCUMENT_FAILED', message, 'Processing failed. Try Analyze again.');
+  return describeError('DOCUMENT_FAILED', message, 'Processing failed. Try retrying it.');
 }
 
 /** Purely cosmetic: picks a leading glyph for the file-type icon tile. Never affects upload/processing logic. */
@@ -124,13 +117,6 @@ export default function Documents() {
   const [uploading, setUploading] = useState(false);
   /** Fraction 0–1 while a file is actually transferring; null the rest of the time. */
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  /** Per-document analysis, keyed by document id. */
-  const [analyses, setAnalyses] = useState<
-    Record<string, { state: 'working' | 'done' | 'failed'; text?: string }>
-  >({});
-  const [chatIds, setChatIds] = useState<Record<string, string>>({});
-  const [questions, setQuestions] = useState<Record<string, string>>({});
-  const [viewingId, setViewingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<DocTypeFilter>('all');
@@ -302,8 +288,6 @@ export default function Documents() {
    * .triggerAnalysis → re-enqueues the same idempotent worker job that ran on
    * upload; it clears and rewrites pages/chunks/analysis rather than
    * appending to them, so running it again can't duplicate anything).
-   * Distinct from `analyze()` below, which only drives the document-chat
-   * Q&A and needs chunks that don't exist yet for a failed document.
    */
   async function retryProcessing(doc: DocumentItem) {
     const id = entityId(doc);
@@ -312,95 +296,11 @@ export default function Documents() {
     setRetryingId(id);
     try {
       await documentsApi.analyze(id);
-      // Clear any stale "no text extracted yet" message from a previous
-      // chat-based Analyze attempt — the retry may fix exactly that.
-      setAnalyses((prev) => {
-        const { [id]: _drop, ...rest } = prev;
-        return rest;
-      });
       await list.reload({ silent: true });
     } catch (err) {
       setError(friendlyError(err, 'Could not restart processing for this document.'));
     } finally {
       setRetryingId(null);
-    }
-  }
-
-  /**
-   * Analysis runs through the assistant rather than the documents pipeline.
-   * The assistant answers from text chunks held in the database, so it still
-   * works after Render has wiped the uploaded file off the ephemeral disk —
-   * the failure that made the old Analyze button useless.
-   */
-  async function analyze(doc: DocumentItem) {
-    const id = entityId(doc);
-    setError(null);
-    setAnalyses((prev) => ({ ...prev, [id]: { state: 'working' } }));
-
-    try {
-      let chatId: string | null = chatIds[id] ?? null;
-      if (!chatId) {
-        const created = await documentChats.create({
-          documentId: id,
-          title: doc.originalName ?? doc.name ?? 'Document',
-        });
-        const openedId = readChatId(created);
-        if (!openedId) {
-          throw new ApiError(0, 'NO_CHAT', 'The assistant did not open a chat for this document.');
-        }
-        chatId = openedId;
-        setChatIds((prev) => ({ ...prev, [id]: openedId }));
-      }
-
-      const replied = await documentChats.ask(chatId, ANALYSIS_PROMPT);
-      const answer = readAnswer(replied);
-
-      if (!answer) {
-        setAnalyses((prev) => ({
-          ...prev,
-          [id]: { state: 'failed', text: 'The assistant replied with nothing readable.' },
-        }));
-        return;
-      }
-
-      setAnalyses((prev) => ({
-        ...prev,
-        [id]: isMissingContext(answer)
-          ? {
-              state: 'failed',
-              text: 'No text has been extracted from this document yet, so there is nothing for the assistant to read. Re-upload it if processing never finished.',
-            }
-          : { state: 'done', text: answer },
-      }));
-    } catch (err) {
-      setAnalyses((prev) => ({
-        ...prev,
-        [id]: { state: 'failed', text: friendlyError(err, 'The assistant could not analyse it.') },
-      }));
-    }
-  }
-
-  /** A follow-up question against the same document, in the same chat. */
-  async function askFollowUp(doc: DocumentItem) {
-    const id = entityId(doc);
-    const question = (questions[id] ?? '').trim();
-    const chatId = chatIds[id];
-    if (!question || !chatId) return;
-
-    setAnalyses((prev) => ({ ...prev, [id]: { state: 'working', text: prev[id]?.text } }));
-    try {
-      const replied = await documentChats.ask(chatId, question);
-      const answer = readAnswer(replied);
-      setQuestions((prev) => ({ ...prev, [id]: '' }));
-      setAnalyses((prev) => ({
-        ...prev,
-        [id]: { state: answer ? 'done' : 'failed', text: answer ?? 'The assistant replied with nothing readable.' },
-      }));
-    } catch (err) {
-      setAnalyses((prev) => ({
-        ...prev,
-        [id]: { state: 'failed', text: friendlyError(err, 'The assistant could not answer that.') },
-      }));
     }
   }
 
@@ -446,7 +346,6 @@ export default function Documents() {
   async function view(doc: DocumentItem) {
     const id = entityId(doc);
     setError(null);
-    setViewingId(id);
     try {
       const { blob, contentType, fileName } = await documentsApi.content(id);
       if (Platform.OS === 'web') {
@@ -492,8 +391,6 @@ export default function Documents() {
       setError(
         detail ? `Could not open the document. (${detail})` : friendlyError(err, 'Could not open the document.')
       );
-    } finally {
-      setViewingId(null);
     }
   }
 
@@ -587,67 +484,15 @@ export default function Documents() {
                     ) : null}
                   </Pressable>
 
-                  {!selectionMode ? (
+                  {/* View, Analyze and Re-read are gone — tapping the card
+                      already opens the file, and Analyze/Re-read aren't
+                      offered here any more. Retry processing stays: it's
+                      the only way to recover a failed document. */}
+                  {!selectionMode && doc.status === 'failed' ? (
                     <View style={styles.rowActions}>
-                      <Text style={styles.action} onPress={() => view(doc)}>
-                        {viewingId === id ? 'Opening…' : 'View'}
+                      <Text style={styles.action} onPress={() => retryProcessing(doc)}>
+                        {retryingId === id ? 'Retrying…' : 'Retry processing'}
                       </Text>
-                      {doc.status === 'failed' ? (
-                        <Text style={styles.action} onPress={() => retryProcessing(doc)}>
-                          {retryingId === id ? 'Retrying…' : 'Retry processing'}
-                        </Text>
-                      ) : (
-                        <Text
-                          style={[styles.action, doc.status !== 'completed' && styles.actionDisabled]}
-                          onPress={() => (doc.status === 'completed' ? analyze(doc) : undefined)}
-                        >
-                          {analyses[id]?.state === 'done' ? 'Re-analyze' : 'Analyze'}
-                        </Text>
-                      )}
-                      {/* An image is read by a vision model when it is uploaded;
-                          this runs that reading again — for a photo that was
-                          uploaded before image reading worked, or one whose
-                          description came out thin. */}
-                      {doc.status === 'completed' && (doc.mimeType ?? '').startsWith('image/') ? (
-                        <Text style={styles.action} onPress={() => retryProcessing(doc)}>
-                          {retryingId === id ? 'Reading…' : 'Re-read'}
-                        </Text>
-                      ) : null}
-                    </View>
-                  ) : null}
-
-                  {!selectionMode && analyses[id] ? (
-                    <View style={styles.analysis}>
-                      {analyses[id]?.state === 'working' ? (
-                        <Text style={styles.analysisMeta}>Asking the assistant…</Text>
-                      ) : null}
-                      {analyses[id]?.text ? (
-                        <Text
-                          style={[styles.analysisText, analyses[id]?.state === 'failed' && styles.analysisFailed]}
-                        >
-                          {analyses[id]?.text}
-                        </Text>
-                      ) : null}
-
-                      {chatIds[id] && analyses[id]?.state !== 'working' ? (
-                        <View style={styles.askRow}>
-                          <TextInput
-                            style={styles.askInput}
-                            value={questions[id] ?? ''}
-                            onChangeText={(v: string) => setQuestions((prev) => ({ ...prev, [id]: v }))}
-                            placeholder="Ask about this document"
-                            placeholderTextColor={colors.textMuted}
-                            onSubmitEditing={() => askFollowUp(doc)}
-                            returnKeyType="send"
-                          />
-                          <Button
-                            title="Ask"
-                            size="small"
-                            onPress={() => askFollowUp(doc)}
-                            disabled={!(questions[id] ?? '').trim()}
-                          />
-                        </View>
-                      ) : null}
                     </View>
                   ) : null}
                 </View>
@@ -723,28 +568,6 @@ export default function Documents() {
 }
 
 const styles = StyleSheet.create({
-  analysis: {
-    ...edge,
-    marginTop: spacing.sm,
-    padding: spacing.sm,
-    backgroundColor: colors.surfaceRaised,
-    borderRadius: radius.sm,
-    gap: spacing.sm,
-  },
-  analysisMeta: { ...type.small, color: colors.textMuted },
-  analysisText: { ...type.small, color: colors.text, lineHeight: 20 },
-  analysisFailed: { color: colors.dangerText },
-  askRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
-  askInput: {
-    ...edge,
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.sm,
-    color: colors.text,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
-    ...type.small,
-  },
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: {
@@ -765,7 +588,6 @@ const styles = StyleSheet.create({
   rowError: { ...type.small, color: colors.dangerText, marginTop: spacing.xs },
   rowActions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.sm, justifyContent: 'flex-end' },
   action: { ...type.small, color: colors.blue500, fontWeight: '600' },
-  actionDisabled: { color: colors.textMuted },
   /** The "Cancel / Select all" + running count shown in the header, in
    *  place of the file-type switch, while a long-press has started
    *  multi-select — one row, same slot Calls' own search field takes over. */
