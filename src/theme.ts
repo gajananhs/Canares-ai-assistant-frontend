@@ -50,16 +50,6 @@ export const colors = {
   danger: '#D14854',
   dangerSoft: '#FBE2E4',
   dangerText: '#B13642',
-
-  // The literal brand mark colour pair (matches assets/icon.png and
-  // assets/adaptive-icon.png) — deeper and more saturated than blue500/the
-  // rest of the app's "Control" accent, used only by the sign-in/sign-up/
-  // verify-email card screens (src/components/AuthCard.tsx) to match the
-  // reference those were built from.
-  brandBlue: '#1A36A8',
-  brandBlueHover: '#142B87',
-  brandAmber: '#F59E0B',
-  brandBg: '#F4F6FA',
 } as const;
 
 export const spacing = {
