@@ -1089,7 +1089,16 @@ function ReminderRow({
 
   return (
     <Swipeable
-      friction={2}
+      // friction scales up the RAW drag distance needed to reach a given
+      // leftThreshold (1 = "exactly follows your finger", 2 = "needs twice
+      // the physical travel") — it was 2 here, which silently required
+      // ~2x SWIPE_TRIGGER_DISTANCE of actual finger movement to release-
+      // trigger onSwipeableOpen below, well past where the panel's own
+      // (fixed, clamped) width made the swipe already look fully revealed.
+      // That gap is exactly why swiping used to look like it worked (green
+      // panel shows) but never actually completed the reminder: letting go
+      // once the panel looked "done" released short of the real threshold.
+      friction={1}
       leftThreshold={SWIPE_TRIGGER_DISTANCE}
       overshootLeft={false}
       renderLeftActions={(progress) => <SwipeDoneAction progress={progress} />}

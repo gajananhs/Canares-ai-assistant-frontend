@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   Dimensions,
   Platform,
@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import Svg, { Line, Path } from 'react-native-svg';
-import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { ApiError } from '../../src/api/client';
 import { friendlyError } from '../../src/lib/errors';
@@ -128,6 +128,11 @@ export default function Documents() {
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<DocTypeFilter>('all');
+  /** One Swipeable ref per visible row, keyed by document id — so a swipe
+   *  that attaches a document can spring the card back closed immediately
+   *  (see the Swipeable below) instead of leaving it sitting open behind
+   *  whatever's revealed underneath. */
+  const swipeRefs = useRef<Record<string, SwipeableMethods | null>>({});
 
   /** Long-press multi-select, same pattern as the Reminders tab: long-press
    *  a card to start, a Cancel/Select all header with a running count, and
@@ -522,12 +527,29 @@ export default function Documents() {
             ) : (
               <Swipeable
                 key={id}
-                friction={2}
+                ref={(instance) => {
+                  swipeRefs.current[id] = instance;
+                }}
+                // friction scales up the RAW drag distance needed to reach a
+                // given leftThreshold (1 = "exactly follows your finger", 2
+                // = "needs twice the physical travel") — it was 2 here,
+                // which silently required ~2x SWIPE_TRIGGER_DISTANCE of
+                // actual finger movement to release-trigger onSwipeableOpen
+                // below, well past where the panel's own (fixed, clamped)
+                // width made the swipe already look fully revealed. That's
+                // why swiping used to show the blue panel but never
+                // actually attached anything.
+                friction={1}
                 leftThreshold={SWIPE_TRIGGER_DISTANCE}
                 overshootLeft={false}
                 renderLeftActions={(progress) => <SwipeAttachAction progress={progress} />}
                 onSwipeableOpen={(direction) => {
-                  if (direction === 'left') attachToChat(doc);
+                  if (direction !== 'left') return;
+                  // Springs back closed immediately rather than sitting
+                  // open while the Assistant tab takes over the screen —
+                  // the attach itself doesn't wait on this.
+                  swipeRefs.current[id]?.close();
+                  attachToChat(doc);
                 }}
               >
                 {row}
