@@ -1101,7 +1101,7 @@ function ReminderRow({
       friction={1}
       leftThreshold={SWIPE_TRIGGER_DISTANCE}
       overshootLeft={false}
-      renderLeftActions={(progress) => <SwipeDoneAction progress={progress} />}
+      renderLeftActions={(progress) => <SwipeDoneAction progress={progress} onPress={() => onComplete(reminder)} />}
       // onSwipeableOpen only fires once the open spring animation finishes
       // (library internals: it's dispatched from withSpring's isFinished
       // callback, scheduled onto the JS runtime from there) — on web, where
@@ -1114,6 +1114,16 @@ function ReminderRow({
       // every platform — so it can't be dropped by a flaky web animation
       // callback, and completing the instant you cross 20% is also exactly
       // the feel asked for, rather than waiting on the open animation.
+      //
+      // SwipeDoneAction's own onPress below is the real belt-and-suspenders
+      // fix: the exact same onComplete(reminder) call a plain "Done" button
+      // used to make (and which the person confirms always persisted
+      // correctly) — wired directly to a tap on the revealed green panel.
+      // That makes completion work even if some *other*, still-undiscovered
+      // gesture-library quirk ever keeps onSwipeableWillOpen itself from
+      // firing on a given platform: the swipe still reveals the panel via
+      // the same shared `progress` value either way, and tapping it finishes
+      // the job the same way the old Done button did.
       onSwipeableWillOpen={(direction) => {
         if (direction === 'left') onComplete(reminder);
       }}
@@ -1124,20 +1134,25 @@ function ReminderRow({
 }
 
 /** The green "mark as done" panel revealed by swiping a reminder card to the
- *  right — completing happens as soon as the swipe passes its threshold
- *  (onSwipeableOpen above), so this is feedback, not its own button.
+ *  right. The swipe itself completes the reminder as soon as it passes its
+ *  threshold (onSwipeableWillOpen above); `onPress` is a second, independent
+ *  path to the same result — tapping the revealed panel calls it directly,
+ *  the same way the reminders list's old plain "Done" button used to, so
+ *  completing never depends solely on the swipe gesture's own release event.
  *
  *  Its width here is a FIXED dp (styles.swipeDone), not flex:1 — flex:1
  *  left the panel's natural width equal to the whole card's, which is what
  *  made Swipeable treat "open" as a near-edge-to-edge drag regardless of
  *  leftThreshold. A fixed width gives it a real, small natural size, so a
  *  short ~20%-of-screen flick is enough to snap it open and fire. */
-function SwipeDoneAction({ progress }: { progress: SharedValue<number> }) {
+function SwipeDoneAction({ progress, onPress }: { progress: SharedValue<number>; onPress: () => void }) {
   const style = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 1], [0, 1], 'clamp') }));
   return (
     <Animated.View style={[styles.swipeDone, style]}>
-      <CheckCircleGlyph size={26} />
-      <Text style={styles.swipeDoneText}>Done</Text>
+      <Pressable onPress={onPress} style={styles.swipeDoneHit} hitSlop={8}>
+        <CheckCircleGlyph size={26} />
+        <Text style={styles.swipeDoneText}>Done</Text>
+      </Pressable>
     </Animated.View>
   );
 }
@@ -1316,12 +1331,13 @@ const styles = StyleSheet.create({
   swipeDone: {
     width: 104,
     backgroundColor: colors.success,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 2,
     borderRadius: radius.lg,
     marginBottom: spacing.md,
+    overflow: 'hidden',
   },
+  /** Fills the panel above so the whole revealed area is one tap target,
+   *  not just the icon/label — see SwipeDoneAction's onPress. */
+  swipeDoneHit: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 2 },
   swipeDoneText: { ...type.small, fontWeight: '700', color: colors.textOnDark },
   /** The "Cancel / Select all" + "N selected" header shown instead of the
    *  filter toggle while a long-press has started multi-select — same slot,

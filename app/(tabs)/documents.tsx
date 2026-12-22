@@ -60,12 +60,18 @@ function TrashGlyph({ size = 22, color = colors.text }: { size?: number; color?:
 }
 
 /** The blue "send to the assistant" panel revealed by swiping a document
- *  card to the right — see attachToChat below. */
-function SwipeAttachAction({ progress }: { progress: SharedValue<number> }) {
+ *  card to the right — see attachToChat below. The swipe itself attaches as
+ *  soon as it passes its threshold (onSwipeableWillOpen at the call site);
+ *  `onPress` is a second, independent path to the same result — tapping the
+ *  revealed panel calls it directly, so attaching never depends solely on
+ *  the swipe gesture's own release event firing. */
+function SwipeAttachAction({ progress, onPress }: { progress: SharedValue<number>; onPress: () => void }) {
   const style = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 1], [0, 1], 'clamp') }));
   return (
     <Animated.View style={[styles.swipeAttach, style]}>
-      <Text style={styles.swipeAttachText}>💬 Ask Assistant</Text>
+      <Pressable onPress={onPress} style={styles.swipeAttachHit} hitSlop={8}>
+        <Text style={styles.swipeAttachText}>💬 Ask Assistant</Text>
+      </Pressable>
     </Animated.View>
   );
 }
@@ -542,7 +548,15 @@ export default function Documents() {
                 friction={1}
                 leftThreshold={SWIPE_TRIGGER_DISTANCE}
                 overshootLeft={false}
-                renderLeftActions={(progress) => <SwipeAttachAction progress={progress} />}
+                renderLeftActions={(progress) => (
+                  <SwipeAttachAction
+                    progress={progress}
+                    onPress={() => {
+                      swipeRefs.current[id]?.close();
+                      attachToChat(doc);
+                    }}
+                  />
+                )}
                 // onSwipeableOpen only fires once the open spring animation
                 // actually finishes (it's dispatched from withSpring's
                 // isFinished callback) — on web that completion callback can
@@ -553,6 +567,12 @@ export default function Documents() {
                 // handler, the instant the threshold is crossed, on every
                 // platform, so it can't be dropped by a flaky web animation
                 // callback.
+                //
+                // SwipeAttachAction's own onPress above is the real belt-
+                // and-suspenders fix: tapping the revealed blue panel
+                // attaches directly, so this still works even if some
+                // other gesture-library quirk ever keeps the release event
+                // itself from firing on a given platform.
                 onSwipeableWillOpen={(direction) => {
                   if (direction !== 'left') return;
                   // Springs back closed immediately rather than sitting
@@ -663,6 +683,11 @@ const styles = StyleSheet.create({
   swipeAttach: {
     width: 136,
     backgroundColor: colors.blue500,
+  },
+  /** Fills the panel above so the whole revealed area is one tap target,
+   *  not just the label — see SwipeAttachAction's onPress. */
+  swipeAttachHit: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: spacing.sm,
