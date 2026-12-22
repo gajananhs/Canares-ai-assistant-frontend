@@ -457,7 +457,7 @@ export function AuthToast({ toast, onDismiss }: { toast: ToastState; onDismiss: 
 const CARD_MAX_WIDTH = 440;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.brandBg },
+  root: { flex: 1, backgroundColor: colors.surface },
   scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, paddingVertical: spacing.xxl },
   column: { width: '100%', maxWidth: CARD_MAX_WIDTH },
   wash: { position: 'absolute', width: 260, height: 260, borderRadius: 130, opacity: 0.5 },
@@ -466,12 +466,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
     padding: spacing.xl,
-    ...(Platform.OS === 'web'
-      ? ({ boxShadow: '0px 20px 50px -15px rgba(26, 54, 168, 0.12), 0px 4px 16px -4px rgba(15, 23, 42, 0.06)' } as object)
-      : { shadowColor: colors.brandBlue, shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.12, shadowRadius: 24, elevation: 6 }),
   },
   header: { alignItems: 'center', marginBottom: spacing.lg },
   heading: { fontSize: 20, lineHeight: 26, fontWeight: '700', color: colors.text, textAlign: 'center', marginTop: spacing.sm },
