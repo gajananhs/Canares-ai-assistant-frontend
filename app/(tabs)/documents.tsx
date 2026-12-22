@@ -426,9 +426,7 @@ export default function Documents() {
           around it — as a plain list of files. No title: the header's
           All/PDF/IMG/DOCX/XLSX switch leads instead. */}
       <View>
-        {docs.length === 0 ? (
-          <Empty title="No documents yet" />
-        ) : filteredDocs.length === 0 ? (
+        {docs.length === 0 ? null : filteredDocs.length === 0 ? (
           <Empty title="Nothing matches" hint="Try a different filter." />
         ) : (
           filteredDocs.map((doc, i) => (

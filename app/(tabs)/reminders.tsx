@@ -14,6 +14,8 @@ import {
   View,
 } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
+import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { Text } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
@@ -27,7 +29,6 @@ import {
 import {
   Button,
   Dialog,
-  Empty,
   ErrorNote,
   Field,
   Loading,
@@ -490,9 +491,6 @@ export default function Reminders() {
              Google Calendar live in Settings. */
           <ErrorNote message={data.error ?? data.data?.calendarError ?? null} />
         }
-        ListEmptyComponent={
-          <Empty title="Nothing scheduled" />
-        }
         renderItem={({ item }) =>
           item.kind === 'reminder' ? (
             <ReminderRow
@@ -839,17 +837,20 @@ function ReminderRow({
   const recurrenceSuffix =
     reminder.recurrenceRule && reminder.recurrenceRule !== 'none' ? ` • repeats ${reminder.recurrenceRule}` : '';
 
-  // Projected repeat occurrences aren't their own stored row, so they take
-  // no part in selection — same reasoning that already hides their Edit/
-  // Delete below. A plain View for those, same as before; only the real,
-  // selectable occurrence becomes a Pressable.
-  return (
+  // No separate Done/Edit/Delete buttons any more: tapping the card edits it,
+  // swiping it right (revealing the green panel below) marks it done, and a
+  // long press starts the existing multi-select-and-delete flow — all three
+  // only apply to a real, stored occurrence, never a projected repeat or
+  // while already selecting (selection's own tap-to-toggle takes over then).
+  const actionable = !repeat && !selectionMode;
+
+  const card = (
     <Pressable
       disabled={repeat}
       delayLongPress={350}
       onLongPress={repeat ? undefined : onLongPressSelect}
-      onPress={!repeat && selectionMode ? onToggleSelect : undefined}
-      style={({ pressed }) => [styles.card, pressed && selectionMode && styles.cardPressed]}
+      onPress={repeat ? undefined : selectionMode ? onToggleSelect : startEdit}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
       <View style={styles.cardTop}>
         <View style={styles.timeBlock}>
@@ -881,27 +882,36 @@ function ReminderRow({
         <Text style={styles.cardMeta} numberOfLines={2}>
           {cardDateLabel(at, false)} • {reminder.title} • Reminder{recurrenceSuffix}
         </Text>
-        {/* Edit and Delete act on the whole series, so they belong on the
-            stored occurrence only — repeating them on every projected date
-            would imply a per-occurrence action the backend does not support.
-            Hidden during selection too: the row itself is the control then. */}
-        {repeat || selectionMode ? null : (
-          <View style={styles.cardActions}>
-            {done ? null : (
-              <Pressable onPress={() => onComplete(reminder)} style={styles.action}>
-                <Text style={styles.actionText}>Done</Text>
-              </Pressable>
-            )}
-            <Pressable onPress={startEdit} style={styles.action}>
-              <Text style={styles.actionText}>Edit</Text>
-            </Pressable>
-            <Pressable onPress={() => onDelete(reminder)} style={styles.action}>
-              <Text style={[styles.actionText, styles.actionDanger]}>Delete</Text>
-            </Pressable>
-          </View>
-        )}
       </View>
     </Pressable>
+  );
+
+  if (!actionable || done) return card;
+
+  return (
+    <Swipeable
+      friction={2}
+      leftThreshold={64}
+      overshootLeft={false}
+      renderLeftActions={(progress) => <SwipeDoneAction progress={progress} />}
+      onSwipeableOpen={(direction) => {
+        if (direction === 'left') onComplete(reminder);
+      }}
+    >
+      {card}
+    </Swipeable>
+  );
+}
+
+/** The green "mark as done" panel revealed by swiping a reminder card to the
+ *  right — completing happens as soon as the swipe passes its threshold
+ *  (onSwipeableOpen above), so this is feedback, not its own button. */
+function SwipeDoneAction({ progress }: { progress: SharedValue<number> }) {
+  const style = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 1], [0, 1], 'clamp') }));
+  return (
+    <Animated.View style={[styles.swipeDone, style]}>
+      <Text style={styles.swipeDoneText}>✓ Done</Text>
+    </Animated.View>
   );
 }
 
@@ -1067,13 +1077,24 @@ const styles = StyleSheet.create({
   cardMeta: { ...type.small, color: colors.textMuted, flex: 1 },
   cardBody: { ...type.small, color: colors.text, marginTop: spacing.xs },
   conflict: { ...type.small, color: colors.warningText, marginTop: spacing.xs },
-  cardActions: { flexDirection: 'row', gap: spacing.md },
   editActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xs },
   editCurrent: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
   action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.xs },
   actionText: { ...type.small, color: colors.blue500, fontWeight: '600' },
-  actionDanger: { color: colors.danger },
   cardPressed: { backgroundColor: colors.surfaceAlt },
+  /** The green "swipe right to mark done" panel revealed behind a reminder
+   *  card — square-cornered to match this app's status-tag style, filling
+   *  the full height of the row it sits behind. */
+  swipeDone: {
+    flex: 1,
+    backgroundColor: colors.success,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.lg,
+    marginBottom: spacing.md,
+  },
+  swipeDoneText: { ...type.small, fontWeight: '700', color: colors.textOnDark },
   /** The "Cancel / Select all" + "N selected" header shown instead of the
    *  filter toggle while a long-press has started multi-select — same slot,
    *  same width, so nothing else on the screen shifts around it. */
