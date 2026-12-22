@@ -177,6 +177,22 @@ export default function Reminders() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  /** Editing a reminder pops up the same clock-dialog "New reminder" uses,
+   *  pre-filled, rather than an inline form on the card — see startEdit and
+   *  the Dialog further down. */
+  const [editingReminder, setEditingReminder] = useState<Reminder | null>(null);
+  const [editMode, setEditMode] = useState<'clock' | 'text'>('clock');
+  const [editTitle, setEditTitle] = useState('');
+  const [editRecurrence, setEditRecurrence] = useState<RecurrenceRule>('none');
+  const [editCategory, setEditCategory] = useState<ReminderCategory>('general');
+  const [editCallEscalation, setEditCallEscalation] = useState(false);
+  const [editPickerHour, setEditPickerHour] = useState(0);
+  const [editPickerMinute, setEditPickerMinute] = useState(0);
+  const [editPickerMeridiem, setEditPickerMeridiem] = useState(0);
+  const [editText, setEditText] = useState('');
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
   /**
    * Reminders and calendar events interleaved, soonest first, with repeating
    * entries projected into their individual occurrences. The backend syncs
@@ -414,7 +430,7 @@ export default function Reminders() {
     }
   }
 
-  /** Lets ReminderRow's own edit form save without knowing about data.reload. */
+  /** Lets the edit dialog below save without knowing about data.reload. */
   async function update(reminder: Reminder, patch: Partial<Reminder>) {
     await remindersApi.update(entityId(reminder), patch);
     await data.reload({ silent: true });
@@ -444,7 +460,122 @@ export default function Reminders() {
     setNewOpen(true);
   }
 
+  /** Opens the edit dialog, wheels pre-set to the reminder's own time — the
+   *  hour/minute/meridiem indices the wheel needs, not a Date. */
+  function startEdit(reminder: Reminder) {
+    const at = new Date(reminder.scheduledAtUtc);
+    if (!Number.isNaN(at.getTime())) {
+      let hour12 = at.getHours() % 12;
+      if (hour12 === 0) hour12 = 12;
+      setEditPickerHour(hour12 - 1);
+      setEditPickerMinute(at.getMinutes());
+      setEditPickerMeridiem(at.getHours() >= 12 ? 1 : 0);
+    }
+    setEditTitle(reminder.title);
+    setEditRecurrence((reminder.recurrenceRule as RecurrenceRule) ?? 'none');
+    setEditCategory(reminder.category ?? 'general');
+    setEditCallEscalation(!!reminder.callEscalationEnabled);
+    setEditText('');
+    setEditMode('clock');
+    setEditError(null);
+    setEditingReminder(reminder);
+  }
+
+  function closeEdit() {
+    setEditingReminder(null);
+    setEditError(null);
+  }
+
+  /** Keeps the reminder's own calendar date and only applies the wheel's
+   *  hour/minute to it — unlike composeTimeToday (for a brand-new reminder,
+   *  always "today or tomorrow"), editing one already due next month must
+   *  not silently snap it back to tomorrow just because its clock face
+   *  reopened on today's wheel. */
+  function composeEditedTime(original: Date, hour12: number, minute: number, meridiemIndex: number): Date {
+    let hour24 = hour12 % 12;
+    if (meridiemIndex === 1) hour24 += 12;
+    return new Date(original.getFullYear(), original.getMonth(), original.getDate(), hour24, minute, 0, 0);
+  }
+
+  async function saveEditFromClock() {
+    if (!editingReminder) return;
+    const trimmedTitle = editTitle.trim();
+    if (!trimmedTitle) {
+      setEditError('Give the reminder a name.');
+      return;
+    }
+    const original = new Date(editingReminder.scheduledAtUtc);
+    const base = Number.isNaN(original.getTime()) ? new Date() : original;
+    const target = composeEditedTime(base, Number(HOURS[editPickerHour]), editPickerMinute, editPickerMeridiem);
+
+    const patch: Partial<Reminder> = {};
+    if (trimmedTitle !== editingReminder.title) patch.title = trimmedTitle;
+    if (target.getTime() !== base.getTime()) patch.scheduledAtUtc = target.toISOString();
+    if (editRecurrence !== (editingReminder.recurrenceRule ?? 'none')) patch.recurrenceRule = editRecurrence;
+    if (editCategory !== (editingReminder.category ?? 'general')) patch.category = editCategory;
+    if (editCallEscalation !== !!editingReminder.callEscalationEnabled) patch.callEscalationEnabled = editCallEscalation;
+
+    if (Object.keys(patch).length === 0) {
+      closeEdit();
+      return;
+    }
+    setEditError(null);
+    setEditSubmitting(true);
+    try {
+      await update(editingReminder, patch);
+      closeEdit();
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : 'Could not save the change.');
+    } finally {
+      setEditSubmitting(false);
+    }
+  }
+
+  async function saveEditFromText() {
+    if (!editingReminder) return;
+    const trimmedTitle = editTitle.trim();
+    if (!trimmedTitle) {
+      setEditError('Give the reminder a name.');
+      return;
+    }
+    const patch: Partial<Reminder> = {};
+    if (trimmedTitle !== editingReminder.title) patch.title = trimmedTitle;
+    if (editText.trim()) {
+      const parsed = parseLocalDateTime(editText.trim());
+      if (!parsed) {
+        setEditError('Could not work out that time. Try something like "tomorrow at 3pm".');
+        return;
+      }
+      patch.scheduledAtUtc = parsed.date.toISOString();
+      if (parsed.recurrence !== 'none') patch.recurrenceRule = parsed.recurrence;
+    }
+    if (editCategory !== (editingReminder.category ?? 'general')) patch.category = editCategory;
+    if (editCallEscalation !== !!editingReminder.callEscalationEnabled) patch.callEscalationEnabled = editCallEscalation;
+
+    if (Object.keys(patch).length === 0) {
+      closeEdit();
+      return;
+    }
+    setEditError(null);
+    setEditSubmitting(true);
+    try {
+      await update(editingReminder, patch);
+      closeEdit();
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : 'Could not save the change.');
+    } finally {
+      setEditSubmitting(false);
+    }
+  }
+
   const pickedTarget = composeTimeToday(Number(HOURS[pickerHour]), pickerMinute, pickerMeridiem);
+  const editBase = editingReminder ? new Date(editingReminder.scheduledAtUtc) : null;
+  const editPickedTarget = composeEditedTime(
+    editBase && !Number.isNaN(editBase.getTime()) ? editBase : new Date(),
+    Number(HOURS[editPickerHour]),
+    editPickerMinute,
+    editPickerMeridiem
+  );
 
   return (
     <View style={styles.root}>
@@ -499,7 +630,7 @@ export default function Reminders() {
               repeat={item.repeat}
               onComplete={complete}
               onDelete={remove}
-              onUpdate={update}
+              onEdit={startEdit}
               selectionMode={selectionMode}
               selected={selectedIds.has(entityId(item.reminder))}
               onLongPressSelect={() => startSelecting(entityId(item.reminder))}
@@ -605,6 +736,133 @@ export default function Reminders() {
               <FilterChip label="Utility bill" active={newCategory === 'utility'} onPress={() => setNewCategory('utility')} />
             </View>
             <Pressable onPress={() => setNewMode('clock')}>
+              <Text style={styles.switchModeLink}>Set an exact time instead</Text>
+            </Pressable>
+          </>
+        )}
+      </Dialog>
+
+      {/* Tapping a reminder's card opens this — same clock dialog as "New
+          reminder" above, pre-filled, rather than an inline form on the
+          card. The one addition New reminder doesn't need: "Call me if I
+          miss it", since that only makes sense once a reminder exists. */}
+      <Dialog
+        visible={!!editingReminder}
+        onClose={closeEdit}
+        title="Edit reminder"
+        actions={
+          <>
+            <Button title="Cancel" variant="ghost" size="small" onPress={closeEdit} />
+            <Button
+              title={editSubmitting ? 'Saving…' : 'Save'}
+              size="small"
+              onPress={editMode === 'clock' ? saveEditFromClock : saveEditFromText}
+              disabled={editSubmitting}
+            />
+          </>
+        }
+      >
+        <ErrorNote message={editError} />
+        {editMode === 'clock' ? (
+          <>
+            <Text style={styles.nextLabel}>{describeNext(editPickedTarget)}</Text>
+            <View style={styles.wheelRow}>
+              <WheelColumn data={HOURS} index={editPickerHour} onChange={setEditPickerHour} width={64} />
+              <WheelColumn data={MINUTES} index={editPickerMinute} onChange={setEditPickerMinute} width={64} />
+              <WheelColumn data={MERIDIEMS} index={editPickerMeridiem} onChange={setEditPickerMeridiem} width={64} />
+              <View pointerEvents="none" style={[styles.wheelRule, { top: WHEEL_ITEM_HEIGHT }]} />
+              <View pointerEvents="none" style={[styles.wheelRule, { top: WHEEL_ITEM_HEIGHT * 2 }]} />
+            </View>
+            <View style={styles.filterRow}>
+              <FilterChip label="Once" active={editRecurrence === 'none'} onPress={() => setEditRecurrence('none')} />
+              <FilterChip label="Daily" active={editRecurrence === 'daily'} onPress={() => setEditRecurrence('daily')} />
+              <FilterChip
+                label="Weekly"
+                active={editRecurrence === 'weekly'}
+                onPress={() => setEditRecurrence('weekly')}
+              />
+              <FilterChip
+                label="Monthly"
+                active={editRecurrence === 'monthly'}
+                onPress={() => setEditRecurrence('monthly')}
+              />
+            </View>
+            <Field label="Reminder name" value={editTitle} onChangeText={setEditTitle} placeholder="Call Ramji" />
+            <Text style={styles.categoryLabel}>Category</Text>
+            <View style={styles.filterRow}>
+              <FilterChip label="General" active={editCategory === 'general'} onPress={() => setEditCategory('general')} />
+              <FilterChip label="EMI" active={editCategory === 'emi'} onPress={() => setEditCategory('emi')} />
+              <FilterChip
+                label="Insurance"
+                active={editCategory === 'insurance'}
+                onPress={() => setEditCategory('insurance')}
+              />
+              <FilterChip
+                label="Utility bill"
+                active={editCategory === 'utility'}
+                onPress={() => setEditCategory('utility')}
+              />
+            </View>
+            <View style={styles.escalationRow}>
+              <View style={styles.escalationLabelBlock}>
+                <Text style={styles.escalationLabel}>Call me if I miss it</Text>
+                <Text style={styles.escalationHint}>Rings your phone a minute after, if still unread</Text>
+              </View>
+              <Switch
+                value={editCallEscalation}
+                onValueChange={setEditCallEscalation}
+                trackColor={{ false: colors.surfaceRaised, true: colors.success }}
+                thumbColor={colors.surface}
+              />
+            </View>
+            <Pressable onPress={() => setEditMode('text')}>
+              <Text style={styles.switchModeLink}>Describe it in words instead</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Field
+              label="Reminder"
+              value={editTitle}
+              onChangeText={setEditTitle}
+              placeholder="Call Ramji"
+            />
+            <Field
+              label="Reschedule to (leave blank to keep the current time)"
+              value={editText}
+              onChangeText={setEditText}
+              placeholder="tomorrow at 3pm"
+              onSubmitEditing={saveEditFromText}
+              returnKeyType="done"
+            />
+            <Text style={styles.categoryLabel}>Category</Text>
+            <View style={styles.filterRow}>
+              <FilterChip label="General" active={editCategory === 'general'} onPress={() => setEditCategory('general')} />
+              <FilterChip label="EMI" active={editCategory === 'emi'} onPress={() => setEditCategory('emi')} />
+              <FilterChip
+                label="Insurance"
+                active={editCategory === 'insurance'}
+                onPress={() => setEditCategory('insurance')}
+              />
+              <FilterChip
+                label="Utility bill"
+                active={editCategory === 'utility'}
+                onPress={() => setEditCategory('utility')}
+              />
+            </View>
+            <View style={styles.escalationRow}>
+              <View style={styles.escalationLabelBlock}>
+                <Text style={styles.escalationLabel}>Call me if I miss it</Text>
+                <Text style={styles.escalationHint}>Rings your phone a minute after, if still unread</Text>
+              </View>
+              <Switch
+                value={editCallEscalation}
+                onValueChange={setEditCallEscalation}
+                trackColor={{ false: colors.surfaceRaised, true: colors.success }}
+                thumbColor={colors.surface}
+              />
+            </View>
+            <Pressable onPress={() => setEditMode('clock')}>
               <Text style={styles.switchModeLink}>Set an exact time instead</Text>
             </Pressable>
           </>
@@ -721,7 +979,7 @@ function ReminderRow({
   repeat,
   onComplete,
   onDelete,
-  onUpdate,
+  onEdit,
   selectionMode,
   selected,
   onLongPressSelect,
@@ -733,115 +991,25 @@ function ReminderRow({
   repeat: boolean;
   onComplete: (r: Reminder) => void;
   onDelete: (r: Reminder) => void;
-  onUpdate: (r: Reminder, patch: Partial<Reminder>) => Promise<void>;
+  onEdit: (r: Reminder) => void;
   selectionMode?: boolean;
   selected?: boolean;
   onLongPressSelect?: () => void;
   onToggleSelect?: () => void;
 }) {
   const done = reminder.status === 'completed';
-  const [editing, setEditing] = useState(false);
-  const [title, setTitle] = useState(reminder.title);
-  const [when, setWhen] = useState('');
-  const [category, setCategory] = useState<ReminderCategory>(reminder.category ?? 'general');
-  const [callEscalation, setCallEscalation] = useState(!!reminder.callEscalationEnabled);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  function startEdit() {
-    setTitle(reminder.title);
-    setWhen('');
-    setCategory(reminder.category ?? 'general');
-    setCallEscalation(!!reminder.callEscalationEnabled);
-    setError(null);
-    setEditing(true);
-  }
-
-  async function save() {
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle) {
-      setError('Title cannot be empty.');
-      return;
-    }
-    const patch: Partial<Reminder> = {};
-    if (trimmedTitle !== reminder.title) patch.title = trimmedTitle;
-    if (when.trim()) {
-      const parsed = parseLocalDateTime(when.trim());
-      if (!parsed) {
-        setError('Could not work out that time. Try something like "tomorrow at 3pm".');
-        return;
-      }
-      patch.scheduledAtUtc = parsed.date.toISOString();
-      if (parsed.recurrence !== 'none') patch.recurrenceRule = parsed.recurrence;
-    }
-    if (category !== (reminder.category ?? 'general')) patch.category = category;
-    if (callEscalation !== !!reminder.callEscalationEnabled) patch.callEscalationEnabled = callEscalation;
-    if (Object.keys(patch).length === 0) {
-      setEditing(false);
-      return;
-    }
-    setError(null);
-    setBusy(true);
-    try {
-      await onUpdate(reminder, patch);
-      setEditing(false);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the change.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (editing) {
-    return (
-      <View style={styles.card}>
-        <Field label="Title" value={title} onChangeText={setTitle} />
-        <Field
-          label="Reschedule to (leave blank to keep the current time)"
-          value={when}
-          onChangeText={setWhen}
-          placeholder="tomorrow at 3pm"
-        />
-        <Text style={styles.editCurrent}>Currently {timeLabel(at)}</Text>
-        <Text style={styles.categoryLabel}>Category</Text>
-        <View style={styles.filterRow}>
-          <FilterChip label="General" active={category === 'general'} onPress={() => setCategory('general')} />
-          <FilterChip label="EMI" active={category === 'emi'} onPress={() => setCategory('emi')} />
-          <FilterChip label="Insurance" active={category === 'insurance'} onPress={() => setCategory('insurance')} />
-          <FilterChip label="Utility bill" active={category === 'utility'} onPress={() => setCategory('utility')} />
-        </View>
-        <View style={styles.escalationRow}>
-          <View style={styles.escalationLabelBlock}>
-            <Text style={styles.escalationLabel}>Call me if I miss it</Text>
-            <Text style={styles.escalationHint}>Rings your phone a minute after, if still unread</Text>
-          </View>
-          <Switch
-            value={callEscalation}
-            onValueChange={setCallEscalation}
-            trackColor={{ false: colors.surfaceRaised, true: colors.success }}
-            thumbColor={colors.surface}
-          />
-        </View>
-        <ErrorNote message={error} />
-        <View style={styles.editActions}>
-          <Pressable onPress={() => setEditing(false)} style={styles.action} disabled={busy}>
-            <Text style={styles.actionText}>Cancel</Text>
-          </Pressable>
-          <Button title="Save" onPress={save} loading={busy} size="small" />
-        </View>
-      </View>
-    );
-  }
 
   const time = splitTime(at, false);
   const recurrenceSuffix =
     reminder.recurrenceRule && reminder.recurrenceRule !== 'none' ? ` • repeats ${reminder.recurrenceRule}` : '';
 
-  // No separate Done/Edit/Delete buttons any more: tapping the card edits it,
-  // swiping it right (revealing the green panel below) marks it done, and a
-  // long press starts the existing multi-select-and-delete flow — all three
-  // only apply to a real, stored occurrence, never a projected repeat or
-  // while already selecting (selection's own tap-to-toggle takes over then).
+  // No separate Done/Edit/Delete buttons any more: tapping the card opens
+  // the same clock dialog "New reminder" uses (pre-filled, see startEdit
+  // up in Reminders), swiping it right (revealing the green panel below)
+  // marks it done, and a long press starts the existing multi-select-and-
+  // delete flow — all three only apply to a real, stored occurrence, never
+  // a projected repeat or while already selecting (selection's own
+  // tap-to-toggle takes over then).
   const actionable = !repeat && !selectionMode;
 
   const card = (
@@ -849,7 +1017,7 @@ function ReminderRow({
       disabled={repeat}
       delayLongPress={350}
       onLongPress={repeat ? undefined : onLongPressSelect}
-      onPress={repeat ? undefined : selectionMode ? onToggleSelect : startEdit}
+      onPress={repeat ? undefined : selectionMode ? onToggleSelect : () => onEdit(reminder)}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
       <View style={styles.cardTop}>
@@ -1081,10 +1249,6 @@ const styles = StyleSheet.create({
   cardMeta: { ...type.small, color: colors.textMuted, flex: 1 },
   cardBody: { ...type.small, color: colors.text, marginTop: spacing.xs },
   conflict: { ...type.small, color: colors.warningText, marginTop: spacing.xs },
-  editActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xs },
-  editCurrent: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
-  action: { paddingVertical: spacing.xs, paddingHorizontal: spacing.xs },
-  actionText: { ...type.small, color: colors.blue500, fontWeight: '600' },
   cardPressed: { backgroundColor: colors.surfaceAlt },
   /** The green "swipe right to mark done" panel revealed behind a reminder
    *  card — square-cornered to match this app's status-tag style, filling
