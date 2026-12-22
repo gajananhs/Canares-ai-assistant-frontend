@@ -7,6 +7,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import Svg, { Line, Path } from 'react-native-svg';
 import { Text, TextInput } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { friendlyError } from '../../src/lib/errors';
@@ -68,6 +69,26 @@ function fileIcon(doc: DocumentItem): string | React.ReactNode {
   return '📄';
 }
 
+/** Plain outline trash can, for the bulk-delete bar shown during selection —
+ *  matches a phone's own alarm-list multi-select affordance (same glyph
+ *  Reminders uses). */
+function TrashGlyph({ size = 22, color = colors.text }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M5 7h14M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Line x1={10} y1={11} x2={10} y2={17} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Line x1={14} y1={11} x2={14} y2={17} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 type DocTypeFilter = 'all' | 'pdf' | 'img' | 'docx' | 'xlsx';
 
 /** Same mime/extension checks fileIcon uses, bucketed into the header
@@ -100,6 +121,34 @@ export default function Documents() {
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<DocTypeFilter>('all');
+
+  /**
+   * Long-press multi-select, same as the Reminders tab: long-press a card
+   * to start, "N selected" + Select all / Cancel up top, a Delete bar at
+   * the bottom.
+   */
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  function startSelecting(id: string) {
+    setSelectionMode(true);
+    setSelectedIds(new Set([id]));
+  }
+
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function cancelSelection() {
+    setSelectionMode(false);
+    setSelectedIds(new Set());
+  }
 
   // Replaces the plain "Library" title with a file-type switch, centred in
   // the header the same way Assistant's Chat/Task history toggle is.
@@ -392,6 +441,24 @@ export default function Documents() {
     }
   }
 
+  function selectAll() {
+    setSelectedIds(new Set((list.data ?? []).map((d) => entityId(d)).filter(Boolean)));
+  }
+
+  async function deleteSelected() {
+    if (selectedIds.size === 0) return;
+    setBulkDeleting(true);
+    try {
+      await Promise.all([...selectedIds].map((id) => documentsApi.remove(id)));
+      await list.reload({ silent: true });
+      cancelSelection();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not delete some documents.');
+    } finally {
+      setBulkDeleting(false);
+    }
+  }
+
   if (list.loading) return <Loading label="Loading documents…" />;
 
   const docs = list.data ?? [];
@@ -399,6 +466,19 @@ export default function Documents() {
 
   return (
     <View style={styles.root}>
+    {selectionMode ? (
+      <View style={[styles.selectionHeader, { maxWidth: contentWidth }]}>
+        <View style={styles.selectionHeaderTopRow}>
+          <Pressable accessibilityRole="button" onPress={cancelSelection} hitSlop={8}>
+            <Text style={styles.selectionHeaderAction}>Cancel</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={selectAll} hitSlop={8}>
+            <Text style={styles.selectionHeaderAction}>Select all</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.selectionHeaderCount}>{selectedIds.size} selected</Text>
+      </View>
+    ) : null}
     <ScrollView
       contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 88 }]}
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => list.reload({ silent: true })} />}
@@ -429,12 +509,27 @@ export default function Documents() {
         {docs.length === 0 ? null : filteredDocs.length === 0 ? (
           <Empty title="Nothing matches" hint="Try a different filter." />
         ) : (
-          filteredDocs.map((doc, i) => (
-            <View key={entityId(doc) || String(i)} style={styles.row}>
-              <IconTile
-                icon={fileIcon(doc)}
-                tone={doc.status === 'completed' ? 'good' : doc.status === 'failed' ? 'bad' : 'warn'}
-              />
+          filteredDocs.map((doc, i) => {
+            const id = entityId(doc) || String(i);
+            const selected = selectedIds.has(id);
+            return (
+            <Pressable
+              key={id}
+              delayLongPress={350}
+              onLongPress={() => startSelecting(id)}
+              onPress={selectionMode ? () => toggleSelected(id) : undefined}
+              style={({ pressed }) => [styles.row, pressed && selectionMode && styles.rowPressed]}
+            >
+              {selectionMode ? (
+                <View style={[styles.selectCheckbox, selected && styles.selectCheckboxChecked]}>
+                  {selected ? <Text style={styles.selectCheckmark}>✓</Text> : null}
+                </View>
+              ) : (
+                <IconTile
+                  icon={fileIcon(doc)}
+                  tone={doc.status === 'completed' ? 'good' : doc.status === 'failed' ? 'bad' : 'warn'}
+                />
+              )}
               <View style={styles.rowMain}>
                 <Text style={styles.rowTitle}>
                   {doc.originalName ?? doc.name ?? doc.fileName ?? 'Untitled'}
@@ -456,6 +551,7 @@ export default function Documents() {
                 {doc.status === 'failed' && failureText(doc.errorMessage) ? (
                   <Text style={styles.rowError}>{failureText(doc.errorMessage)}</Text>
                 ) : null}
+                {selectionMode ? null : (
                 <View style={styles.rowActions}>
                   <Text style={styles.action} onPress={() => view(doc)}>
                     {viewingId === entityId(doc) ? 'Opening…' : 'View'}
@@ -485,8 +581,9 @@ export default function Documents() {
                     Delete
                   </Text>
                 </View>
+                )}
 
-                {analyses[entityId(doc)] ? (
+                {selectionMode ? null : analyses[entityId(doc)] ? (
                   <View style={styles.analysis}>
                     {analyses[entityId(doc)]?.state === 'working' ? (
                       <Text style={styles.analysisMeta}>Asking the assistant…</Text>
@@ -538,12 +635,32 @@ export default function Documents() {
                   }
                 />
               ) : null}
-            </View>
-          ))
+            </Pressable>
+            );
+          })
         )}
       </View>
     </ScrollView>
 
+      {selectionMode ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete selected documents"
+          disabled={selectedIds.size === 0 || bulkDeleting}
+          onPress={() => void deleteSelected()}
+          style={({ pressed }) => [
+            styles.bulkDeleteBar,
+            { paddingBottom: spacing.md + spacing.xs },
+            (selectedIds.size === 0 || bulkDeleting) && styles.bulkDeleteBarDisabled,
+            pressed && selectedIds.size > 0 && !bulkDeleting && styles.bulkDeleteBarPressed,
+          ]}
+        >
+          <TrashGlyph size={22} color={selectedIds.size === 0 ? colors.textMuted : colors.danger} />
+          <Text style={[styles.bulkDeleteLabel, selectedIds.size === 0 && styles.bulkDeleteLabelMuted]}>
+            {bulkDeleting ? 'Deleting…' : 'Delete'}
+          </Text>
+        </Pressable>
+      ) : (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Choose file to upload"
@@ -557,6 +674,7 @@ export default function Documents() {
       >
         <PlusIcon size={26} color={colors.blue500} />
       </Pressable>
+      )}
     </View>
   );
 }
@@ -624,4 +742,51 @@ const styles = StyleSheet.create({
     ...shadow.lifted,
   },
   fabPressed: { backgroundColor: colors.blue200 },
+  rowPressed: { backgroundColor: colors.surfaceAlt },
+  /** The "Cancel / Select all" + "N selected" header shown instead of the
+   *  normal content top while a long-press has started multi-select. */
+  selectionHeader: {
+    width: '100%',
+    alignSelf: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    backgroundColor: colors.page,
+  },
+  selectionHeaderTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  selectionHeaderAction: { ...type.body, fontSize: 16, fontWeight: '600', color: colors.danger },
+  selectionHeaderCount: { ...type.h2, fontSize: 24, fontWeight: '700', color: colors.text, marginTop: spacing.md },
+  /** A plain square that fills red with a check mark once selected — same
+   *  shape Reminders' own multi-select list uses. */
+  selectCheckbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectCheckboxChecked: { backgroundColor: colors.danger, borderColor: colors.danger },
+  selectCheckmark: { fontSize: 15, lineHeight: 17, fontWeight: '700', color: colors.textOnDark },
+  /** Replaces the FAB while selecting — a full-width bar instead of a round
+   *  button, same as Reminders' own multi-select delete bar. */
+  bulkDeleteBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSoft,
+  },
+  bulkDeleteBarPressed: { backgroundColor: colors.surfaceAlt },
+  bulkDeleteBarDisabled: { opacity: 0.6 },
+  bulkDeleteLabel: { ...type.body, fontSize: 15, fontWeight: '600', color: colors.danger },
+  bulkDeleteLabelMuted: { color: colors.textMuted },
 });
