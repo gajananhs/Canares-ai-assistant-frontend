@@ -151,25 +151,39 @@ export default function Documents() {
   }
 
   // Replaces the plain "Library" title with a file-type switch, centred in
-  // the header the same way Assistant's Chat/Task history toggle is.
+  // the header the same way Assistant's Chat/Task history toggle is — and,
+  // same slot, swaps to the Cancel / "N selected" / Select all row while a
+  // long-press has started multi-select, so the type filter isn't shown
+  // alongside selection controls.
   const navigation = useNavigation();
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerTitle: () => (
-        <SegmentedToggle
-          options={[
-            { value: 'all', label: 'All' },
-            { value: 'pdf', label: 'PDF' },
-            { value: 'img', label: 'IMG' },
-            { value: 'docx', label: 'DOCX' },
-            { value: 'xlsx', label: 'XLSX' },
-          ]}
-          value={typeFilter}
-          onChange={setTypeFilter}
-        />
-      ),
+      headerTitle: () =>
+        selectionMode ? (
+          <View style={styles.headerSelectionRow}>
+            <Pressable accessibilityRole="button" onPress={cancelSelection} hitSlop={8}>
+              <Text style={styles.selectionHeaderAction}>Cancel</Text>
+            </Pressable>
+            <Text style={styles.selectionHeaderCount}>{selectedIds.size} selected</Text>
+            <Pressable accessibilityRole="button" onPress={selectAll} hitSlop={8}>
+              <Text style={styles.selectionHeaderAction}>Select all</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <SegmentedToggle
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'pdf', label: 'PDF' },
+              { value: 'img', label: 'IMG' },
+              { value: 'docx', label: 'DOCX' },
+              { value: 'xlsx', label: 'XLSX' },
+            ]}
+            value={typeFilter}
+            onChange={setTypeFilter}
+          />
+        ),
     });
-  }, [navigation, typeFilter]);
+  }, [navigation, typeFilter, selectionMode, selectedIds]);
 
   const docsForPoll = list.data ?? [];
   const hasPendingDocs = docsForPoll.some((d) => d.status === 'queued' || d.status === 'processing');
@@ -466,19 +480,6 @@ export default function Documents() {
 
   return (
     <View style={styles.root}>
-    {selectionMode ? (
-      <View style={[styles.selectionHeader, { maxWidth: contentWidth }]}>
-        <View style={styles.selectionHeaderTopRow}>
-          <Pressable accessibilityRole="button" onPress={cancelSelection} hitSlop={8}>
-            <Text style={styles.selectionHeaderAction}>Cancel</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={selectAll} hitSlop={8}>
-            <Text style={styles.selectionHeaderAction}>Select all</Text>
-          </Pressable>
-        </View>
-        <Text style={styles.selectionHeaderCount}>{selectedIds.size} selected</Text>
-      </View>
-    ) : null}
     <ScrollView
       contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 88 }]}
       refreshControl={<RefreshControl refreshing={list.refreshing} onRefresh={() => list.reload({ silent: true })} />}
@@ -743,19 +744,18 @@ const styles = StyleSheet.create({
   },
   fabPressed: { backgroundColor: colors.blue200 },
   rowPressed: { backgroundColor: colors.surfaceAlt },
-  /** The "Cancel / Select all" + "N selected" header shown instead of the
-   *  normal content top while a long-press has started multi-select. */
-  selectionHeader: {
-    width: '100%',
-    alignSelf: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
-    backgroundColor: colors.page,
+  /** Replaces the All/PDF/IMG/DOCX/XLSX header toggle, same slot, while a
+   *  long-press has started multi-select — Cancel / "N selected" / Select
+   *  all in one row, so the type filter never shows next to it. */
+  headerSelectionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    minWidth: 260,
   },
-  selectionHeaderTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  selectionHeaderAction: { ...type.body, fontSize: 16, fontWeight: '600', color: colors.danger },
-  selectionHeaderCount: { ...type.h2, fontSize: 24, fontWeight: '700', color: colors.text, marginTop: spacing.md },
+  selectionHeaderAction: { ...type.body, fontSize: 15, fontWeight: '600', color: colors.danger },
+  selectionHeaderCount: { ...type.body, fontSize: 15, fontWeight: '700', color: colors.text },
   /** A plain square that fills red with a check mark once selected — same
    *  shape Reminders' own multi-select list uses. */
   selectCheckbox: {
