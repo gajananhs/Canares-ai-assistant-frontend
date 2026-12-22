@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, Linking, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi } from '../../src/api/endpoints';
-import { connectGoogleCalendar } from '../../src/auth/useGoogleCalendarConnect';
 import { entityId, type CalendarConnection, type CalendarEvent } from '../../src/api/types';
 import { Button, Dialog, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
 import { MonthBanner } from '../../src/components/MonthBanner';
@@ -110,17 +109,8 @@ export default function Events() {
       return {
         events: eventsRes.status === 'fulfilled' ? eventsRes.value : [],
         eventsFailed: eventsRes.status === 'rejected',
-        // Which flag means "configured" depends on which flow this platform
-        // actually uses to connect (see connectGoogleCalendar): native goes
-        // through GOOGLE_SIGNIN_WEB_CLIENT_*, web through the separate
-        // GOOGLE_OAUTH_* client — same split settings.tsx's own Google
-        // Calendar card already makes.
         googleConfigured:
-          connectionsRes.status === 'fulfilled'
-            ? Platform.OS === 'web'
-              ? connectionsRes.value.googleOAuthConfigured
-              : connectionsRes.value.googleSigninConfigured
-            : false,
+          connectionsRes.status === 'fulfilled' ? connectionsRes.value.googleOAuthConfigured : false,
         connections:
           connectionsRes.status === 'fulfilled' ? (connectionsRes.value.connections ?? []) : [],
       };
@@ -202,22 +192,15 @@ export default function Events() {
     return buildAgendaRows(upcoming, windowStart, windowEnd);
   }, [upcoming]);
 
-  /**
-   * On native, goes straight through the device's own Google account picker
-   * (see connectGoogleCalendar) and is done by the time this returns — no
-   * browser tab, no waiting on the person to come back and refresh. On web,
-   * there's no native picker to use, so it still opens Google's own consent
-   * page in a browser tab, same as before.
-   */
   async function connectGoogle() {
     setNote(null);
     setBusy(true);
     try {
-      const { note, connection } = await connectGoogleCalendar();
-      setNote(note);
-      if (connection) await data.reload({ silent: true });
+      const { authUrl } = await calendarApi.googleConnect();
+      await Linking.openURL(authUrl);
+      setNote('Finish the Google consent screen, then pull down to refresh.');
     } catch (err) {
-      setNote(err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Could not start the Google connection.');
+      setNote(err instanceof ApiError ? err.message : 'Could not start the Google connection.');
     } finally {
       setBusy(false);
     }

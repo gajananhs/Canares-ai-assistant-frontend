@@ -7,17 +7,23 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { Text } from '../../src/components/Text';
-import Svg, { Line, Path } from 'react-native-svg';
+import { Text, TextInput } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
 import { friendlyError } from '../../src/lib/errors';
+import {
+  ANALYSIS_PROMPT,
+  isMissingContext,
+  readAnswer,
+  readChatId,
+} from '../../src/lib/documentAnalysis';
 import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
-import { documents as documentsApi } from '../../src/api/endpoints';
+import { documentChats, documents as documentsApi } from '../../src/api/endpoints';
 import { entityId, type DocumentItem } from '../../src/api/types';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import {
+  Button,
   Empty,
   ErrorNote,
   FileExcelIcon,
@@ -35,26 +41,7 @@ import { describeError } from '../../src/lib/errorText';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
-import { colors, radius, shadow, spacing, type } from '../../src/theme';
-
-/** Plain outline trash can, for the bulk-delete bar shown during selection —
- *  same glyph the Reminders tab's own multi-select bar uses. */
-function TrashGlyph({ size = 22, color = colors.text }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path
-        d="M5 7h14M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"
-        fill="none"
-        stroke={color}
-        strokeWidth={1.8}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Line x1={10} y1={11} x2={10} y2={17} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
-      <Line x1={14} y1={11} x2={14} y2={17} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
-    </Svg>
-  );
-}
+import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /**
  * The backend stores whatever the provider said, which for Gemini is a raw
@@ -66,7 +53,7 @@ function failureText(message?: string | null): string | null {
   if (message === 'Stored object not found') {
     return 'The uploaded file is no longer on the server — it was lost when the backend restarted. Upload it again.';
   }
-  return describeError('DOCUMENT_FAILED', message, 'Processing failed. Try retrying it.');
+  return describeError('DOCUMENT_FAILED', message, 'Processing failed. Try Analyze again.');
 }
 
 /** Purely cosmetic: picks a leading glyph for the file-type icon tile. Never affects upload/processing logic. */
@@ -100,115 +87,40 @@ export default function Documents() {
   const list = useApi<DocumentItem[]>(() => documentsApi.list(), []);
   const contentWidth = useContentWidth();
   const fabBottomOffset = useFabBottomOffset();
-  const router = useRouter();
   const [uploading, setUploading] = useState(false);
   /** Fraction 0–1 while a file is actually transferring; null the rest of the time. */
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  /** Per-document analysis, keyed by document id. */
+  const [analyses, setAnalyses] = useState<
+    Record<string, { state: 'working' | 'done' | 'failed'; text?: string }>
+  >({});
+  const [chatIds, setChatIds] = useState<Record<string, string>>({});
+  const [questions, setQuestions] = useState<Record<string, string>>({});
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<DocTypeFilter>('all');
-
-  /** Long-press multi-select, same pattern as the Reminders tab: long-press
-   *  a card to start, a Cancel/Select all header with a running count, and
-   *  a Delete bar at the bottom. Replaces the single per-row Delete button. */
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [bulkDeleting, setBulkDeleting] = useState(false);
-
-  function startSelecting(id: string) {
-    setSelectionMode(true);
-    setSelectedIds(new Set([id]));
-  }
-
-  function toggleSelected(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function cancelSelection() {
-    setSelectionMode(false);
-    setSelectedIds(new Set());
-  }
-
-  function selectAll() {
-    setSelectedIds(new Set(filteredDocs.map((d) => entityId(d))));
-  }
-
-  async function deleteSelected() {
-    if (selectedIds.size === 0) return;
-    setBulkDeleting(true);
-    setError(null);
-    try {
-      await Promise.all([...selectedIds].map((id) => documentsApi.remove(id)));
-      await list.reload({ silent: true });
-      cancelSelection();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not delete some documents.');
-    } finally {
-      setBulkDeleting(false);
-    }
-  }
-
-  /** Swiping a document card right hands it to the Assistant tab's composer
-   *  as an attachment — the document is already uploaded, so this only
-   *  passes its id (plus enough metadata to show the attachment chip right
-   *  away) rather than re-uploading it; see the matching effect in
-   *  app/(tabs)/index.tsx that turns these params into its own `attachment`
-   *  state. */
-  function attachToChat(doc: DocumentItem) {
-    const id = entityId(doc);
-    if (!id) return;
-    router.push({
-      pathname: '/(tabs)',
-      params: {
-        attachDocId: id,
-        attachDocName: doc.originalName ?? doc.name ?? doc.fileName ?? 'Document',
-        attachDocMime: doc.mimeType ?? '',
-        attachDocSize: String(doc.fileSizeBytes ?? doc.sizeBytes ?? ''),
-        attachDocStatus: doc.status ?? '',
-      },
-    });
-  }
 
   // Replaces the plain "Library" title with a file-type switch, centred in
   // the header the same way Assistant's Chat/Task history toggle is.
   const navigation = useNavigation();
   useLayoutEffect(() => {
     navigation.setOptions({
-      // Swapped for the Cancel / "N selected" / Select all row while a
-      // long-press has started multi-select — same single-row slot Calls'
-      // own search field takes over, rather than stacking a second control
-      // under the file-type switch.
-      headerTitle: () =>
-        selectionMode ? (
-          <View style={styles.selectionHeaderRow}>
-            <Pressable accessibilityRole="button" onPress={cancelSelection} hitSlop={8}>
-              <Text style={styles.selectionHeaderAction}>Cancel</Text>
-            </Pressable>
-            <Text style={styles.selectionHeaderCount}>{selectedIds.size} selected</Text>
-            <Pressable accessibilityRole="button" onPress={selectAll} hitSlop={8}>
-              <Text style={styles.selectionHeaderAction}>Select all</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <SegmentedToggle
-            options={[
-              { value: 'all', label: 'All' },
-              { value: 'pdf', label: 'PDF' },
-              { value: 'img', label: 'IMG' },
-              { value: 'docx', label: 'DOCX' },
-              { value: 'xlsx', label: 'XLSX' },
-            ]}
-            value={typeFilter}
-            onChange={setTypeFilter}
-          />
-        ),
+      headerTitle: () => (
+        <SegmentedToggle
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'pdf', label: 'PDF' },
+            { value: 'img', label: 'IMG' },
+            { value: 'docx', label: 'DOCX' },
+            { value: 'xlsx', label: 'XLSX' },
+          ]}
+          value={typeFilter}
+          onChange={setTypeFilter}
+        />
+      ),
     });
-  }, [navigation, typeFilter, selectionMode, selectedIds]);
+  }, [navigation, typeFilter]);
 
   const docsForPoll = list.data ?? [];
   const hasPendingDocs = docsForPoll.some((d) => d.status === 'queued' || d.status === 'processing');
@@ -275,6 +187,8 @@ export default function Documents() {
    * .triggerAnalysis → re-enqueues the same idempotent worker job that ran on
    * upload; it clears and rewrites pages/chunks/analysis rather than
    * appending to them, so running it again can't duplicate anything).
+   * Distinct from `analyze()` below, which only drives the document-chat
+   * Q&A and needs chunks that don't exist yet for a failed document.
    */
   async function retryProcessing(doc: DocumentItem) {
     const id = entityId(doc);
@@ -283,11 +197,95 @@ export default function Documents() {
     setRetryingId(id);
     try {
       await documentsApi.analyze(id);
+      // Clear any stale "no text extracted yet" message from a previous
+      // chat-based Analyze attempt — the retry may fix exactly that.
+      setAnalyses((prev) => {
+        const { [id]: _drop, ...rest } = prev;
+        return rest;
+      });
       await list.reload({ silent: true });
     } catch (err) {
       setError(friendlyError(err, 'Could not restart processing for this document.'));
     } finally {
       setRetryingId(null);
+    }
+  }
+
+  /**
+   * Analysis runs through the assistant rather than the documents pipeline.
+   * The assistant answers from text chunks held in the database, so it still
+   * works after Render has wiped the uploaded file off the ephemeral disk —
+   * the failure that made the old Analyze button useless.
+   */
+  async function analyze(doc: DocumentItem) {
+    const id = entityId(doc);
+    setError(null);
+    setAnalyses((prev) => ({ ...prev, [id]: { state: 'working' } }));
+
+    try {
+      let chatId: string | null = chatIds[id] ?? null;
+      if (!chatId) {
+        const created = await documentChats.create({
+          documentId: id,
+          title: doc.originalName ?? doc.name ?? 'Document',
+        });
+        const openedId = readChatId(created);
+        if (!openedId) {
+          throw new ApiError(0, 'NO_CHAT', 'The assistant did not open a chat for this document.');
+        }
+        chatId = openedId;
+        setChatIds((prev) => ({ ...prev, [id]: openedId }));
+      }
+
+      const replied = await documentChats.ask(chatId, ANALYSIS_PROMPT);
+      const answer = readAnswer(replied);
+
+      if (!answer) {
+        setAnalyses((prev) => ({
+          ...prev,
+          [id]: { state: 'failed', text: 'The assistant replied with nothing readable.' },
+        }));
+        return;
+      }
+
+      setAnalyses((prev) => ({
+        ...prev,
+        [id]: isMissingContext(answer)
+          ? {
+              state: 'failed',
+              text: 'No text has been extracted from this document yet, so there is nothing for the assistant to read. Re-upload it if processing never finished.',
+            }
+          : { state: 'done', text: answer },
+      }));
+    } catch (err) {
+      setAnalyses((prev) => ({
+        ...prev,
+        [id]: { state: 'failed', text: friendlyError(err, 'The assistant could not analyse it.') },
+      }));
+    }
+  }
+
+  /** A follow-up question against the same document, in the same chat. */
+  async function askFollowUp(doc: DocumentItem) {
+    const id = entityId(doc);
+    const question = (questions[id] ?? '').trim();
+    const chatId = chatIds[id];
+    if (!question || !chatId) return;
+
+    setAnalyses((prev) => ({ ...prev, [id]: { state: 'working', text: prev[id]?.text } }));
+    try {
+      const replied = await documentChats.ask(chatId, question);
+      const answer = readAnswer(replied);
+      setQuestions((prev) => ({ ...prev, [id]: '' }));
+      setAnalyses((prev) => ({
+        ...prev,
+        [id]: { state: answer ? 'done' : 'failed', text: answer ?? 'The assistant replied with nothing readable.' },
+      }));
+    } catch (err) {
+      setAnalyses((prev) => ({
+        ...prev,
+        [id]: { state: 'failed', text: friendlyError(err, 'The assistant could not answer that.') },
+      }));
     }
   }
 
@@ -333,6 +331,7 @@ export default function Documents() {
   async function view(doc: DocumentItem) {
     const id = entityId(doc);
     setError(null);
+    setViewingId(id);
     try {
       const { blob, contentType, fileName } = await documentsApi.content(id);
       if (Platform.OS === 'web') {
@@ -378,6 +377,18 @@ export default function Documents() {
       setError(
         detail ? `Could not open the document. (${detail})` : friendlyError(err, 'Could not open the document.')
       );
+    } finally {
+      setViewingId(null);
+    }
+  }
+
+  async function remove(doc: DocumentItem) {
+    setError(null);
+    try {
+      await documentsApi.remove(entityId(doc));
+      await list.reload({ silent: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not delete the document.');
     }
   }
 
@@ -415,140 +426,166 @@ export default function Documents() {
           around it — as a plain list of files. No title: the header's
           All/PDF/IMG/DOCX/XLSX switch leads instead. */}
       <View>
-        {docs.length === 0 ? null : filteredDocs.length === 0 ? (
+        {docs.length === 0 ? (
+          <Empty title="No documents yet" />
+        ) : filteredDocs.length === 0 ? (
           <Empty title="Nothing matches" hint="Try a different filter." />
         ) : (
-          filteredDocs.map((doc, i) => {
-            const id = entityId(doc) || String(i);
-            const selected = selectedIds.has(id);
+          filteredDocs.map((doc, i) => (
+            <View key={entityId(doc) || String(i)} style={styles.row}>
+              <IconTile
+                icon={fileIcon(doc)}
+                tone={doc.status === 'completed' ? 'good' : doc.status === 'failed' ? 'bad' : 'warn'}
+              />
+              <View style={styles.rowMain}>
+                <Text style={styles.rowTitle}>
+                  {doc.originalName ?? doc.name ?? doc.fileName ?? 'Untitled'}
+                </Text>
+                <Text style={styles.rowMeta}>
+                  {humanSize(doc.fileSizeBytes ?? doc.sizeBytes)}
+                  {doc.mimeType ? ` · ${doc.mimeType}` : ''}
+                  {doc.createdAt ? ` · ${new Date(doc.createdAt).toLocaleDateString()}` : ''}
+                </Text>
 
-            // No separate Delete button any more: tapping the card's icon
-            // or title opens the file, long-pressing it starts the same
-            // multi-select-and-delete flow Reminders uses, and swiping it
-            // right hands it to the Assistant's composer as an attachment.
-            // The View/Analyze/Retry/Re-read links and the follow-up
-            // question box sit below that tappable block, as plain siblings
-            // rather than nested inside it, so they keep working untouched.
-            const row = (
-              <View style={styles.row}>
-                <Pressable
-                  delayLongPress={350}
-                  onLongPress={() => startSelecting(id)}
-                  onPress={() => (selectionMode ? toggleSelected(id) : view(doc))}
-                  style={({ pressed }) => [styles.rowTapArea, pressed && styles.rowPressed]}
-                >
-                  <IconTile
-                    icon={fileIcon(doc)}
-                    tone={doc.status === 'completed' ? 'good' : doc.status === 'failed' ? 'bad' : 'warn'}
-                  />
-                </Pressable>
-                <View style={styles.rowMain}>
-                  <Pressable
-                    delayLongPress={350}
-                    onLongPress={() => startSelecting(id)}
-                    onPress={() => (selectionMode ? toggleSelected(id) : view(doc))}
-                    style={({ pressed }) => [pressed && styles.rowPressed]}
-                  >
-                    <Text style={styles.rowTitle}>
-                      {doc.originalName ?? doc.name ?? doc.fileName ?? 'Untitled'}
+                {doc.status === 'queued' || doc.status === 'processing' ? (
+                  <Text style={styles.rowMeta}>
+                    {doc.status === 'queued' ? 'Waiting to process…' : 'Extracting and summarizing…'}
+                  </Text>
+                ) : null}
+
+                {/* A bare "failed" badge leaves the user guessing; the API
+                    already says why, so show it. */}
+                {doc.status === 'failed' && failureText(doc.errorMessage) ? (
+                  <Text style={styles.rowError}>{failureText(doc.errorMessage)}</Text>
+                ) : null}
+                <View style={styles.rowActions}>
+                  <Text style={styles.action} onPress={() => view(doc)}>
+                    {viewingId === entityId(doc) ? 'Opening…' : 'View'}
+                  </Text>
+                  {doc.status === 'failed' ? (
+                    <Text style={styles.action} onPress={() => retryProcessing(doc)}>
+                      {retryingId === entityId(doc) ? 'Retrying…' : 'Retry processing'}
                     </Text>
-                    <Text style={styles.rowMeta}>
-                      {humanSize(doc.fileSizeBytes ?? doc.sizeBytes)}
-                      {doc.mimeType ? ` · ${doc.mimeType}` : ''}
-                      {doc.createdAt ? ` · ${new Date(doc.createdAt).toLocaleDateString()}` : ''}
+                  ) : (
+                    <Text
+                      style={[styles.action, doc.status !== 'completed' && styles.actionDisabled]}
+                      onPress={() => (doc.status === 'completed' ? analyze(doc) : undefined)}
+                    >
+                      {analyses[entityId(doc)]?.state === 'done' ? 'Re-analyze' : 'Analyze'}
                     </Text>
-
-                    {doc.status === 'queued' || doc.status === 'processing' ? (
-                      <Text style={styles.rowMeta}>
-                        {doc.status === 'queued' ? 'Waiting to process…' : 'Extracting and summarizing…'}
-                      </Text>
-                    ) : null}
-
-                    {/* A bare "failed" badge leaves the user guessing; the API
-                        already says why, so show it. */}
-                    {doc.status === 'failed' && failureText(doc.errorMessage) ? (
-                      <Text style={styles.rowError}>{failureText(doc.errorMessage)}</Text>
-                    ) : null}
-                  </Pressable>
-
-                  {/* View, Analyze and Re-read are gone — tapping the card
-                      already opens the file, and Analyze/Re-read aren't
-                      offered here any more. Retry processing stays: it's
-                      the only way to recover a failed document.
-                      "Ask Assistant" used to be a swipe-reveal; swipe-to-
-                      attach never reliably fired on a plain swipe-and-
-                      release on web, so it's back to an explicit, always-
-                      visible button, calling the same attachToChat(doc). */}
-                  {!selectionMode ? (
-                    <View style={styles.rowActions}>
-                      {doc.status === 'failed' ? (
-                        <Text style={styles.action} onPress={() => retryProcessing(doc)}>
-                          {retryingId === id ? 'Retrying…' : 'Retry processing'}
-                        </Text>
-                      ) : null}
-                      <Text style={styles.action} onPress={() => attachToChat(doc)}>
-                        💬 Ask Assistant
-                      </Text>
-                    </View>
+                  )}
+                  {/* An image is read by a vision model when it is uploaded;
+                      this runs that reading again — for a photo that was
+                      uploaded before image reading worked, or one whose
+                      description came out thin. */}
+                  {doc.status === 'completed' && (doc.mimeType ?? '').startsWith('image/') ? (
+                    <Text style={styles.action} onPress={() => retryProcessing(doc)}>
+                      {retryingId === entityId(doc) ? 'Reading…' : 'Re-read'}
+                    </Text>
                   ) : null}
+                  <Text style={[styles.action, styles.actionDanger]} onPress={() => remove(doc)}>
+                    Delete
+                  </Text>
                 </View>
-                {selectionMode ? (
-                  <View style={[styles.selectCheckbox, selected && styles.selectCheckboxChecked]}>
-                    {selected ? <Text style={styles.selectCheckmark}>✓</Text> : null}
+
+                {analyses[entityId(doc)] ? (
+                  <View style={styles.analysis}>
+                    {analyses[entityId(doc)]?.state === 'working' ? (
+                      <Text style={styles.analysisMeta}>Asking the assistant…</Text>
+                    ) : null}
+                    {analyses[entityId(doc)]?.text ? (
+                      <Text
+                        style={[
+                          styles.analysisText,
+                          analyses[entityId(doc)]?.state === 'failed' && styles.analysisFailed,
+                        ]}
+                      >
+                        {analyses[entityId(doc)]?.text}
+                      </Text>
+                    ) : null}
+
+                    {chatIds[entityId(doc)] && analyses[entityId(doc)]?.state !== 'working' ? (
+                      <View style={styles.askRow}>
+                        <TextInput
+                          style={styles.askInput}
+                          value={questions[entityId(doc)] ?? ''}
+                          onChangeText={(v: string) =>
+                            setQuestions((prev) => ({ ...prev, [entityId(doc)]: v }))
+                          }
+                          placeholder="Ask about this document"
+                          placeholderTextColor={colors.textMuted}
+                          onSubmitEditing={() => askFollowUp(doc)}
+                          returnKeyType="send"
+                        />
+                        <Button
+                          title="Ask"
+                          size="small"
+                          onPress={() => askFollowUp(doc)}
+                          disabled={!(questions[entityId(doc)] ?? '').trim()}
+                        />
+                      </View>
+                    ) : null}
                   </View>
-                ) : doc.status ? (
-                  <Pill
-                    text={doc.status}
-                    tone={doc.status === 'completed' ? 'good' : doc.status === 'failed' ? 'bad' : 'warn'}
-                  />
                 ) : null}
               </View>
-            );
-
-            return <View key={id}>{row}</View>;
-          })
+              {doc.status ? (
+                <Pill
+                  text={doc.status}
+                  tone={
+                    doc.status === 'completed'
+                      ? 'good'
+                      : doc.status === 'failed'
+                        ? 'bad'
+                        : 'warn'
+                  }
+                />
+              ) : null}
+            </View>
+          ))
         )}
       </View>
     </ScrollView>
 
-      {selectionMode ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Delete selected documents"
-          disabled={selectedIds.size === 0 || bulkDeleting}
-          onPress={() => void deleteSelected()}
-          style={({ pressed }) => [
-            styles.bulkDeleteBar,
-            { paddingBottom: spacing.md + spacing.xs },
-            (selectedIds.size === 0 || bulkDeleting) && styles.bulkDeleteBarDisabled,
-            pressed && selectedIds.size > 0 && !bulkDeleting && styles.bulkDeleteBarPressed,
-          ]}
-        >
-          <TrashGlyph size={22} color={selectedIds.size === 0 ? colors.textMuted : colors.danger} />
-          <Text style={[styles.bulkDeleteLabel, selectedIds.size === 0 && styles.bulkDeleteLabelMuted]}>
-            {bulkDeleting ? 'Deleting…' : 'Delete'}
-          </Text>
-        </Pressable>
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Choose file to upload"
-          onPress={pickAndUpload}
-          disabled={uploading}
-          style={({ pressed }) => [
-            styles.fab,
-            { bottom: spacing.lg },
-            (pressed || uploading) && styles.fabPressed,
-          ]}
-        >
-          <PlusIcon size={26} color={colors.blue500} />
-        </Pressable>
-      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Choose file to upload"
+        onPress={pickAndUpload}
+        disabled={uploading}
+        style={({ pressed }) => [
+          styles.fab,
+          { bottom: spacing.lg },
+          (pressed || uploading) && styles.fabPressed,
+        ]}
+      >
+        <PlusIcon size={26} color={colors.blue500} />
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  analysis: {
+    ...edge,
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.sm,
+    gap: spacing.sm,
+  },
+  analysisMeta: { ...type.small, color: colors.textMuted },
+  analysisText: { ...type.small, color: colors.text, lineHeight: 20 },
+  analysisFailed: { color: colors.dangerText },
+  askRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+  askInput: {
+    ...edge,
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: radius.sm,
+    color: colors.text,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    ...type.small,
+  },
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: {
@@ -559,62 +596,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
   },
   rowMain: { flex: 1, gap: 2 },
-  /** The icon's own tap target — no extra padding, just enough to make it
-   *  (and the title block beside it) long-press/tap targets in their own
-   *  right, same reasoning as rowPressed below. */
-  rowTapArea: {},
-  rowPressed: { opacity: 0.7 },
   rowTitle: { ...type.body, color: colors.text, fontWeight: '600' },
   rowMeta: { ...type.small, color: colors.textMuted },
   rowError: { ...type.small, color: colors.dangerText, marginTop: spacing.xs },
   rowActions: { flexDirection: 'row', gap: spacing.lg, marginTop: spacing.sm, justifyContent: 'flex-end' },
   action: { ...type.small, color: colors.blue500, fontWeight: '600' },
-  /** The "Cancel / Select all" + running count shown in the header, in
-   *  place of the file-type switch, while a long-press has started
-   *  multi-select — one row, same slot Calls' own search field takes over. */
-  selectionHeaderRow: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-  },
-  selectionHeaderAction: { ...type.body, fontSize: 15, fontWeight: '600', color: colors.danger },
-  selectionHeaderCount: { ...type.body, fontSize: 15, fontWeight: '600', color: colors.text },
-  /** A plain square that fills red with a check mark once selected — same
-   *  shape, same slot (where the status Pill normally shows), as the
-   *  Reminders tab's own multi-select checkbox. */
-  selectCheckbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  selectCheckboxChecked: { backgroundColor: colors.danger, borderColor: colors.danger },
-  selectCheckmark: { fontSize: 15, lineHeight: 17, fontWeight: '700', color: colors.textOnDark },
-  /** Replaces the FAB while selecting — a full-width bar instead of a round
-   *  button, same spot Reminders' own multi-select Delete bar uses. */
-  bulkDeleteBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingTop: spacing.md,
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSoft,
-  },
-  bulkDeleteBarPressed: { backgroundColor: colors.surfaceAlt },
-  bulkDeleteBarDisabled: { opacity: 0.6 },
-  bulkDeleteLabel: { ...type.body, fontSize: 15, fontWeight: '600', color: colors.danger },
-  bulkDeleteLabelMuted: { color: colors.textMuted },
+  actionDanger: { color: colors.danger },
+  actionDisabled: { color: colors.textMuted },
   progressWrap: { marginTop: spacing.sm, gap: 4 },
   progressTrack: {
     height: 6,
