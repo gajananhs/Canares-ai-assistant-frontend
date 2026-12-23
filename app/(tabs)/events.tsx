@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
@@ -128,6 +128,27 @@ export default function Events() {
   const [note, setNote] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
+
+  // On web, connecting Google Calendar is a full browser redirect to Google
+  // and back — the backend's OAuth callback lands the browser here with
+  // ?calendar=connected or ?calendar=error&message=..., since there's no
+  // native picker to return control to this screen directly (see
+  // useGoogleCalendarConnect.web.ts). Pick that up once, then clean the URL
+  // so a refresh doesn't replay the same note.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get('calendar');
+    if (!result) return;
+    if (result === 'connected') {
+      setNote('Google Calendar connected');
+      data.reload({ silent: true });
+    } else if (result === 'error') {
+      setNote(params.get('message') || 'Could not connect Google Calendar.');
+    }
+    window.history.replaceState(null, '', window.location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [newWhen, setNewWhen] = useState('');
   const [newError, setNewError] = useState<string | null>(null);
   const [newBusy, setNewBusy] = useState(false);
