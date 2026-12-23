@@ -129,24 +129,35 @@ export default function Events() {
   const [newOpen, setNewOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
 
-  // On web, connecting Google Calendar is a full browser redirect to Google
-  // and back — the backend's OAuth callback lands the browser here with
-  // ?calendar=connected or ?calendar=error&message=..., since there's no
-  // native picker to return control to this screen directly (see
-  // useGoogleCalendarConnect.web.ts). Pick that up once, then clean the URL
-  // so a refresh doesn't replay the same note.
+  // On web, connecting Google Calendar opens Google's consent screen in a
+  // small popup window (see useGoogleCalendarConnect.web.ts), and the
+  // backend's OAuth callback finishes with a full-page redirect back to
+  // this same /events route — but inside that popup, with
+  // ?calendar=connected or ?calendar=error&message=... on the URL — since
+  // there's no native picker to return control to this screen directly.
+  // When this tab IS that popup (window.opener set), its job is done the
+  // moment it lands back here, so it closes itself instead of sitting
+  // open as a second, tiny Events tab; connectGoogleCalendar() is the one
+  // watching for the popup to close and reporting the result back in the
+  // real tab. Otherwise (a plain full-tab redirect, e.g. popups blocked),
+  // show the note here as before. Either way, clean the URL so a refresh
+  // doesn't replay the same note.
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const result = params.get('calendar');
     if (!result) return;
-    if (result === 'connected') {
-      setNote('Google Calendar connected');
-      data.reload({ silent: true });
-    } else if (result === 'error') {
-      setNote(params.get('message') || 'Could not connect Google Calendar.');
+    const isPopup = !!window.opener && window.opener !== window;
+    if (!isPopup) {
+      if (result === 'connected') {
+        setNote('Google Calendar connected');
+        data.reload({ silent: true });
+      } else if (result === 'error') {
+        setNote(params.get('message') || 'Could not connect Google Calendar.');
+      }
     }
     window.history.replaceState(null, '', window.location.pathname);
+    if (isPopup) window.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [newWhen, setNewWhen] = useState('');
@@ -222,8 +233,9 @@ export default function Events() {
    * On native, goes straight through the device's own Google account picker
    * (see useGoogleCalendarConnect) and is done by the time this returns — no
    * browser tab, no "Google hasn't verified this app" detour. On web, there's
-   * no native picker to use, so it still opens Google's own consent page in
-   * a browser tab, same as before. Same split as settings.tsx already uses.
+   * no native picker to use, so it opens Google's own consent page in a small
+   * popup window (not a new tab) and waits for that popup to close before
+   * resolving. Same split as settings.tsx already uses.
    */
   async function connectGoogle() {
     setNote(null);
