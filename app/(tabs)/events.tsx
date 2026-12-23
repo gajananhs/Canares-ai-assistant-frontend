@@ -135,19 +135,28 @@ export default function Events() {
   // this same /events route — but inside that popup, with
   // ?calendar=connected or ?calendar=error&message=... on the URL — since
   // there's no native picker to return control to this screen directly.
-  // When this tab IS that popup (window.opener set), its job is done the
-  // moment it lands back here, so it closes itself instead of sitting
-  // open as a second, tiny Events tab; connectGoogleCalendar() is the one
-  // watching for the popup to close and reporting the result back in the
-  // real tab. Otherwise (a plain full-tab redirect, e.g. popups blocked),
-  // show the note here as before. Either way, clean the URL so a refresh
-  // doesn't replay the same note.
+  // When this tab IS that popup, its job is done the moment it lands back
+  // here, so it closes itself instead of sitting open as a second, tiny
+  // Events tab; connectGoogleCalendar() is the one watching for the popup
+  // to close and reporting the result back in the real tab. Otherwise (a
+  // plain full-tab redirect, e.g. popups blocked), show the note here as
+  // before. Either way, clean the URL so a refresh doesn't replay the same
+  // note.
+  //
+  // Detecting "is this the popup" via window.opener is unreliable here:
+  // Google's own consent/redirect chain can sever window.opener as a
+  // tabnabbing protection, even though the window genuinely was opened via
+  // window.open(). window.name survives that chain (it's a property of the
+  // browsing context, not the document) — useGoogleCalendarConnect.web.ts
+  // sets it to 'google_calendar_connect' when opening the popup, so that's
+  // the signal to go by, with window.opener kept only as a fallback.
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const result = params.get('calendar');
     if (!result) return;
-    const isPopup = !!window.opener && window.opener !== window;
+    const isPopup =
+      window.name === 'google_calendar_connect' || (!!window.opener && window.opener !== window);
     if (!isPopup) {
       if (result === 'connected') {
         setNote('Google Calendar connected');
