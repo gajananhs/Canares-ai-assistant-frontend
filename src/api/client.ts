@@ -11,6 +11,16 @@ export const API_BASE_URL = (
 export const API_PREFIX = '/api/v1';
 
 /**
+ * Where this very app is hosted on the web — used to build links to its own
+ * standalone web pages (e.g. app/whatsapp-connect.tsx) from native, where
+ * there's no window.location to read it from. Set EXPO_PUBLIC_APP_WEB_URL
+ * at build time if the web build ever moves off this Render service.
+ */
+export const APP_WEB_URL = (
+  process.env.EXPO_PUBLIC_APP_WEB_URL || 'https://canares-ai-assistant.onrender.com'
+).replace(/\/+$/, '');
+
+/**
  * Render's free instances sleep after idling and can take the best part of a
  * minute to answer the first request. The default allows for that; endpoints
  * that also wait on a model get longer still via `timeoutMs`.

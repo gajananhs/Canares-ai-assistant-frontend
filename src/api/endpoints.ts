@@ -18,6 +18,8 @@ import type {
   WhatsappLinkRequestResult,
   WhatsappMessage,
   WhatsappStatus,
+  WhatsappEmbeddedSignupConfig,
+  WhatsappTenantAccount,
   Call,
   Contact,
   SmsMessage,
@@ -353,6 +355,24 @@ export const whatsappLink = {
   unlink: () => api.del<{ link: WhatsappLink | null }>('/whatsapp/link').then((d) => d.link),
   updateNotifications: (patch: { notifyOnRunCompleted?: boolean; notifyOnApprovalRequired?: boolean }) =>
     api.patch<{ link: WhatsappLink | null }>('/whatsapp/link/notifications', patch).then((d) => d.link),
+};
+
+/**
+ * Embedded Signup — customer businesses connecting their own WhatsApp
+ * number under this account (see app/whatsapp-connect.tsx, which is the
+ * only thing that calls `complete`; the app itself just links out to that
+ * page and lists what's been connected).
+ */
+export const whatsappEmbeddedSignup = {
+  config: () => api.get<WhatsappEmbeddedSignupConfig>('/whatsapp/embedded-signup/config'),
+  accounts: () =>
+    api
+      .get<unknown>('/whatsapp/embedded-signup/accounts')
+      .then((d) => unwrapList<WhatsappTenantAccount>(d, 'accounts')),
+  complete: (input: { code: string; wabaId: string; phoneNumberId: string }) =>
+    api
+      .post<{ account: WhatsappTenantAccount }>('/whatsapp/embedded-signup/complete', input)
+      .then((d) => d.account),
 };
 
 export const agent = {

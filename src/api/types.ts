@@ -225,6 +225,32 @@ export interface WhatsappLinkRequestResult {
   codeExpiresAt: string;
 }
 
+/**
+ * A customer business's own WhatsApp number, connected through Meta
+ * Embedded Signup (see app/whatsapp-connect.tsx) — distinct from both the
+ * shared customer-support inbox above and the personal agent link: this is
+ * a *customer's* number, connected under this CanaresAI account so the
+ * customer can be onboarded as a WhatsApp-reselling SaaS tenant.
+ */
+export interface WhatsappTenantAccount {
+  _id?: string;
+  id?: string;
+  wabaId: string;
+  phoneNumberId: string;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  status: 'pending' | 'active' | 'disabled';
+  connectedAt: string | null;
+  lastError: string | null;
+}
+
+export interface WhatsappEmbeddedSignupConfig {
+  configured: boolean;
+  appId: string | null;
+  configId: string | null;
+  graphVersion: string;
+}
+
 export interface WhatsappConversation {
   _id?: string;
   id?: string;

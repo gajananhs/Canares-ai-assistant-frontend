@@ -1,17 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text, TextInput } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
-import { API_BASE_URL, ApiError } from '../../src/api/client';
+import { API_BASE_URL, APP_WEB_URL, ApiError } from '../../src/api/client';
 import { Link } from 'expo-router';
 import {
   calendar as calendarApi,
   notifications as notificationsApi,
   subscriptions,
+  whatsappEmbeddedSignup,
   whatsappLink,
 } from '../../src/api/endpoints';
-import type { CalendarConnectionsResponse, WhatsappLink } from '../../src/api/types';
+import type { CalendarConnectionsResponse, WhatsappLink, WhatsappTenantAccount } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { connectGoogleCalendar } from '../../src/auth/useGoogleCalendarConnect';
 import { Body, Button, Card, ErrorNote, H2, IconTile, Loading, Pill } from '../../src/components/ui';
@@ -24,7 +25,7 @@ import {
   type PermissionCheckResult,
 } from '../../src/lib/permissions';
 import { registerForWebPush } from '../../src/lib/webPush';
-import { storage, userScopedKey } from '../../src/lib/storage';
+import { storage, STORAGE_KEYS, userScopedKey } from '../../src/lib/storage';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type, edge } from '../../src/theme';
@@ -138,6 +139,8 @@ export default function Settings() {
         link={data.data?.waLink ?? null}
         onChanged={(link) => data.setData(data.data ? { ...data.data, waLink: link } : data.data)}
       />
+
+      <WhatsappBusinessCard />
 
       <View style={styles.signOutRow}>
         <Button title="Sign out" variant="linkDanger" onPress={handleSignOut} loading={busy} />
@@ -902,6 +905,87 @@ function WhatsappAgentCard({
       )}
 
       <ErrorNote message={error} />
+    </Card>
+  );
+}
+
+/**
+ * Meta Embedded Signup entry point: links a customer's *own* WhatsApp
+ * number into CanaresAI (multi-tenant SaaS onboarding) — distinct from
+ * WhatsappAgentCard above, which links this account's own personal number
+ * as an agent channel. The signup flow itself needs the Facebook JS SDK,
+ * which only runs on a real web page (see app/whatsapp-connect.tsx), so
+ * this card just opens that page with the current access token in the URL
+ * fragment and refreshes the connected-accounts list when the app comes
+ * back to the front.
+ */
+function WhatsappBusinessCard() {
+  const [accounts, setAccounts] = useState<WhatsappTenantAccount[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [opening, setOpening] = useState(false);
+
+  const refresh = useCallback(() => {
+    whatsappEmbeddedSignup
+      .accounts()
+      .then((list) => {
+        setAccounts(list);
+        setLoadFailed(false);
+      })
+      .catch(() => setLoadFailed(true));
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => subscription.remove();
+  }, [refresh]);
+
+  async function connect() {
+    setOpening(true);
+    try {
+      const token = await storage.get(STORAGE_KEYS.accessToken);
+      const url = `${APP_WEB_URL}/whatsapp-connect${token ? `#token=${encodeURIComponent(token)}` : ''}`;
+      await Linking.openURL(url);
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  return (
+    <Card>
+      <H2>WhatsApp for your customers</H2>
+      <View style={{ marginBottom: spacing.sm }}>
+        <Body muted>
+          Let a customer business connect their own WhatsApp number to CanaresAI, so they message
+          through their own number rather than yours.
+        </Body>
+      </View>
+      {accounts === null ? (
+        <Body muted>{loadFailed ? 'Could not check connected numbers.' : 'Checking…'}</Body>
+      ) : (
+        <>
+          {accounts.length === 0 ? (
+            <Pill text="No customer numbers connected yet" tone="neutral" />
+          ) : (
+            accounts.map((acc) => (
+              <View key={acc.phoneNumberId} style={styles.row}>
+                <Text style={styles.rowLabel}>
+                  {acc.verifiedName || acc.displayPhoneNumber || acc.phoneNumberId}
+                </Text>
+                <Pill
+                  text={acc.status === 'active' ? 'Active' : acc.status === 'pending' ? 'Pending' : 'Disabled'}
+                  tone={acc.status === 'active' ? 'good' : acc.status === 'pending' ? 'neutral' : 'bad'}
+                />
+              </View>
+            ))
+          )}
+          <View style={{ marginTop: spacing.sm }}>
+            <Button title="Connect a customer's WhatsApp number" onPress={connect} loading={opening} />
+          </View>
+        </>
+      )}
     </Card>
   );
 }
