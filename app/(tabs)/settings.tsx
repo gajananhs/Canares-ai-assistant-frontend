@@ -9,54 +9,41 @@ import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type } from '../../src/theme';
 
 /**
- * This screen's job is purely navigation: a grouped list of rows, each a
- * colored icon chip + label + chevron, that drills into its own full-screen
- * settings subpage (see app/settings/*.tsx). It deliberately departs from
- * this app's usual "Control" design system (see theme.ts's header comment —
- * one precise accent, no rainbow icon tiles) because the brief here was to
- * match a phone OS settings screen exactly: white page, grouped cards, a
- * distinct tint per row. That's scoped to this one screen's chips — every
- * subpage this links to keeps the app's normal Card/Body/Button look.
+ * This screen's job is purely navigation: a grouped list of rows, each an
+ * icon + label + chevron, that drills into its own full-screen settings
+ * subpage (see app/settings/*.tsx). White page, grouped white cards with a
+ * hairline border, flat black-on-white icon chips — no per-row color.
  *
  * The row glyphs are real Font Awesome icons (via @expo/vector-icons, which
  * bundles the Font Awesome 5 font so it renders identically on the native
  * app and on web with no external request) rather than this app's usual
- * hand-drawn nav glyphs — matching what a phone's own Settings app, and the
- * reference screenshot, actually use.
+ * hand-drawn nav glyphs.
  */
-
-const CHIP_BLUE = colors.blue500;
-const CHIP_GREEN = colors.success;
-const CHIP_ORANGE = '#E8863C';
-const CHIP_PURPLE = '#8C63D1';
-const CHIP_TEAL = '#2E9E97';
-const CHIP_GRAY = '#8891A6';
 
 interface SettingsItem {
   key: string;
   icon: string;
   brand?: boolean;
-  bg: string;
   label: string;
   path: string;
 }
 
 const GROUPS: SettingsItem[][] = [
   [
-    { key: 'account', icon: 'user-circle', bg: CHIP_BLUE, label: 'Account', path: '/settings/account' },
-    { key: 'billing', icon: 'credit-card', bg: CHIP_ORANGE, label: 'Plan & billing', path: '/billing' },
+    { key: 'account', icon: 'user-circle', label: 'Account', path: '/settings/account' },
+    { key: 'billing', icon: 'credit-card', label: 'Plan & billing', path: '/billing' },
   ],
   [
-    { key: 'notifications', icon: 'bell', bg: colors.danger, label: 'Notifications', path: '/settings/notifications' },
-    { key: 'voice', icon: 'comment-dots', bg: CHIP_PURPLE, label: 'Voice', path: '/settings/voice' },
-    { key: 'microphone', icon: 'microphone-alt', bg: CHIP_TEAL, label: 'Microphone', path: '/settings/microphone' },
+    { key: 'notifications', icon: 'bell', label: 'Notifications', path: '/settings/notifications' },
+    { key: 'voice', icon: 'comment-dots', label: 'Voice', path: '/settings/voice' },
+    { key: 'microphone', icon: 'microphone-alt', label: 'Microphone', path: '/settings/microphone' },
   ],
   [
-    { key: 'calendar', icon: 'calendar-alt', bg: CHIP_GREEN, label: 'Google Calendar', path: '/settings/google-calendar' },
-    { key: 'wa-agent', icon: 'whatsapp', brand: true, bg: CHIP_GREEN, label: 'Agent on WhatsApp', path: '/settings/whatsapp-agent' },
-    { key: 'wa-business', icon: 'store', bg: CHIP_BLUE, label: 'WhatsApp for customers', path: '/settings/whatsapp-business' },
+    { key: 'calendar', icon: 'calendar-alt', label: 'Google Calendar', path: '/settings/google-calendar' },
+    { key: 'wa-agent', icon: 'whatsapp', brand: true, label: 'Agent on WhatsApp', path: '/settings/whatsapp-agent' },
+    { key: 'wa-business', icon: 'store', label: 'WhatsApp for customers', path: '/settings/whatsapp-business' },
   ],
-  [{ key: 'connection', icon: 'info-circle', bg: CHIP_GRAY, label: 'Connection', path: '/settings/connection' }],
+  [{ key: 'connection', icon: 'info-circle', label: 'Connection', path: '/settings/connection' }],
 ];
 
 function ChevronRight() {
@@ -80,8 +67,8 @@ function SettingsRow({ item, isLast, onPress }: { item: SettingsItem; isLast: bo
       onPress={onPress}
       style={({ pressed }) => [styles.row, !isLast && styles.rowDivider, pressed && styles.rowPressed]}
     >
-      <View style={[styles.chip, { backgroundColor: item.bg }]}>
-        <FontAwesome5 name={item.icon} solid={!item.brand} brand={item.brand} size={15} color={colors.textOnDark} />
+      <View style={styles.chip}>
+        <FontAwesome5 name={item.icon} solid={!item.brand} brand={item.brand} size={16} color={colors.text} />
       </View>
       <Text style={styles.rowLabel}>{item.label}</Text>
       <ChevronRight />
@@ -154,6 +141,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 9,
+    backgroundColor: colors.page,
     alignItems: 'center',
     justifyContent: 'center',
   },
