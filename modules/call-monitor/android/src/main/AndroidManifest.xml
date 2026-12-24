@@ -1,0 +1,34 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!-- Tells the app a call on this phone's SIM has started or ended. -->
+  <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+  <!-- Tells the app WHO called and whether the call was missed or declined.
+       Since Android 9 the number is only handed to apps holding this. -->
+  <uses-permission android:name="android.permission.READ_CALL_LOG" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Lets the app show Android's "run unrestricted" prompt, so a report is
+       not held back when the app has not been opened for a while. -->
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+  <application>
+    <!-- Declared here (not registered at runtime) so Android starts it for a
+         call even when the app is not open. PHONE_STATE is one of the few
+         broadcasts Android still delivers to a manifest receiver, and only
+         the system may send it. Does nothing unless cover is switched on. -->
+    <receiver
+      android:name=".PhoneStateReceiver"
+      android:enabled="true"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.PHONE_STATE" />
+      </intent-filter>
+    </receiver>
+
+    <!-- Sends the report once there is a network, retrying if the server is
+         slow to wake. BIND_JOB_SERVICE means only Android itself can start it. -->
+    <service
+      android:name=".CallReportJobService"
+      android:exported="true"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
+  </application>
+</manifest>

@@ -53,6 +53,8 @@ export default function RootLayout() {
             <Stack.Screen name="index" options={{ headerShown: false }} />
             <Stack.Screen name="(auth)" options={{ headerShown: false }} />
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            {/* Signed in, mobile number not confirmed yet — see src/lib/phoneGate.ts. */}
+            <Stack.Screen name="verify-phone" options={{ headerShown: false }} />
             {/* Public: the link in a password-reset email opens this signed out. */}
             <Stack.Screen name="reset-password" options={{ headerShown: false }} />
             {/* Public: Meta must be able to fetch this without a login. */}

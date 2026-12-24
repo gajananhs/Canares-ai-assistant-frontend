@@ -10,7 +10,7 @@ import { colors, spacing, type } from '../src/theme';
  * is deployed.
  */
 
-const UPDATED = '7 December 2026';
+const UPDATED = '24 December 2026';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -50,6 +50,8 @@ export default function Privacy() {
         <Bullet>Account details you provide: name, email address, time zone, and a hashed password.</Bullet>
         <Bullet>Calendar data, where you connect a Google account: events and reminders, and the access tokens needed to read and write them.</Bullet>
         <Bullet>WhatsApp messages sent to or from the business number connected to this application, including the sender's phone number and WhatsApp profile name.</Bullet>
+        <Bullet>Your mobile number, once you confirm it.</Bullet>
+        <Bullet>Only if you switch on &ldquo;Missed &amp; declined calls&rdquo; in the Android app: for each call on that phone, the other party&rsquo;s number, the time, and whether the call was missed, declined, answered or dialled, read from the phone&rsquo;s call log so the assistant can return calls you did not take. Only missed and declined calls are stored. Calls are never listened to or recorded by the app, and nothing is read while the feature is off.</Bullet>
         <Bullet>Documents you upload for analysis, and text extracted from them.</Bullet>
         <Bullet>Reminders, events, call notes, and other content you create in the application.</Bullet>
         <Bullet>Basic technical logs needed to operate and secure the service.</Bullet>

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
 import { NavIcon, SidebarSectionLabel } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
+import { usePhoneGate } from '../../src/lib/phoneGate';
 import { colors, shadow, spacing } from '../../src/theme';
 
 /**
@@ -221,6 +222,7 @@ function SidebarTabBar(_props: BottomTabBarProps) {
 
 export default function TabsLayout() {
   const { user, initializing } = useAuth();
+  const phoneGate = usePhoneGate(user);
   const router = useRouter();
   const pathname = usePathname();
   const { width } = useWindowDimensions();
@@ -241,6 +243,10 @@ export default function TabsLayout() {
   const sidebar = mounted && width >= SIDEBAR_MIN_WIDTH;
 
   if (!initializing && !user) return <Redirect href="/(auth)/login" />;
+  // No tab opens for an account that has not confirmed its mobile number —
+  // enforced here, on the one layout every tab renders inside, so it holds
+  // however the person arrived (sign-in, a cold start, a typed URL on web).
+  if (phoneGate === 'required') return <Redirect href="/verify-phone" />;
 
   /**
    * Native app only (this is the bottom bar's own gesture, and the bar only

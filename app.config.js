@@ -31,7 +31,29 @@ export default {
       // (see src/lib/nativeAlarm.ts). Android refuses the AlarmClock intent
       // with a SecurityException without it; it is a normal-level permission,
       // granted at install with no prompt.
-      permissions: ['android.permission.POST_NOTIFICATIONS', 'com.android.alarm.permission.SET_ALARM'],
+      //
+      // The three after it belong to "Missed & declined calls" (see
+      // app/settings/call-cover.tsx and modules/call-monitor): READ_PHONE_STATE
+      // tells the app a call on this SIM has ended, READ_CALL_LOG tells it who
+      // called and whether the call was missed or declined (Android only hands
+      // the number to apps holding it), and REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+      // lets the app show Android's own "run unrestricted" prompt so a report
+      // is not held back when the app has not been opened for a while. The
+      // first two are runtime permissions: nothing is granted until the person
+      // switches the feature on and answers Android's dialogs. They are also
+      // declared in the module's own manifest; listing them here keeps every
+      // permission this app ships with visible in one place.
+      //
+      // READ_CALL_LOG is a restricted permission on Google Play (it needs a
+      // declaration form and an approved use case). This app is distributed as
+      // an APK, where that does not apply — revisit before any Play listing.
+      permissions: [
+        'android.permission.POST_NOTIFICATIONS',
+        'com.android.alarm.permission.SET_ALARM',
+        'android.permission.READ_PHONE_STATE',
+        'android.permission.READ_CALL_LOG',
+        'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+      ],
       // "pan" shifts the whole screen up so the focused field stays above
       // the keyboard, instead of resizing the window. SDK 58's edge-to-edge
       // default fought with React Native's own KeyboardAvoidingView under

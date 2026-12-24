@@ -72,6 +72,8 @@ export const USER_SCOPED_KEYS = [
   'canaresai.voiceReplies',
   'canaresai.agentThreadId',
   FAVOURITE_CONTACTS_KEY,
+  // "Skip for now" on the confirm-your-mobile-number screen (src/lib/phoneGate.ts).
+  'canaresai.phoneVerifySkipped',
 ] as const;
 
 /** Removes this account's local content. Called on sign-out. */

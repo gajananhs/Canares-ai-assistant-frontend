@@ -2,7 +2,7 @@
  * Centralized permission management — the single place that checks or
  * requests an OS/browser permission, on either platform.
  *
- * This app needs three real permissions:
+ * This app needs three real permissions for everyday use:
  *  - 'notifications' (POST_NOTIFICATIONS on Android 13+, Notification API on
  *    web) — used by pushNotifications.ts / webPush.ts.
  *  - 'microphone' (RECORD_AUDIO on Android, the Web Speech API's implicit
@@ -11,12 +11,19 @@
  *    browser contacts API worth relying on) — used to pick who to call from
  *    the device's own address book on the Calls tab.
  *
- * Deliberately NOT here: CALL_PHONE / READ_PHONE_STATE. Outbound calling in
- * this app goes through the backend's Twilio integration (POST
- * /calls/outbound) — the phone never places a native call or touches the
- * Android telecom APIs, so those permissions would do nothing and Play
- * Store review flags unused dangerous permissions. If the app ever adds a
- * native dial-from-the-phone feature, add a 'callPhone' kind here then.
+ *
+ * And one that only "Missed & declined calls" uses, asked for only when the
+ * person switches that feature on (never at first launch):
+ *  - 'callMonitoring' (READ_PHONE_STATE + READ_CALL_LOG on Android,
+ *    unsupported everywhere else) — lets the app notice a call on this
+ *    phone's SIM that was missed or declined, so the assistant can ring the
+ *    caller back. See src/lib/callMonitor.ts, which owns the details.
+ *
+ * Deliberately NOT here: CALL_PHONE. Outbound calling in this app goes
+ * through the backend's Twilio integration (POST /calls/outbound) — the
+ * phone never places a native call itself, so that permission would do
+ * nothing. If the app ever adds a native dial-from-the-phone feature, add a
+ * 'callPhone' kind here then.
  *
  * `PermissionKind` is deliberately a closed union: per the Phase 1/2 audit,
  * nothing else this app does (document picking, storage, camera — there is
@@ -34,6 +41,7 @@
 import { Platform } from 'react-native';
 import * as Linking from 'expo-linking';
 import Constants, { AppOwnership, ExecutionEnvironment } from 'expo-constants';
+import { checkCallMonitorPermissions, requestCallMonitorPermissions } from './callMonitor';
 import { detectSpeech } from './speech';
 
 /**
@@ -71,7 +79,7 @@ export function isExpoGo(): boolean {
   );
 }
 
-export type PermissionKind = 'notifications' | 'microphone' | 'contacts';
+export type PermissionKind = 'notifications' | 'microphone' | 'contacts' | 'callMonitoring';
 
 /**
  * One Android notification channel per category, so a person can mute/tune
@@ -303,18 +311,41 @@ async function requestContacts(): Promise<PermissionCheckResult> {
   }
 }
 
+// --------------------------------------------------------------- call monitoring
+
+async function checkCallMonitoring(): Promise<PermissionCheckResult> {
+  const state = await checkCallMonitorPermissions().catch(() => 'unsupported' as const);
+  if (state === 'unsupported') return unsupported('callMonitoring');
+  if (state === 'granted') return { kind: 'callMonitoring', status: 'granted', canAskAgain: true };
+  // Android only reveals "will not ask again" in answer to a request, so an
+  // ungranted permission reads as plain 'denied' until one has been made.
+  return { kind: 'callMonitoring', status: 'denied', canAskAgain: true };
+}
+
+async function requestCallMonitoring(): Promise<PermissionCheckResult> {
+  const current = await checkCallMonitoring();
+  if (current.status !== 'denied') return current;
+  const state = await requestCallMonitorPermissions().catch(() => 'denied' as const);
+  if (state === 'granted') return { kind: 'callMonitoring', status: 'granted', canAskAgain: true };
+  if (state === 'blocked') return { kind: 'callMonitoring', status: 'blocked', canAskAgain: false };
+  if (state === 'unsupported') return unsupported('callMonitoring');
+  return { kind: 'callMonitoring', status: 'denied', canAskAgain: true };
+}
+
 // --------------------------------------------------------------------- public
 
 const CHECKERS: Record<PermissionKind, () => Promise<PermissionCheckResult>> = {
   notifications: checkNotifications,
   microphone: checkMicrophone,
   contacts: checkContacts,
+  callMonitoring: checkCallMonitoring,
 };
 
 const REQUESTERS: Record<PermissionKind, () => Promise<PermissionCheckResult>> = {
   notifications: requestNotifications,
   microphone: requestMicrophone,
   contacts: requestContacts,
+  callMonitoring: requestCallMonitoring,
 };
 
 /** Reads current status without ever showing a dialog. */

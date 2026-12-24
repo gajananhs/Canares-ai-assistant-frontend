@@ -11,7 +11,9 @@ import {
   type PermissionCheckResult,
   type PermissionKind,
 } from '../src/lib/permissions';
-import { storage } from '../src/lib/storage';
+import type { User } from '../src/api/types';
+import { needsPhoneVerification } from '../src/lib/phoneGate';
+import { STORAGE_KEYS, storage } from '../src/lib/storage';
 import { colors, spacing } from '../src/theme';
 
 /** Set once this screen has been completed, so it only ever shows on the
@@ -30,12 +32,31 @@ export async function hasCompletedPermissionsOnboarding(): Promise<boolean> {
  *  native launch, straight to the tabs every time after. login.tsx and
  *  register.tsx both route through this instead of hardcoding '/(tabs)',
  *  so neither one can accidentally skip onboarding on a fresh install. */
-export async function routeAfterSignIn(): Promise<'/permissions-onboarding' | '/(tabs)'> {
+export async function routeAfterSignIn(): Promise<'/verify-phone' | '/permissions-onboarding' | '/(tabs)'> {
+  // An account with no confirmed mobile number confirms one first (see
+  // src/lib/phoneGate.ts). Read from the stored session rather than taken as
+  // an argument: the callers have only just signed in, and React has not
+  // handed them the new user yet.
+  if (await needsPhoneVerification(await storedUser())) return '/verify-phone';
   return (await hasCompletedPermissionsOnboarding()) ? '/(tabs)' : '/permissions-onboarding';
 }
 
+async function storedUser(): Promise<User | null> {
+  try {
+    const raw = await storage.get(STORAGE_KEYS.user);
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What first launch asks about. 'callMonitoring' is left out on purpose: it
+ *  is asked for only when someone switches "Missed & declined calls" on (see
+ *  app/settings/call-cover.tsx), next to the explanation of what it is for. */
+type OnboardingKind = Exclude<PermissionKind, 'callMonitoring'>;
+
 interface PermissionItem {
-  kind: PermissionKind;
+  kind: OnboardingKind;
   glyph: string;
   title: string;
   why: string;
@@ -81,12 +102,12 @@ function statusPill(result: PermissionCheckResult | null) {
 }
 
 export default function PermissionsOnboarding() {
-  const [results, setResults] = useState<Record<PermissionKind, PermissionCheckResult | null>>({
+  const [results, setResults] = useState<Record<OnboardingKind, PermissionCheckResult | null>>({
     notifications: null,
     microphone: null,
     contacts: null,
   });
-  const [busyKind, setBusyKind] = useState<PermissionKind | null>(null);
+  const [busyKind, setBusyKind] = useState<OnboardingKind | null>(null);
 
   // On a real Android/iOS device this reads actual OS permission state —
   // nothing here is simulated. If the person already granted these (e.g.
@@ -119,7 +140,7 @@ export default function PermissionsOnboarding() {
     router.replace('/(tabs)');
   }, []);
 
-  async function handleRequest(kind: PermissionKind) {
+  async function handleRequest(kind: OnboardingKind) {
     setBusyKind(kind);
     // The actual Android/iOS system permission dialog appears here — this
     // calls Notifications.requestPermissionsAsync() / expo-speech-recognition's

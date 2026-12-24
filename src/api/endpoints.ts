@@ -4,6 +4,9 @@ import type {
   AssistReply,
   AuthSession,
   PhoneOtpStartResult,
+  PhoneLinkStartResult,
+  PersonalCallSettings,
+  PersonalCallStatus,
   CalendarConnection,
   CalendarConnectionsResponse,
   CalendarEvent,
@@ -76,6 +79,12 @@ export const auth = {
     api.post<PhoneOtpStartResult>('/auth/phone/start', { phoneNumber }, { anonymous: true }),
   verifyPhoneOtp: (input: { phoneNumber: string; code: string; name?: string }) =>
     api.post<AuthSession & { isNewUser: boolean }>('/auth/phone/verify', input, { anonymous: true }),
+  /** Starts confirming a mobile number on the account that is already signed
+   *  in (email or Google) — see app/verify-phone.tsx. */
+  linkPhoneStart: (phoneNumber: string) =>
+    api.post<PhoneLinkStartResult>('/auth/phone/link/start', { phoneNumber }),
+  linkPhoneVerify: (input: { phoneNumber: string; code: string }) =>
+    api.post<{ verified: boolean; user: User }>('/auth/phone/link/verify', input),
   /** Signs in (or signs up on first use) with the ID token Google's
    *  implicit flow hands back — see src/auth/useGoogleSignIn.ts. */
   googleSignIn: (idToken: string) =>
@@ -185,6 +194,21 @@ export const callSettings = {
       // A cold instance plus a model round-trip is the slowest call in the app.
       { timeoutMs: SLOW_TIMEOUT_MS }
     ),
+};
+
+/**
+ * "Missed & declined calls": the assistant covering the user's own SIM — see
+ * app/settings/call-cover.tsx and src/lib/callMonitor.ts.
+ */
+export const personalCalls = {
+  status: () => api.get<PersonalCallStatus>('/personal-calls/status'),
+  updateSettings: (input: Partial<PersonalCallSettings>) =>
+    api.put<PersonalCallStatus>('/personal-calls/settings', input),
+  /** Issues this phone its reporting token. Returned once; registering again
+   *  replaces it, which signs any previously set-up phone out. */
+  registerDevice: (input: { label?: string | null }) =>
+    api.post<{ deviceToken: string; reportPath: string }>('/personal-calls/device', input),
+  unregisterDevice: () => api.del<{ removed: boolean }>('/personal-calls/device'),
 };
 
 export const sms = {
@@ -436,6 +460,7 @@ export const backend = {
   reminders,
   calls,
   callSettings,
+  personalCalls,
   documents,
   documentChats,
   ocr,

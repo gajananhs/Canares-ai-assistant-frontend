@@ -8,8 +8,12 @@ npm-debug.*
 .env
 .env.local
 expo-env.d.ts
-ios/
-android/
+# The native projects Expo generates at the repo root (prebuild / EAS Build).
+# Anchored with a leading slash on purpose: unanchored, "android/" also
+# swallowed modules/call-monitor/android — the app's own native module
+# sources, which must be committed or the build has nothing to compile.
+/ios/
+/android/
 
 # Firebase/FCM device config and any local signing material — these are
 # per-environment secrets, never committed, even though nothing above

@@ -5,6 +5,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Card, Pill } from '../../src/components/ui';
 import { Row } from '../../src/components/SettingsCommon';
+import { isPlaceholderEmail } from '../../src/lib/phoneGate';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, spacing, type } from '../../src/theme';
 
@@ -12,15 +13,33 @@ export default function AccountSettings() {
   const { user } = useAuth();
   const router = useRouter();
   const contentWidth = useContentWidth();
+  const phoneOnly = isPlaceholderEmail(user?.email);
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
       <Stack.Screen options={{ title: 'Account' }} />
       <Card>
         <Row label="Name" value={user?.name ?? '—'} />
-        <Row label="Email" value={user?.email ?? '—'} />
+        {/* A phone-only account has no email of its own — the backend stores a
+            placeholder address for it, which is not something to show or verify. */}
+        <Row label="Email" value={phoneOnly ? 'None (signed in with phone)' : (user?.email ?? '—')} />
+        <Row label="Mobile number" value={user?.phoneNumber ?? 'Not added'} />
         <Row label="Role" value={user?.role ?? '—'} />
         <Row label="Timezone" value={user?.timezone ?? '—'} />
+        <View style={styles.emailVerifyRow}>
+          <Pill
+            text={user?.phoneVerified ? 'Mobile number confirmed' : 'Mobile number not confirmed'}
+            tone={user?.phoneVerified ? 'good' : 'warn'}
+          />
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/verify-phone', params: { from: 'settings' } })}
+            hitSlop={8}
+          >
+            <Text style={styles.verifyNowLink}>{user?.phoneVerified ? 'Change' : 'Confirm now'}</Text>
+          </Pressable>
+        </View>
+        {phoneOnly ? null : (
         <View style={styles.emailVerifyRow}>
           <Pill
             text={user?.emailVerified ? 'Email verified' : 'Email not verified'}
@@ -36,6 +55,7 @@ export default function AccountSettings() {
             </Pressable>
           ) : null}
         </View>
+        )}
       </Card>
     </ScrollView>
   );

@@ -1,0 +1,24 @@
+// A local Expo module: compiled into the Android app by
+// Expo's autolinking, which picks up every folder under <app>/modules that
+// has an expo-module.config.json. Same shape as the Expo SDK's own modules
+// (e.g. node_modules/expo-device/android/build.gradle) — the
+// expo-module-gradle-plugin supplies compileSdk, Kotlin and expo-modules-core.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.canares'
+version = '1.0.0'
+
+android {
+  namespace "com.canares.callmonitor"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+// No dependencies of its own on purpose: everything here is the Android
+// framework (BroadcastReceiver, JobScheduler, CallLog, HttpURLConnection),
+// so there is nothing extra to resolve or to drift out of date.

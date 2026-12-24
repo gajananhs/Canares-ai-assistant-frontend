@@ -3,6 +3,7 @@ import { setUnauthorizedHandler } from '../api/client';
 import { auth as authApi } from '../api/endpoints';
 import type { User } from '../api/types';
 import { clearUserScopedData, STORAGE_KEYS, storage } from '../lib/storage';
+import { disableCallMonitor } from '../lib/callMonitor';
 import { unregisterCurrentPushToken } from '../lib/pushNotifications';
 
 interface AuthState {
@@ -49,6 +50,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Remove this account's local content before forgetting who they were,
     // so the next person to use this browser cannot open it.
     await clearUserScopedData(userRef.current?.id ?? null);
+    // This phone must stop reporting calls for an account that is no longer
+    // signed in on it. Local only: by the time clearSession runs the session
+    // may already be gone, so the backend-side revoke is signOut's job below.
+    await disableCallMonitor({ unregister: false }).catch(() => undefined);
     setUser(null);
     await storage.remove(STORAGE_KEYS.accessToken);
     await storage.remove(STORAGE_KEYS.refreshToken);
@@ -183,6 +188,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // this would 401 once clearSession() below removes it. Best-effort:
       // never block sign-out on it.
       await unregisterCurrentPushToken().catch(() => undefined);
+      // Same reasoning for "Missed & declined calls": revoke this phone's
+      // reporting token on the backend while the request can still be authorized.
+      await disableCallMonitor().catch(() => undefined);
       await authApi.logout().catch(() => undefined); // best-effort; always clear locally
     } finally {
       await clearSession();

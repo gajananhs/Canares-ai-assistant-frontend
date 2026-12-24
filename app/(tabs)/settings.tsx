@@ -38,6 +38,7 @@ const GROUPS: SettingsItem[][] = [
     { key: 'voice', icon: 'comment-dots', label: 'Voice', path: '/settings/voice' },
     { key: 'microphone', icon: 'microphone-alt', label: 'Microphone', path: '/settings/microphone' },
   ],
+  [{ key: 'call-cover', icon: 'phone-slash', label: 'Missed & declined calls', path: '/settings/call-cover' }],
   [
     { key: 'calendar', icon: 'calendar-alt', label: 'Google Calendar', path: '/settings/google-calendar' },
     { key: 'wa-agent', icon: 'whatsapp', brand: true, label: 'Agent on WhatsApp', path: '/settings/whatsapp-agent' },

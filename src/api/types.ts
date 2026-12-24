@@ -26,6 +26,51 @@ export interface AuthSession {
   verificationHint?: { otpCode: string };
 }
 
+/** POST /auth/phone/link/start — a signed-in account confirming its own number. */
+export interface PhoneLinkStartResult extends PhoneOtpStartResult {
+  /** True when this number is already confirmed on this account; no code was sent. */
+  alreadyVerified: boolean;
+  /** The number as the backend stored it (E.164, e.g. +919876543210). */
+  phoneNumber: string;
+}
+
+export type PersonalCallEventType = 'missed' | 'declined' | 'answered' | 'outgoing';
+export type PersonalCallbackStatus = 'none' | 'scheduled' | 'placed' | 'skipped' | 'cancelled' | 'failed';
+
+/** One call on the user's own SIM, as their phone reported it, and what the assistant did. */
+export interface PersonalCallEvent {
+  id: string;
+  type: PersonalCallEventType;
+  phoneNumber: string | null;
+  occurredAt: string;
+  callbackStatus: PersonalCallbackStatus;
+  /** Why a callback was skipped/cancelled/failed, e.g. 'not_a_contact'. */
+  callbackReason: string | null;
+  callbackDueAt: string | null;
+  callbackCallId: string | null;
+}
+
+export interface PersonalCallSettings {
+  personalCallBackupEnabled: boolean;
+  missedCallbackEnabled: boolean;
+  missedCallbackDelaySeconds: number;
+  declinedCallbackEnabled: boolean;
+  callbackAudience: 'everyone' | 'contacts_only';
+}
+
+/** GET /personal-calls/status — everything the "Missed & declined calls" screen shows. */
+export interface PersonalCallStatus {
+  settings: PersonalCallSettings;
+  phoneNumber: string | null;
+  phoneVerified: boolean;
+  /** The assistant's own number: callers are rung back from it, and it is where
+   *  the carrier's "forward when busy" should point. Null until one is set up. */
+  assistantNumber: string | null;
+  callingConfigured: boolean;
+  device: { label: string | null; platform: string; registeredAt: string | null; lastEventAt: string | null } | null;
+  recentEvents: PersonalCallEvent[];
+}
+
 export interface PhoneOtpStartResult {
   status: string;
   /** True while Twilio Verify has no Verify Service configured yet — the
