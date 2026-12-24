@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
+import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import { useAuth } from '../../src/auth/AuthContext';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type } from '../../src/theme';
@@ -13,9 +14,15 @@ import { colors, radius, spacing, type } from '../../src/theme';
  * settings subpage (see app/settings/*.tsx). It deliberately departs from
  * this app's usual "Control" design system (see theme.ts's header comment —
  * one precise accent, no rainbow icon tiles) because the brief here was to
- * match a phone OS settings screen exactly: grouped white cards on a light
- * page, a distinct tint per row. That's scoped to this one screen's chips —
- * every subpage this links to keeps the app's normal Card/Body/Button look.
+ * match a phone OS settings screen exactly: white page, grouped cards, a
+ * distinct tint per row. That's scoped to this one screen's chips — every
+ * subpage this links to keeps the app's normal Card/Body/Button look.
+ *
+ * The row glyphs are real Font Awesome icons (via @expo/vector-icons, which
+ * bundles the Font Awesome 5 font so it renders identically on the native
+ * app and on web with no external request) rather than this app's usual
+ * hand-drawn nav glyphs — matching what a phone's own Settings app, and the
+ * reference screenshot, actually use.
  */
 
 const CHIP_BLUE = colors.blue500;
@@ -27,7 +34,8 @@ const CHIP_GRAY = '#8891A6';
 
 interface SettingsItem {
   key: string;
-  emoji: string;
+  icon: string;
+  brand?: boolean;
   bg: string;
   label: string;
   path: string;
@@ -35,20 +43,20 @@ interface SettingsItem {
 
 const GROUPS: SettingsItem[][] = [
   [
-    { key: 'account', emoji: '👤', bg: CHIP_BLUE, label: 'Account', path: '/settings/account' },
-    { key: 'billing', emoji: '💳', bg: CHIP_ORANGE, label: 'Plan & billing', path: '/billing' },
+    { key: 'account', icon: 'user-circle', bg: CHIP_BLUE, label: 'Account', path: '/settings/account' },
+    { key: 'billing', icon: 'credit-card', bg: CHIP_ORANGE, label: 'Plan & billing', path: '/billing' },
   ],
   [
-    { key: 'notifications', emoji: '🔔', bg: colors.danger, label: 'Notifications', path: '/settings/notifications' },
-    { key: 'voice', emoji: '🗣', bg: CHIP_PURPLE, label: 'Voice', path: '/settings/voice' },
-    { key: 'microphone', emoji: '🎙', bg: CHIP_TEAL, label: 'Microphone', path: '/settings/microphone' },
+    { key: 'notifications', icon: 'bell', bg: colors.danger, label: 'Notifications', path: '/settings/notifications' },
+    { key: 'voice', icon: 'comment-dots', bg: CHIP_PURPLE, label: 'Voice', path: '/settings/voice' },
+    { key: 'microphone', icon: 'microphone-alt', bg: CHIP_TEAL, label: 'Microphone', path: '/settings/microphone' },
   ],
   [
-    { key: 'calendar', emoji: '📅', bg: CHIP_GREEN, label: 'Google Calendar', path: '/settings/google-calendar' },
-    { key: 'wa-agent', emoji: '📱', bg: CHIP_GREEN, label: 'Agent on WhatsApp', path: '/settings/whatsapp-agent' },
-    { key: 'wa-business', emoji: '💼', bg: CHIP_BLUE, label: "WhatsApp for customers", path: '/settings/whatsapp-business' },
+    { key: 'calendar', icon: 'calendar-alt', bg: CHIP_GREEN, label: 'Google Calendar', path: '/settings/google-calendar' },
+    { key: 'wa-agent', icon: 'whatsapp', brand: true, bg: CHIP_GREEN, label: 'Agent on WhatsApp', path: '/settings/whatsapp-agent' },
+    { key: 'wa-business', icon: 'store', bg: CHIP_BLUE, label: 'WhatsApp for customers', path: '/settings/whatsapp-business' },
   ],
-  [{ key: 'connection', emoji: 'ℹ️', bg: CHIP_GRAY, label: 'Connection', path: '/settings/connection' }],
+  [{ key: 'connection', icon: 'info-circle', bg: CHIP_GRAY, label: 'Connection', path: '/settings/connection' }],
 ];
 
 function ChevronRight() {
@@ -73,7 +81,7 @@ function SettingsRow({ item, isLast, onPress }: { item: SettingsItem; isLast: bo
       style={({ pressed }) => [styles.row, !isLast && styles.rowDivider, pressed && styles.rowPressed]}
     >
       <View style={[styles.chip, { backgroundColor: item.bg }]}>
-        <Text style={styles.chipGlyph}>{item.emoji}</Text>
+        <FontAwesome5 name={item.icon} solid={!item.brand} brand={item.brand} size={15} color={colors.textOnDark} />
       </View>
       <Text style={styles.rowLabel}>{item.label}</Text>
       <ChevronRight />
@@ -123,11 +131,13 @@ export default function Settings() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surfaceAlt },
+  root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   group: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
     marginBottom: spacing.lg,
     overflow: 'hidden',
   },
@@ -147,7 +157,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipGlyph: { fontSize: 16, lineHeight: 19 },
   rowLabel: { ...type.body, color: colors.text, flex: 1 },
   signOutRow: {
     paddingVertical: spacing.md,
