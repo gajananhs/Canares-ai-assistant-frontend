@@ -6,6 +6,7 @@ import { ApiError } from '../../src/api/client';
 import { whatsappLink } from '../../src/api/endpoints';
 import { Body, Button, Card, ErrorNote, Loading, Pill } from '../../src/components/ui';
 import { Row, SettingsToggle } from '../../src/components/SettingsCommon';
+import { BellIcon, CheckCircleIcon } from '../../src/components/SettingsIcons';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, spacing, type } from '../../src/theme';
@@ -88,16 +89,17 @@ export default function WhatsappAgentSettings() {
           <>
             <Row label="Number" value={`+${link.phone}`} />
             <SettingsToggle
-              icon="✅"
+              icon={<CheckCircleIcon size={20} />}
               label="Notify me when a task finishes"
               value={link.notifyOnRunCompleted}
               onValueChange={(v) => handleToggle('notifyOnRunCompleted', v)}
             />
             <SettingsToggle
-              icon="🛎"
+              icon={<BellIcon size={20} />}
               label="Ask me for approval before it acts"
               value={link.notifyOnApprovalRequired}
               onValueChange={(v) => handleToggle('notifyOnApprovalRequired', v)}
+              isLast
             />
             <View style={{ marginTop: spacing.md, alignItems: 'flex-end' }}>
               <Button title="Unlink this number" variant="linkDanger" onPress={handleUnlink} loading={busy} />

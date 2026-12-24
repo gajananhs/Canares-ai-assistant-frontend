@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Card } from '../../src/components/ui';
 import { SettingsToggle } from '../../src/components/SettingsCommon';
+import { SpeechIcon } from '../../src/components/SettingsIcons';
 import { storage, userScopedKey } from '../../src/lib/storage';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, spacing } from '../../src/theme';
@@ -49,7 +50,7 @@ export default function VoiceSettings() {
             answering, so you can keep talking.
           </Body>
         </View>
-        <SettingsToggle icon="🗣" label="Voice replies" value={on} onValueChange={change} />
+        <SettingsToggle icon={<SpeechIcon size={20} />} label="Voice replies" value={on} onValueChange={change} isLast />
       </Card>
     </ScrollView>
   );

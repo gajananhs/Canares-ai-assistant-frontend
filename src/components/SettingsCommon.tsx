@@ -19,29 +19,40 @@ export function Row({ label, value }: { label: string; value: string }) {
 
 /**
  * Presentational wrapper around the real Switch used by every toggle row
- * across the settings subpages — adds the icon tile and themed track color,
- * nothing else. value/onValueChange are passed straight through unchanged,
- * so every toggle's actual behaviour (optimistic update, rollback on error,
- * the backend call it fires) lives entirely in the caller.
+ * across the settings subpages — a gray icon chip, a dark label, and a
+ * plain blue iOS-style switch, matching a phone's own Settings app rather
+ * than this app's usual accent-tinted controls. value/onValueChange are
+ * passed straight through unchanged, so every toggle's actual behaviour
+ * (optimistic update, rollback on error, the backend call it fires) lives
+ * entirely in the caller. Pass isLast on the final toggle in a group so it
+ * skips the divider, the same convention Row's group uses.
  */
 export function SettingsToggle({
   icon,
   label,
   value,
   onValueChange,
+  isLast = false,
 }: {
-  icon: string;
+  icon: string | React.ReactNode;
   label: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
+  isLast?: boolean;
 }) {
   return (
-    <View style={styles.toggleRow}>
+    <View style={[styles.toggleRow, !isLast && styles.toggleRowDivider]}>
       <View style={styles.toggleRowLeft}>
         <IconTile icon={icon} />
-        <Text style={styles.rowLabel}>{label}</Text>
+        <Text style={styles.toggleLabel}>{label}</Text>
       </View>
-      <Switch value={value} onValueChange={onValueChange} trackColor={{ false: colors.border, true: colors.blue500 }} />
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        trackColor={{ false: colors.border, true: colors.blue500 }}
+        thumbColor={colors.surface}
+        ios_backgroundColor={colors.border}
+      />
     </View>
   );
 }
@@ -71,7 +82,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.md,
   },
-  toggleRowLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },
+  toggleRowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  toggleRowLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flex: 1 },
+  toggleLabel: { ...type.body, color: colors.text },
 });

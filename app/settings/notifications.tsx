@@ -4,8 +4,9 @@ import { Text, TextInput } from '../../src/components/Text';
 import { Stack } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { notifications as notificationsApi } from '../../src/api/endpoints';
-import { Body, Button, Card, ErrorNote, Loading } from '../../src/components/ui';
+import { Body, Button, Card, ErrorNote, Loading, PhoneIcon } from '../../src/components/ui';
 import { SettingsToggle, StatusLine } from '../../src/components/SettingsCommon';
+import { AlarmIcon, CalendarIcon, SunIcon, VibrateIcon, VolumeIcon } from '../../src/components/SettingsIcons';
 import { hasLocallyRegisteredPushToken, registerForPushNotifications } from '../../src/lib/pushNotifications';
 import {
   checkPermission,
@@ -305,34 +306,35 @@ export default function NotificationsSettings() {
         <View style={styles.divider} />
 
         <SettingsToggle
-          icon="⏰"
+          icon={<AlarmIcon size={20} />}
           label="Reminder notifications"
           value={prefs?.reminderEnabled !== false}
           onValueChange={(v) => handleToggle('reminderEnabled', v)}
         />
         <SettingsToggle
-          icon="📅"
+          icon={<CalendarIcon size={20} />}
           label="Calendar event notifications"
           value={prefs?.calendarEnabled !== false}
           onValueChange={(v) => handleToggle('calendarEnabled', v)}
         />
         <SettingsToggle
-          icon="📞"
+          icon={<PhoneIcon size={18} color={colors.text} filled={false} />}
           label="Call notifications"
           value={prefs?.callEnabled !== false}
           onValueChange={(v) => handleToggle('callEnabled', v)}
         />
         <SettingsToggle
-          icon="🔊"
+          icon={<VolumeIcon size={20} />}
           label="Sound"
           value={prefs?.soundEnabled !== false}
           onValueChange={(v) => handleToggle('soundEnabled', v)}
         />
         <SettingsToggle
-          icon="📳"
+          icon={<VibrateIcon size={20} />}
           label="Vibration"
           value={prefs?.vibrationEnabled !== false}
           onValueChange={(v) => handleToggle('vibrationEnabled', v)}
+          isLast
         />
         <Body muted>
           Sound only applies to an alert shown while the app is open. Android fixes each notification category's own
@@ -367,10 +369,11 @@ export default function NotificationsSettings() {
         <View style={styles.divider} />
 
         <SettingsToggle
-          icon="☀️"
+          icon={<SunIcon size={20} />}
           label="Morning briefing"
           value={prefs?.morningBriefingEnabled === true}
           onValueChange={(v) => handleToggle('morningBriefingEnabled', v)}
+          isLast
         />
         <Body muted>A daily digest of today's events, reminders and due tasks, sent once at the time below.</Body>
         <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center', marginTop: spacing.xs }}>
