@@ -259,8 +259,16 @@ export const calendar = {
    * one is NOT unwrapped to a bare list.
    */
   connections: () => api.get<CalendarConnectionsResponse>('/calendar/connections'),
-  /** Returns the Google consent URL to send the user to. Web only — see googleConnectNative. */
-  googleConnect: () => api.get<{ authUrl: string }>('/calendar/google/connect'),
+  /**
+   * Returns the Google consent URL to send the user to. Web only — see
+   * googleConnectNative. Pass `popup: true` when the caller will open this
+   * URL in a popup window rather than redirecting the full tab — the
+   * backend embeds that into the signed OAuth state so its callback can
+   * tell the frontend's /events page to close itself once it lands there
+   * (see useGoogleCalendarConnect.web.ts).
+   */
+  googleConnect: (options?: { popup?: boolean }) =>
+    api.get<{ authUrl: string }>(`/calendar/google/connect${options?.popup ? '?popup=1' : ''}`),
   /**
    * Native counterpart of googleConnect: hands the backend the serverAuthCode
    * the device's own native Google account picker returned (see

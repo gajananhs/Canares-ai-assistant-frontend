@@ -137,26 +137,26 @@ export default function Events() {
   // there's no native picker to return control to this screen directly.
   // When this tab IS that popup, its job is done the moment it lands back
   // here, so it closes itself instead of sitting open as a second, tiny
-  // Events tab; connectGoogleCalendar() is the one watching for the popup
-  // to close and reporting the result back in the real tab. Otherwise (a
-  // plain full-tab redirect, e.g. popups blocked), show the note here as
-  // before. Either way, clean the URL so a refresh doesn't replay the same
-  // note.
+  // Events tab; connectGoogleCalendar() is the one watching for popup.closed
+  // and reporting the result back in the real tab. Otherwise (a plain
+  // full-tab redirect, e.g. popups blocked), show the note here as before.
+  // Either way, clean the URL so a refresh doesn't replay the same note.
   //
-  // Detecting "is this the popup" via window.opener is unreliable here:
-  // Google's own consent/redirect chain can sever window.opener as a
-  // tabnabbing protection, even though the window genuinely was opened via
-  // window.open(). window.name survives that chain (it's a property of the
-  // browsing context, not the document) — useGoogleCalendarConnect.web.ts
-  // sets it to 'google_calendar_connect' when opening the popup, so that's
-  // the signal to go by, with window.opener kept only as a fallback.
+  // "Is this the popup" is read off the URL's own `popup=1` param, not off
+  // window.opener or window.name — both of those get permanently severed
+  // partway through this exact flow, because Google's consent page sets a
+  // Cross-Origin-Opener-Policy header that cuts the window-to-popup link
+  // the moment it navigates there (see useGoogleCalendarConnect.web.ts for
+  // the full account). `popup=1` survives instead because it's carried
+  // inside Google's own `state` parameter, which it's required to echo
+  // back untouched — the backend decodes that and appends `&popup=1` to
+  // this same redirect (see calendar.controller.js's googleCallback).
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const result = params.get('calendar');
     if (!result) return;
-    const isPopup =
-      window.name === 'google_calendar_connect' || (!!window.opener && window.opener !== window);
+    const isPopup = params.get('popup') === '1';
     if (!isPopup) {
       if (result === 'connected') {
         setNote('Google Calendar connected');
