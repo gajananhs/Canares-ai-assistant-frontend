@@ -1,0 +1,77 @@
+import React from 'react';
+import { StyleSheet, Switch, View } from 'react-native';
+import { Text } from './Text';
+import { IconTile, Pill } from './ui';
+import { colors, spacing, type } from '../theme';
+
+/** A label/value line — used throughout the settings subpages for plain
+ *  read-only facts (account details, connection info, status fields). */
+export function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <Text style={styles.rowValue} numberOfLines={2}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Presentational wrapper around the real Switch used by every toggle row
+ * across the settings subpages — adds the icon tile and themed track color,
+ * nothing else. value/onValueChange are passed straight through unchanged,
+ * so every toggle's actual behaviour (optimistic update, rollback on error,
+ * the backend call it fires) lives entirely in the caller.
+ */
+export function SettingsToggle({
+  icon,
+  label,
+  value,
+  onValueChange,
+}: {
+  icon: string;
+  label: string;
+  value: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
+    <View style={styles.toggleRow}>
+      <View style={styles.toggleRowLeft}>
+        <IconTile icon={icon} />
+        <Text style={styles.rowLabel}>{label}</Text>
+      </View>
+      <Switch value={value} onValueChange={onValueChange} trackColor={{ false: colors.border, true: colors.blue500 }} />
+    </View>
+  );
+}
+
+export function StatusLine({ label, tone, text }: { label: string; tone: 'good' | 'bad' | 'warn'; text: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
+      <Text style={[styles.rowLabel, { minWidth: 140 }]}>{label}</Text>
+      <Pill text={text} tone={tone} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  rowLabel: { ...type.small, color: colors.textMuted },
+  rowValue: { ...type.small, color: colors.text, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
+  toggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  toggleRowLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 },
+});
