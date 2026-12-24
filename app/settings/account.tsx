@@ -4,7 +4,7 @@ import { Text } from '../../src/components/Text';
 import { Stack, useRouter } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Card, Pill } from '../../src/components/ui';
-import { Row, SettingsSubpageHeader } from '../../src/components/SettingsCommon';
+import { Row, SettingsBackButton } from '../../src/components/SettingsCommon';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, spacing, type } from '../../src/theme';
 
@@ -14,10 +14,8 @@ export default function AccountSettings() {
   const contentWidth = useContentWidth();
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <Stack.Screen options={{ title: 'Account', headerShown: false }} />
-      <SettingsSubpageHeader title="Account" />
-      <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
+    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
+      <Stack.Screen options={{ title: 'Account', headerLeft: () => <SettingsBackButton /> }} />
       <Card>
         <Row label="Name" value={user?.name ?? '—'} />
         <Row label="Email" value={user?.email ?? '—'} />
@@ -40,7 +38,6 @@ export default function AccountSettings() {
         </View>
       </Card>
     </ScrollView>
-    </View>
   );
 }
 

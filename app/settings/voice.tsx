@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Card } from '../../src/components/ui';
-import { SettingsSubpageHeader, SettingsToggle } from '../../src/components/SettingsCommon';
+import { SettingsBackButton, SettingsToggle } from '../../src/components/SettingsCommon';
 import { SpeechIcon } from '../../src/components/SettingsIcons';
 import { storage, userScopedKey } from '../../src/lib/storage';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -41,10 +41,8 @@ export default function VoiceSettings() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <Stack.Screen options={{ title: 'Voice', headerShown: false }} />
-      <SettingsSubpageHeader title="Voice" />
-      <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
+    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
+      <Stack.Screen options={{ title: 'Voice', headerLeft: () => <SettingsBackButton /> }} />
       <Card>
         <View style={{ marginBottom: spacing.sm }}>
           <Body muted>
@@ -55,7 +53,6 @@ export default function VoiceSettings() {
         <SettingsToggle icon={<SpeechIcon size={20} />} label="Voice replies" value={on} onValueChange={change} isLast />
       </Card>
     </ScrollView>
-    </View>
   );
 }
 

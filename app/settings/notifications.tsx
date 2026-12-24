@@ -5,7 +5,7 @@ import { Stack } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { notifications as notificationsApi } from '../../src/api/endpoints';
 import { Body, Button, Card, ErrorNote, Loading, PhoneIcon } from '../../src/components/ui';
-import { SettingsSubpageHeader, SettingsToggle, StatusLine } from '../../src/components/SettingsCommon';
+import { SettingsBackButton, SettingsToggle, StatusLine } from '../../src/components/SettingsCommon';
 import { AlarmIcon, BellIcon, CalendarIcon, SunIcon, VibrateIcon, VolumeIcon } from '../../src/components/SettingsIcons';
 import { hasLocallyRegisteredPushToken, registerForPushNotifications } from '../../src/lib/pushNotifications';
 import {
@@ -259,10 +259,8 @@ export default function NotificationsSettings() {
   if (data.loading) return <Loading />;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <Stack.Screen options={{ title: 'Notifications', headerShown: false }} />
-      <SettingsSubpageHeader title="Notifications" />
-      <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
+    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
+      <Stack.Screen options={{ title: 'Notifications', headerLeft: () => <SettingsBackButton /> }} />
       <ErrorNote message={data.error} />
       <Card>
         <View style={{ marginBottom: spacing.sm }}>
@@ -426,7 +424,6 @@ export default function NotificationsSettings() {
         <ErrorNote message={prefError} />
       </Card>
     </ScrollView>
-    </View>
   );
 }
 

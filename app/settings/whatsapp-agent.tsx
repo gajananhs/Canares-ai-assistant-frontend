@@ -5,7 +5,7 @@ import { Stack } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { whatsappLink } from '../../src/api/endpoints';
 import { Body, Button, Card, ErrorNote, Loading, Pill } from '../../src/components/ui';
-import { Row, SettingsSubpageHeader, SettingsToggle } from '../../src/components/SettingsCommon';
+import { Row, SettingsBackButton, SettingsToggle } from '../../src/components/SettingsCommon';
 import { BellIcon, CheckCircleIcon } from '../../src/components/SettingsIcons';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -70,10 +70,8 @@ export default function WhatsappAgentSettings() {
   if (data.loading) return <Loading />;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <Stack.Screen options={{ title: 'Agent on WhatsApp', headerShown: false }} />
-      <SettingsSubpageHeader title="Agent on WhatsApp" />
-      <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
+    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
+      <Stack.Screen options={{ title: 'Agent on WhatsApp', headerLeft: () => <SettingsBackButton /> }} />
       <ErrorNote message={data.error} />
       <Card>
         <Body muted>
@@ -139,7 +137,6 @@ export default function WhatsappAgentSettings() {
         <ErrorNote message={error} />
       </Card>
     </ScrollView>
-    </View>
   );
 }
 
