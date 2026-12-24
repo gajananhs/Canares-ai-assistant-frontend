@@ -5,8 +5,8 @@ import { Stack } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { notifications as notificationsApi } from '../../src/api/endpoints';
 import { Body, Button, Card, ErrorNote, Loading, PhoneIcon } from '../../src/components/ui';
-import { SettingsToggle, StatusLine } from '../../src/components/SettingsCommon';
-import { AlarmIcon, CalendarIcon, SunIcon, VibrateIcon, VolumeIcon } from '../../src/components/SettingsIcons';
+import { SettingsBackButton, SettingsToggle, StatusLine } from '../../src/components/SettingsCommon';
+import { AlarmIcon, BellIcon, CalendarIcon, SunIcon, VibrateIcon, VolumeIcon } from '../../src/components/SettingsIcons';
 import { hasLocallyRegisteredPushToken, registerForPushNotifications } from '../../src/lib/pushNotifications';
 import {
   checkPermission,
@@ -133,32 +133,52 @@ export default function NotificationsSettings() {
     setBriefingTime(prefs?.morningBriefingTime ?? '07:00');
   }, [prefs?.morningBriefingTime]);
 
-  async function handleEnable() {
+  /**
+   * The toggle's own "on" position. Turning it on walks through OS
+   * permission + device registration same as before; turning it off never
+   * touches the OS permission (an app can't revoke that for itself — see
+   * the "OS permission" status line above, which is deliberately separate)
+   * and instead just flips the server-side pushEnabled preference, which
+   * the backend already honors as the single switch gating every push send.
+   */
+  async function handlePushToggle(value: boolean) {
+    if (!value) {
+      await handleToggle('pushEnabled', false);
+      return;
+    }
     setBusy(true);
     setStatus(null);
     setStatusBlocked(false);
     try {
+      let succeeded = false;
       if (Platform.OS === 'web') {
         const result = await registerForWebPush();
+        succeeded = result.subscribed;
         setStatus(
           result.subscribed
             ? 'Push notifications are on for this browser. Note: a closed or background tab only shows a visual alert — it cannot be read aloud. Keep the tab open for voice.'
             : WEB_PUSH_STATUS_TEXT[result.reason ?? 'error']
         );
-        return;
+      } else {
+        const result = await registerForPushNotifications();
+        succeeded = Boolean(result.token);
+        const baseText = result.token
+          ? 'Push notifications are on for this device.'
+          : PUSH_STATUS_TEXT[result.reason ?? 'error'];
+        // Temporary diagnostic: when registration fails with no more specific
+        // reason, show the actual thrown error message alongside the generic
+        // text instead of hiding it — this is the only way to see what's
+        // really failing on a release build, since those strip console output
+        // but this travels through normal UI state. Safe to remove once push
+        // registration is confirmed working end to end.
+        setStatus(result.reason === 'error' && result.detail ? `${baseText}\n(${result.detail})` : baseText);
+        setStatusBlocked(result.reason === 'permission_blocked');
       }
-      const result = await registerForPushNotifications();
-      const baseText = result.token
-        ? 'Push notifications are on for this device.'
-        : PUSH_STATUS_TEXT[result.reason ?? 'error'];
-      // Temporary diagnostic: when registration fails with no more specific
-      // reason, show the actual thrown error message alongside the generic
-      // text instead of hiding it — this is the only way to see what's
-      // really failing on a release build, since those strip console output
-      // but this travels through normal UI state. Safe to remove once push
-      // registration is confirmed working end to end.
-      setStatus(result.reason === 'error' && result.detail ? `${baseText}\n(${result.detail})` : baseText);
-      setStatusBlocked(result.reason === 'permission_blocked');
+      // Registering a token already turns pushEnabled on server-side (see
+      // backend notifications.service.js), but this screen's own prefs
+      // state was fetched before that happened — flip it here too so the
+      // switch reflects "on" immediately rather than waiting on a reload.
+      if (succeeded) await handleToggle('pushEnabled', true);
     } finally {
       setBusy(false);
       refreshStatuses();
@@ -240,7 +260,7 @@ export default function NotificationsSettings() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Notifications' }} />
+      <Stack.Screen options={{ title: 'Notifications', headerLeft: () => <SettingsBackButton /> }} />
       <ErrorNote message={data.error} />
       <Card>
         <View style={{ marginBottom: spacing.sm }}>
@@ -285,13 +305,27 @@ export default function NotificationsSettings() {
           />
         </View>
 
-        <View style={{ marginTop: spacing.sm, flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
-          <Button title="Enable push notifications" onPress={handleEnable} loading={busy} size="small" />
+        <View style={{ marginTop: spacing.sm }}>
+          <SettingsToggle
+            icon={<BellIcon size={20} />}
+            label="Enable push notifications"
+            value={prefs?.pushEnabled === true}
+            onValueChange={(v) => void handlePushToggle(v)}
+            disabled={busy}
+            isLast
+          />
+        </View>
+        <View style={{ marginTop: spacing.xs, flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
           <Button title="Send test notification" variant="secondary" onPress={handleSendTest} loading={testBusy} size="small" />
           {permissionBlocked || statusBlocked ? (
             <Button title="Open Android App Settings" variant="secondary" size="small" onPress={() => void openPermissionSettings()} />
           ) : null}
         </View>
+        {busy ? (
+          <View style={{ marginTop: spacing.sm }}>
+            <Body muted>Setting that up…</Body>
+          </View>
+        ) : null}
         {status ? (
           <View style={{ marginTop: spacing.sm }}>
             <Body muted>{status}</Body>

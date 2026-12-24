@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, ScrollView, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Body, Button, Card, Pill } from '../../src/components/ui';
+import { SettingsBackButton } from '../../src/components/SettingsCommon';
 import {
   checkPermission,
   needsSettings,
@@ -53,7 +54,7 @@ export default function MicrophoneSettings() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Microphone' }} />
+      <Stack.Screen options={{ title: 'Microphone', headerLeft: () => <SettingsBackButton /> }} />
       <Card>
         <View style={{ marginBottom: spacing.sm }}>
           <Body muted>Lets you speak to the assistant instead of typing. Typing always works without this.</Body>

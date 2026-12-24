@@ -129,6 +129,18 @@ export function BellIcon({ size, color = colors.text }: IconProps) {
   );
 }
 
+/** Left-pointing chevron — the settings subpages' own back button, so it
+ *  renders the same way on every platform rather than depending on
+ *  React Navigation's default (which, on web, only appears when the
+ *  browser's own navigation history has a prior entry to go back to). */
+export function ChevronLeftIcon({ size = 20, color = colors.text }: IconProps) {
+  return (
+    <Frame size={size}>
+      <Path d="M15 4.5L8 12l7 7.5" stroke={color} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
+    </Frame>
+  );
+}
+
 /** Speech bubble — voice replies. */
 export function SpeechIcon({ size, color = colors.text }: IconProps) {
   return (

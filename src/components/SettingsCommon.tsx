@@ -1,8 +1,34 @@
 import React from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Text } from './Text';
 import { IconTile, Pill } from './ui';
+import { ChevronLeftIcon } from './SettingsIcons';
 import { colors, spacing, type } from '../theme';
+
+/**
+ * Every settings subpage's own back button, passed as that screen's
+ * `headerLeft`. React Navigation's default back button only shows up when
+ * its in-memory navigation stack has a prior entry — on web, a direct visit
+ * or a page reload starts that stack fresh, so the default back button
+ * silently disappears even though the route is still "inside" Settings.
+ * This always renders, and falls back to the Settings list itself (rather
+ * than doing nothing) when there's truly nothing to go back to.
+ */
+export function SettingsBackButton() {
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      hitSlop={12}
+      onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/settings'))}
+      style={styles.backButton}
+    >
+      <ChevronLeftIcon size={22} color={colors.text} />
+    </Pressable>
+  );
+}
 
 /** A label/value line — used throughout the settings subpages for plain
  *  read-only facts (account details, connection info, status fields). */
@@ -33,12 +59,14 @@ export function SettingsToggle({
   value,
   onValueChange,
   isLast = false,
+  disabled = false,
 }: {
   icon: string | React.ReactNode;
   label: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
   isLast?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <View style={[styles.toggleRow, !isLast && styles.toggleRowDivider]}>
@@ -49,6 +77,7 @@ export function SettingsToggle({
       <Switch
         value={value}
         onValueChange={onValueChange}
+        disabled={disabled}
         trackColor={{ false: colors.border, true: colors.blue500 }}
         thumbColor={colors.surface}
         ios_backgroundColor={colors.border}
@@ -67,6 +96,7 @@ export function StatusLine({ label, tone, text }: { label: string; tone: 'good' 
 }
 
 const styles = StyleSheet.create({
+  backButton: { paddingHorizontal: 4, paddingVertical: 4, marginLeft: -4 },
   row: {
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSoft,

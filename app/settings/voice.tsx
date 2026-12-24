@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Body, Card } from '../../src/components/ui';
-import { SettingsToggle } from '../../src/components/SettingsCommon';
+import { SettingsBackButton, SettingsToggle } from '../../src/components/SettingsCommon';
 import { SpeechIcon } from '../../src/components/SettingsIcons';
 import { storage, userScopedKey } from '../../src/lib/storage';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -42,7 +42,7 @@ export default function VoiceSettings() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Voice' }} />
+      <Stack.Screen options={{ title: 'Voice', headerLeft: () => <SettingsBackButton /> }} />
       <Card>
         <View style={{ marginBottom: spacing.sm }}>
           <Body muted>
