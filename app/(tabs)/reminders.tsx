@@ -934,13 +934,9 @@ function EventRow({
     <View style={[styles.card, styles.eventCard]}>
       {/* An all-day event has no clock time of its own, so the big time
           block ("All day") is skipped — the date line below already says
-          which day it falls on. Events get a left green accent bar plus
-          green text throughout (time, date/title line) so they read apart
-          from reminders and bills at a glance in this shared timeline —
-          same green used for synced events on the Events tab, just a
-          brighter/more saturated shade here than a body-text green would
-          normally be, so it reads unambiguously as "green" rather than a
-          dark, text-safe tint that could pass for muted gray. */}
+          which day it falls on. Event rows get a solid green card
+          background with white text throughout, so they read apart from
+          reminders and bills at a glance in this shared timeline. */}
       {allDay ? null : (
         <View style={styles.cardTop}>
           <View style={styles.timeBlock}>
@@ -955,12 +951,12 @@ function EventRow({
         </Text>
       </View>
       {event.description ? (
-        <Text style={styles.cardBody} numberOfLines={2}>
+        <Text style={[styles.cardBody, styles.eventTint]} numberOfLines={2}>
           {event.description}
         </Text>
       ) : null}
       {!repeat && conflicts.length > 0 ? (
-        <Text style={styles.conflict}>Overlaps: {conflicts.map((c) => c.title).join(', ')}</Text>
+        <Text style={[styles.conflict, styles.eventTint]}>Overlaps: {conflicts.map((c) => c.title).join(', ')}</Text>
       ) : null}
     </View>
   );
@@ -1076,12 +1072,11 @@ const styles = StyleSheet.create({
   doneBadgeText: { ...type.small, fontWeight: '700', color: colors.successText },
   cardBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   cardMeta: { ...type.small, color: colors.textMuted, flex: 1 },
-  // EventRow only — a left accent bar plus a bold, saturated green (the
-  // same colors.success used for the solid green pill on the Events tab,
-  // not the darker successText normally reserved for text-on-white
-  // contrast) so events are unmistakably green, not just a muted dark tint.
-  eventCard: { borderLeftWidth: 4, borderLeftColor: colors.success },
-  eventTint: { color: colors.success },
+  // EventRow only — solid green card background (colors.success, the same
+  // green used for the synced-event pill on the Events tab) with white text
+  // throughout, so an event card is unmistakable at a glance.
+  eventCard: { backgroundColor: colors.success, borderColor: colors.success },
+  eventTint: { color: colors.textOnDark },
   cardBody: { ...type.small, color: colors.text, marginTop: spacing.xs },
   conflict: { ...type.small, color: colors.warningText, marginTop: spacing.xs },
   cardActions: { flexDirection: 'row', gap: spacing.md },
