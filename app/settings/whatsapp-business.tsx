@@ -6,7 +6,7 @@ import { APP_WEB_URL } from '../../src/api/client';
 import { whatsappEmbeddedSignup } from '../../src/api/endpoints';
 import type { WhatsappTenantAccount } from '../../src/api/types';
 import { Body, Button, Card, Pill } from '../../src/components/ui';
-import { SettingsBackButton } from '../../src/components/SettingsCommon';
+import { SettingsSubpageHeader } from '../../src/components/SettingsCommon';
 import { storage, STORAGE_KEYS } from '../../src/lib/storage';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, spacing, type } from '../../src/theme';
@@ -57,8 +57,10 @@ export default function WhatsappBusinessSettings() {
   }
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'WhatsApp for customers', headerLeft: () => <SettingsBackButton /> }} />
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
+      <Stack.Screen options={{ title: 'WhatsApp for customers', headerShown: false }} />
+      <SettingsSubpageHeader title="WhatsApp for customers" />
+      <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
       <Card>
         <View style={{ marginBottom: spacing.sm }}>
           <Body muted>
@@ -90,6 +92,7 @@ export default function WhatsappBusinessSettings() {
         )}
       </Card>
     </ScrollView>
+    </View>
   );
 }
 
