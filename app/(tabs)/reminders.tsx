@@ -934,17 +934,20 @@ function EventRow({
     <View style={styles.card}>
       {/* An all-day event has no clock time of its own, so the big time
           block ("All day") is skipped — the date line below already says
-          which day it falls on. */}
+          which day it falls on. Events are tinted green throughout (time,
+          date/title line) so they read apart from reminders and bills at a
+          glance in this shared timeline — same green used for synced events
+          on the Events tab. */}
       {allDay ? null : (
         <View style={styles.cardTop}>
           <View style={styles.timeBlock}>
-            <Text style={styles.timeMain}>{time.main}</Text>
-            {time.meridiem ? <Text style={styles.timeMeridiem}>{time.meridiem}</Text> : null}
+            <Text style={[styles.timeMain, styles.eventTint]}>{time.main}</Text>
+            {time.meridiem ? <Text style={[styles.timeMeridiem, styles.eventTint]}>{time.meridiem}</Text> : null}
           </View>
         </View>
       )}
       <View style={styles.cardBottom}>
-        <Text style={styles.cardMeta} numberOfLines={2}>
+        <Text style={[styles.cardMeta, styles.eventTint]} numberOfLines={2}>
           {cardDateLabel(at, allDay)} • {event.title} • Event{untilSuffix}{repeatSuffix}{conflictSuffix}
         </Text>
       </View>
@@ -1070,6 +1073,9 @@ const styles = StyleSheet.create({
   doneBadgeText: { ...type.small, fontWeight: '700', color: colors.successText },
   cardBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   cardMeta: { ...type.small, color: colors.textMuted, flex: 1 },
+  // Overrides timeMain/timeMeridiem/cardMeta's color for EventRow only —
+  // same green as Events tab's synced-event tone (colors.success).
+  eventTint: { color: colors.successText },
   cardBody: { ...type.small, color: colors.text, marginTop: spacing.xs },
   conflict: { ...type.small, color: colors.warningText, marginTop: spacing.xs },
   cardActions: { flexDirection: 'row', gap: spacing.md },
