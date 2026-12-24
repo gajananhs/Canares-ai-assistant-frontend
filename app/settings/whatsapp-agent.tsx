@@ -5,7 +5,7 @@ import { Stack } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { whatsappLink } from '../../src/api/endpoints';
 import { Body, Button, Card, ErrorNote, Loading, Pill } from '../../src/components/ui';
-import { Row, SettingsBackButton, SettingsToggle } from '../../src/components/SettingsCommon';
+import { Row, SettingsToggle } from '../../src/components/SettingsCommon';
 import { BellIcon, CheckCircleIcon } from '../../src/components/SettingsIcons';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -71,7 +71,7 @@ export default function WhatsappAgentSettings() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Agent on WhatsApp', headerLeft: () => <SettingsBackButton /> }} />
+      <Stack.Screen options={{ title: 'Agent on WhatsApp' }} />
       <ErrorNote message={data.error} />
       <Card>
         <Body muted>

@@ -8,6 +8,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { AuthProvider } from '../src/auth/AuthContext';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { NotificationAlerts } from '../src/components/NotificationAlerts';
+import { SettingsBackButton } from '../src/components/SettingsCommon';
 import { colors } from '../src/theme';
 
 /**
@@ -43,6 +44,10 @@ export default function RootLayout() {
               headerTintColor: colors.text,
               headerTitleStyle: { fontWeight: '600', fontSize: 15 },
               contentStyle: { backgroundColor: colors.page },
+              // Set once here, not per screen — see SettingsBackButton's own
+              // comment for why a per-screen headerLeft caused a visible
+              // flash on every navigation.
+              headerLeft: () => <SettingsBackButton />,
             }}
           >
             <Stack.Screen name="index" options={{ headerShown: false }} />

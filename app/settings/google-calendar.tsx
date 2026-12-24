@@ -6,7 +6,7 @@ import { calendar as calendarApi } from '../../src/api/endpoints';
 import type { CalendarConnectionsResponse } from '../../src/api/types';
 import { connectGoogleCalendar } from '../../src/auth/useGoogleCalendarConnect';
 import { Body, Button, Card, Pill } from '../../src/components/ui';
-import { Row, SettingsBackButton } from '../../src/components/SettingsCommon';
+import { Row } from '../../src/components/SettingsCommon';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, spacing } from '../../src/theme';
 
@@ -88,7 +88,7 @@ export default function GoogleCalendarSettings() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Google Calendar', headerLeft: () => <SettingsBackButton /> }} />
+      <Stack.Screen options={{ title: 'Google Calendar' }} />
       <Card>
         <View style={{ marginBottom: spacing.sm }}>
           <Body muted>Shows your Google Calendar events alongside your reminders.</Body>

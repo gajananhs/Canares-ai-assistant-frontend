@@ -7,7 +7,6 @@ import { subscriptions } from '../src/api/endpoints';
 import { entityId, type PaymentRecord, type Plan } from '../src/api/types';
 import { useAuth } from '../src/auth/AuthContext';
 import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill } from '../src/components/ui';
-import { SettingsBackButton } from '../src/components/SettingsCommon';
 import { friendlyError } from '../src/lib/errors';
 import {
   CheckoutDismissedError,
@@ -102,7 +101,7 @@ export default function Billing() {
   if (data.loading) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Plan & billing', headerLeft: () => <SettingsBackButton /> }} />
+        <Stack.Screen options={{ title: 'Plan & billing' }} />
         <Loading label="Loading your plan…" />
       </>
     );
@@ -115,7 +114,7 @@ export default function Billing() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Plan & billing', headerLeft: () => <SettingsBackButton /> }} />
+      <Stack.Screen options={{ title: 'Plan & billing' }} />
       <ScrollView
         style={styles.root}
         contentContainerStyle={styles.content}

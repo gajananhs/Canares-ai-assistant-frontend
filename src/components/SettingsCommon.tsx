@@ -7,13 +7,28 @@ import { ChevronLeftIcon } from './SettingsIcons';
 import { colors, spacing, type } from '../theme';
 
 /**
- * Every settings subpage's own back button, passed as that screen's
- * `headerLeft`. React Navigation's default back button only shows up when
- * its in-memory navigation stack has a prior entry — on web, a direct visit
- * or a page reload starts that stack fresh, so the default back button
- * silently disappears even though the route is still "inside" Settings.
- * This always renders, and falls back to the Settings list itself (rather
- * than doing nothing) when there's truly nothing to go back to.
+ * The back button for every pushed screen that shows a header (settings
+ * subpages, billing, privacy, …) — wired in once, as the root Stack's own
+ * `screenOptions.headerLeft` (see app/_layout.tsx), not per screen.
+ *
+ * It used to be set per screen instead, each one handing React Navigation
+ * its own `headerLeft: () => <SettingsBackButton />`. That is what caused
+ * the flash a person could see on every navigation: a screen's own
+ * `<Stack.Screen options={...}>` only reaches the navigator after that
+ * screen has mounted (it's applied via an effect), so the very first paint
+ * used the navigator's own default back arrow, which then swapped out for
+ * this one a moment later. Declaring it once, in the Stack's own
+ * `screenOptions`, means the navigator has it from its first render —
+ * nothing to swap in afterwards. It also fixes the earlier, related bug
+ * where a hard refresh (or any direct visit to a subpage's URL) starts the
+ * web navigator with no history, and the per-screen version would then
+ * never get applied before the navigator fell back to hiding the button
+ * outright, since there was no "back" entry for its default to show.
+ *
+ * `router.replace('/')` is the fallback for that same no-history case,
+ * since this button is shared by routes with different natural "homes" —
+ * the root route re-routes to wherever a signed-in or signed-out person
+ * actually belongs, rather than assuming everything leads back to Settings.
  */
 export function SettingsBackButton() {
   const router = useRouter();
@@ -22,7 +37,7 @@ export function SettingsBackButton() {
       accessibilityRole="button"
       accessibilityLabel="Back"
       hitSlop={12}
-      onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/settings'))}
+      onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
       style={styles.backButton}
     >
       <ChevronLeftIcon size={22} color={colors.text} />
