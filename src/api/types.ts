@@ -153,6 +153,7 @@ export interface Call {
   durationSeconds?: number;
   summary?: string | null;
   createdAt?: string;
+  metadata?: { recordingUrl?: string };
 }
 
 export interface Contact {

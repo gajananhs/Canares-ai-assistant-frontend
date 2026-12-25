@@ -152,6 +152,7 @@ export const calls = {
   transcript: (id: string) => api.get<Record<string, unknown>>(`/calls/${id}/transcript`),
   summary: (id: string) => api.get<Record<string, unknown>>(`/calls/${id}/summary`),
   summarize: (id: string) => api.post<Record<string, unknown>>(`/calls/${id}/summarize`),
+  recordingLink: (id: string) => api.get<{ url: string }>(`/calls/${id}/recording-link`),
   /** Runs the AI call assistant against a typed utterance — no telephony needed. */
   simulate: (input: {
     callerNumber: string;

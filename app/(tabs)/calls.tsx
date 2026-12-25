@@ -35,6 +35,7 @@ import {
   SegmentedToggle,
   WhatsAppIcon,
 } from '../../src/components/ui';
+import { CallRecording } from '../../src/components/CallRecording';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { FAVOURITE_CONTACTS_KEY, storage, userScopedKey } from '../../src/lib/storage';
@@ -267,6 +268,13 @@ function avatarColorsFor(name: string): { bg: string; fg: string } {
 function indexLetterFor(name: string): string {
   const first = name.trim().charAt(0).toUpperCase();
   return /[A-Z]/.test(first) ? first : '#';
+}
+
+/** This contact's calls, newest first. The last ten digits are compared, so a number
+ *  saved without its country code still matches. */
+function callsWith(phoneNumber: string, log: Call[]): Call[] {
+  const tail = (value: string) => value.replace(/\D/g, '').slice(-10);
+  return log.filter((call) => tail(otherPartyNumber(call)) === tail(phoneNumber));
 }
 
 export default function Calls() {
@@ -1247,6 +1255,32 @@ export default function Calls() {
                   <Text style={styles.contactDetailNumberCaption}>Mobile</Text>
                 </View>
               </Pressable>
+
+              <View style={styles.history}>
+                <Text style={styles.sectionLabel}>Call history</Text>
+                {callsWith(detailContact.phoneNumber, callLog).length === 0 ? (
+                  <Text style={styles.rowMeta}>No calls with {detailContact.name} yet.</Text>
+                ) : null}
+                {callsWith(detailContact.phoneNumber, callLog).map((call) => (
+                  <View key={entityId(call)} style={styles.historyItem}>
+                    <View style={styles.historyHead}>
+                      <DirectionArrow call={call} />
+                      <Text style={styles.rowBody}>
+                        {isMissed(call) ? 'Missed' : call.direction === 'outbound' ? 'Outgoing' : 'Incoming'}
+                        {call.createdAt ? ` · ${new Date(call.createdAt).toLocaleString()}` : ''}
+                        {call.durationSeconds ? ` · ${call.durationSeconds}s` : ''}
+                      </Text>
+                    </View>
+                    {call.summary ? (
+                      <View style={styles.result}>
+                        <Text style={styles.resultLabel}>Summary</Text>
+                        <Text style={styles.resultText}>{call.summary}</Text>
+                      </View>
+                    ) : null}
+                    {call.metadata?.recordingUrl ? <CallRecording callId={entityId(call)} /> : null}
+                  </View>
+                ))}
+              </View>
             </ScrollView>
           ) : null}
         </View>
@@ -1478,6 +1512,9 @@ export default function Calls() {
                 <Text style={styles.resultText}>{detailCall.summary}</Text>
               </View>
             ) : null}
+            {detailCall.metadata?.recordingUrl ? (
+              <CallRecording key={entityId(detailCall)} callId={entityId(detailCall)} />
+            ) : null}
           </View>
         ) : null}
       </Dialog>
@@ -1489,6 +1526,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 168, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
+  history: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.lg },
+  historyItem: { gap: spacing.xs, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  historyHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   phoneRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   phoneInput: {
     ...edge,
