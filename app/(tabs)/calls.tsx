@@ -298,6 +298,9 @@ export default function Calls() {
   const [dialNumber, setDialNumber] = useState('');
   const [placingCall, setPlacingCall] = useState<string | null>(null); // number currently being dialled, or null
   const [callError, setCallError] = useState<string | null>(null);
+  // The call waiting for "What would you like to say?" before it is placed.
+  const [callDraft, setCallDraft] = useState<{ to: string; contactId?: string } | null>(null);
+  const [callMessage, setCallMessage] = useState('');
 
   /** The screen follows a phone's own call app. `tab` is which list is
    *  showing, the call log or the saved contacts (the Logs / Contacts switch
@@ -389,17 +392,30 @@ export default function Calls() {
   }, [navigation, tab, searchOpen, query]);
 
   /** Places a real outbound call via Twilio. The callee hears the same AI
-   *  assistant an inbound caller would. */
-  async function placeCall(to: string, contactId?: string) {
+   *  assistant says what is typed here when the call is answered. */
+  function placeCall(to: string, contactId?: string) {
     setCallError(null);
     if (!contactId && to.trim().length < 5) {
       setCallError('Enter a number to call (e.g. +919876543210).');
       return;
     }
+    // Only one native modal can be on screen at a time.
+    setDialOpen(false);
+    setDetailContact(null);
+    setCallMessage('');
+    setCallDraft({ to, contactId });
+  }
+
+  async function confirmCall() {
+    const message = callMessage.trim();
+    if (!callDraft || !message) return;
+    const { to, contactId } = callDraft;
+    setCallError(null);
     setPlacingCall(to);
     try {
-      await callsApi.placeCall(contactId ? { contactId } : { phoneNumber: to.trim() });
+      await callsApi.placeCall(contactId ? { contactId, message } : { phoneNumber: to.trim(), message });
       if (!contactId) setDialNumber('');
+      setCallDraft(null);
       await data.reload({ silent: true });
     } catch (err) {
       setCallError(err instanceof ApiError ? err.message : 'Could not place the call.');
@@ -902,7 +918,7 @@ export default function Calls() {
                         accessibilityRole="button"
                         accessibilityLabel={`Call ${contact.name}`}
                         disabled={calling}
-                        onPress={() => void placeCall(contact.phoneNumber, id)}
+                        onPress={() => placeCall(contact.phoneNumber, id)}
                         hitSlop={6}
                         style={({ pressed }) => [styles.contactCall, pressed && styles.rowPressed]}
                       >
@@ -1185,7 +1201,7 @@ export default function Calls() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Call ${detailContact.name}`}
-                  onPress={() => void placeCall(detailContact.phoneNumber, entityId(detailContact))}
+                  onPress={() => placeCall(detailContact.phoneNumber, entityId(detailContact))}
                   style={({ pressed }) => [styles.contactDetailAction, pressed && styles.rowPressed]}
                 >
                   <PhoneIcon size={20} color={colors.success} />
@@ -1222,7 +1238,7 @@ export default function Calls() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Call ${detailContact.phoneNumber}`}
-                onPress={() => void placeCall(detailContact.phoneNumber, entityId(detailContact))}
+                onPress={() => placeCall(detailContact.phoneNumber, entityId(detailContact))}
                 style={({ pressed }) => [styles.contactDetailCard, pressed && styles.rowPressed]}
               >
                 <PhoneIcon size={18} color={colors.textMuted} />
@@ -1253,6 +1269,35 @@ export default function Calls() {
         }
       >
         <Text style={styles.callSub}>This removes the contact from Canares AI Assistant. It can't be undone.</Text>
+      </Dialog>
+
+      <Dialog
+        visible={!!callDraft}
+        onClose={() => setCallDraft(null)}
+        title="What would you like to say?"
+        actions={
+          <>
+            <Button title="Cancel" variant="ghost" size="small" onPress={() => setCallDraft(null)} />
+            <Button
+              title={placingCall ? 'Calling…' : 'Call'}
+              size="small"
+              onPress={() => void confirmCall()}
+              disabled={!!placingCall || !callMessage.trim()}
+            />
+          </>
+        }
+      >
+        <ErrorNote message={callError} />
+        <Field
+          label="Your message"
+          value={callMessage}
+          onChangeText={setCallMessage}
+          placeholder="Please call me back at 7 PM"
+          multiline
+          numberOfLines={3}
+          maxLength={500}
+          autoFocus
+        />
       </Dialog>
 
       <Dialog
@@ -1378,7 +1423,7 @@ export default function Calls() {
                 accessibilityRole="button"
                 accessibilityLabel="Call now"
                 disabled={!dialNumber.trim() || (placingCall === dialNumber && dialNumber.length > 0)}
-                onPress={() => void placeCall(dialNumber)}
+                onPress={() => placeCall(dialNumber)}
                 style={({ pressed }) => [
                   styles.bigCallButton,
                   !dialNumber.trim() && styles.callButtonDisabled,

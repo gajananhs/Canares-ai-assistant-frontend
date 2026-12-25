@@ -160,7 +160,7 @@ export const calls = {
     durationSeconds?: number;
   }) => api.post<Call>('/calls/simulate', input),
   /** Places a real outbound call via Twilio — the callee hears the same AI assistant. */
-  placeCall: (input: { contactId?: string; phoneNumber?: string }) =>
+  placeCall: (input: { contactId?: string; phoneNumber?: string; message?: string }) =>
     api.post<{ call: Call }>('/calls/outbound', input).then((d) => d.call),
   contacts: () => api.get<unknown>('/calls/contacts').then((d) => unwrapList<Contact>(d, 'contacts')),
   createContact: (input: {
