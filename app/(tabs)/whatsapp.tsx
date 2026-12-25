@@ -12,7 +12,7 @@ import {
   type TextInputInstance,
 } from 'react-native';
 import { Text, TextInput } from '../../src/components/Text';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Line, Path } from 'react-native-svg';
 import { ApiError } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
 import { useNavigation } from 'expo-router';
@@ -85,6 +85,26 @@ function CheckDoubleIcon({ size = 14, color = WA_TICK_GREY }: { size?: number; c
   return (
     <Svg width={size} height={size} viewBox="0 0 384 512">
       <Path fill={color} d={d} />
+    </Svg>
+  );
+}
+
+/** Plain outline trash can, for the bulk-delete bar shown during selection —
+ *  matches a phone's own alarm-list multi-select affordance (same glyph
+ *  Reminders uses). */
+function TrashGlyph({ size = 22, color = colors.text }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M5 7h14M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Line x1={10} y1={11} x2={10} y2={17} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Line x1={14} y1={11} x2={14} y2={17} stroke={color} strokeWidth={1.8} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -318,6 +338,49 @@ export default function Whatsapp() {
   const [query, setQuery] = useState('');
   const tabBarHeight = useBottomTabBarHeight();
   const conversations = data.data?.conversations ?? [];
+
+  // Long-press multi-select, the same as Reminders and Documents. Chats are
+  // identified by phone number, which is what the delete endpoint takes.
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  function startSelecting(phone: string) {
+    setSelectionMode(true);
+    setSelected(new Set([phone]));
+  }
+
+  function toggleSelected(phone: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(phone)) next.delete(phone);
+      else next.add(phone);
+      return next;
+    });
+  }
+
+  function cancelSelection() {
+    setSelectionMode(false);
+    setSelected(new Set());
+    setDeleteError(null);
+  }
+
+  async function deleteSelected() {
+    if (selected.size === 0) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await Promise.all([...selected].map((phone) => whatsapp.remove(phone)));
+      await data.reload({ silent: true });
+      cancelSelection();
+    } catch (err) {
+      setDeleteError(friendlyError(err, 'Could not delete some chats.'));
+      await data.reload({ silent: true });
+    } finally {
+      setDeleting(false);
+    }
+  }
   // Called unconditionally, before either early return below, so the hooks
   // inside it run in the same order on every render of this component.
   const visible = useMemoFilter(conversations, filter, query);
@@ -332,7 +395,9 @@ export default function Whatsapp() {
     navigation.setOptions({
       headerTitle: openPhone
         ? undefined
-        : () => (
+        : selectionMode
+          ? () => null
+          : () => (
             <View style={styles.searchHeaderRow}>
               <View style={styles.searchPill}>
                 <SearchIcon size={18} color={colors.textMuted} />
@@ -348,7 +413,7 @@ export default function Whatsapp() {
             </View>
           ),
     });
-  }, [navigation, query, openPhone]);
+  }, [navigation, query, openPhone, selectionMode]);
 
   if (data.loading) return <Loading label="Loading WhatsApp…" />;
 
@@ -361,6 +426,23 @@ export default function Whatsapp() {
 
   return (
     <View style={styles.root}>
+    {selectionMode ? (
+      <View style={[styles.selectionHeader, { maxWidth: contentWidth }]}>
+        <View style={styles.selectionHeaderTopRow}>
+          <Pressable accessibilityRole="button" onPress={cancelSelection} hitSlop={8}>
+            <Text style={styles.selectionHeaderAction}>Cancel</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setSelected(new Set(visible.map((c) => c.customerPhone)))}
+            hitSlop={8}
+          >
+            <Text style={styles.selectionHeaderAction}>Select all</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.selectionHeaderCount}>{selected.size} selected</Text>
+      </View>
+    ) : null}
     <ScrollView
       style={styles.root}
       contentContainerStyle={[
@@ -372,7 +454,7 @@ export default function Whatsapp() {
         <RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />
       }
     >
-      <ErrorNote message={data.error} />
+      <ErrorNote message={deleteError ?? data.error} />
 
       {/* No title and no "all is well" badges: the header's search field
           leads. A status line appears only when something needs setting up. */}
@@ -407,9 +489,22 @@ export default function Whatsapp() {
             <Pressable
               key={entityId(conversation) || String(i)}
               accessibilityRole="button"
-              onPress={() => setOpenPhone(conversation.customerPhone)}
+              delayLongPress={350}
+              onLongPress={() => startSelecting(conversation.customerPhone)}
+              onPress={() =>
+                selectionMode
+                  ? toggleSelected(conversation.customerPhone)
+                  : setOpenPhone(conversation.customerPhone)
+              }
               style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
             >
+              {selectionMode ? (
+                <View
+                  style={[styles.selectCheckbox, selected.has(conversation.customerPhone) && styles.selectCheckboxChecked]}
+                >
+                  {selected.has(conversation.customerPhone) ? <Text style={styles.selectCheckmark}>✓</Text> : null}
+                </View>
+              ) : null}
               <Avatar label={displayName(conversation)} seed={conversation.customerPhone} />
               <View style={styles.rowMain}>
                 <View style={styles.rowHead}>
@@ -441,7 +536,25 @@ export default function Whatsapp() {
       <View style={{ height: spacing.xl }} />
     </ScrollView>
 
-      {status?.configured ? (
+      {selectionMode ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete selected chats"
+          disabled={selected.size === 0 || deleting}
+          onPress={() => void deleteSelected()}
+          style={({ pressed }) => [
+            styles.bulkDeleteBar,
+            { paddingBottom: spacing.md + spacing.xs },
+            (selected.size === 0 || deleting) && styles.bulkDeleteBarDisabled,
+            pressed && selected.size > 0 && !deleting && styles.bulkDeleteBarPressed,
+          ]}
+        >
+          <TrashGlyph size={22} color={selected.size === 0 ? colors.textMuted : colors.danger} />
+          <Text style={[styles.bulkDeleteLabel, selected.size === 0 && styles.bulkDeleteLabelMuted]}>
+            {deleting ? 'Deleting…' : 'Delete'}
+          </Text>
+        </Pressable>
+      ) : status?.configured ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Start a conversation"
@@ -897,4 +1010,51 @@ const styles = StyleSheet.create({
   },
   sendBtnDisabled: { backgroundColor: colors.border },
   sendBtnPressed: { backgroundColor: WA_GREEN_DARK },
+  /** The "Cancel / Select all" + "N selected" header shown in place of the
+   *  header's own search field (hidden via headerTitle returning null) while
+   *  a long-press has started multi-select — same layout Reminders uses. */
+  selectionHeader: {
+    width: '100%',
+    alignSelf: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    backgroundColor: colors.page,
+  },
+  selectionHeaderTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  selectionHeaderAction: { ...type.body, fontSize: 16, fontWeight: '600', color: colors.danger },
+  selectionHeaderCount: { ...type.h2, fontSize: 24, fontWeight: '700', color: colors.text, marginTop: spacing.md },
+  /** A plain square that fills red with a check mark once selected — same
+   *  shape Reminders' own multi-select list uses. */
+  selectCheckbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectCheckboxChecked: { backgroundColor: colors.danger, borderColor: colors.danger },
+  selectCheckmark: { fontSize: 15, lineHeight: 17, fontWeight: '700', color: colors.textOnDark },
+  /** Replaces the FAB while selecting — a full-width bar instead of a round
+   *  button, same as Reminders' own multi-select delete bar. */
+  bulkDeleteBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSoft,
+  },
+  bulkDeleteBarPressed: { backgroundColor: colors.surfaceAlt },
+  bulkDeleteBarDisabled: { opacity: 0.6 },
+  bulkDeleteLabel: { ...type.body, fontSize: 15, fontWeight: '600', color: colors.danger },
+  bulkDeleteLabelMuted: { color: colors.textMuted },
 });

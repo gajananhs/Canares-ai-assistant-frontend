@@ -376,6 +376,8 @@ export const whatsapp = {
     ),
   send: (input: { to: string; body?: string; templateName?: string; languageCode?: string }) =>
     api.post<{ message: WhatsappMessage }>('/whatsapp/send', input),
+  /** Removes a chat and its messages from the app (not from the other phone). */
+  remove: (phone: string) => api.del<{ deleted: boolean }>(`/whatsapp/conversations/${encodeURIComponent(phone)}`),
 };
 
 /**
