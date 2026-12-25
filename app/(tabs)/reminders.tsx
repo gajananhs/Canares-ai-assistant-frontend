@@ -554,8 +554,8 @@ export default function Reminders() {
         }
       >
         <ErrorNote message={formError} />
-        {/* The sheet is only the time, how often, and a name. "Call me if I
-            miss it" is switched per reminder from its Edit form instead. */}
+        {/* The sheet is only the time, how often, and a name. "Call me" is on by
+            default and can be switched off from the Edit form. */}
         {newMode === 'clock' ? (
           <>
             <Text style={styles.nextLabel}>{describeNext(pickedTarget)}</Text>
@@ -838,8 +838,8 @@ function ReminderRow({
       </View>
       <View style={styles.escalationRow}>
         <View style={styles.escalationLabelBlock}>
-          <Text style={styles.escalationLabel}>Call me if I miss it</Text>
-          <Text style={styles.escalationHint}>Rings your phone a minute after, if still unread</Text>
+          <Text style={styles.escalationLabel}>Call me</Text>
+          <Text style={styles.escalationHint}>Rings your phone at the reminder time</Text>
         </View>
         <Switch
           value={editCallEscalation}
@@ -895,7 +895,7 @@ function ReminderRow({
         {reminder.callEscalationEnabled ? (
           <View style={styles.badgeRow}>
             <View style={styles.callBadge}>
-              <Text style={styles.callBadgeText}>📞 Calls if missed</Text>
+              <Text style={styles.callBadgeText}>📞 Calls you</Text>
             </View>
           </View>
         ) : null}
