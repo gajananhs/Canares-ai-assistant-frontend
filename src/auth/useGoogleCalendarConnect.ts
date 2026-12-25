@@ -24,7 +24,9 @@ export async function connectGoogleCalendar(): Promise<{ note: string; connectio
     throw new Error('Google sign-in is not set up yet.');
   }
 
-  GoogleSignin.configure({ webClientId, offlineAccess: true, scopes: [CALENDAR_SCOPE] });
+  // forceCodeForRefreshToken: Google otherwise sends a refresh token only the first time
+  // consent is given, so reconnecting an already-approved account always failed.
+  GoogleSignin.configure({ webClientId, offlineAccess: true, forceCodeForRefreshToken: true, scopes: [CALENDAR_SCOPE] });
 
   await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
   // Same reasoning as useGoogleSignIn.ts: force the full account picker
