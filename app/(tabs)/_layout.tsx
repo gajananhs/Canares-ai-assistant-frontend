@@ -30,6 +30,7 @@ export const NAV_GROUPS: {
     items: [
       { name: 'calls', title: 'Calls', glyph: '☎', path: '/(tabs)/calls' },
       { name: 'whatsapp', title: 'WhatsApp', glyph: '✆', path: '/(tabs)/whatsapp' },
+      { name: 'circle', title: 'Circle', glyph: '◎', path: '/(tabs)/circle' },
     ],
   },
   {
@@ -136,7 +137,7 @@ const RAIL_WIDTH = 208;
  * TabsLayout) — not every registered route, just the ones the bar actually
  * shows, so swiping never jumps to a tab with no icon to land on.
  */
-const ANDROID_SWIPE_ROUTES = ['/', '/calls', '/reminders', '/documents', '/more'];
+const ANDROID_SWIPE_ROUTES = ['/', '/calls', '/reminders', '/documents', '/circle', '/more'];
 
 /**
  * The desktop rail's own nav list, grouped under NAV_GROUPS's section
@@ -442,6 +443,10 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="documents"
         options={{ title: 'Documents', tabBarIcon: ({ color, focused }) => <TabIcon glyph="▤" color={color} focused={focused} /> }}
+      />
+      <Tabs.Screen
+        name="circle"
+        options={{ title: 'Circle', tabBarIcon: ({ color, focused }) => <TabIcon glyph="◎" color={color} focused={focused} /> }}
       />
       <Tabs.Screen
         name="settings"

@@ -608,3 +608,20 @@ export interface CreateAgentRunResult {
   threadId: string;
   status: AgentRunStatus;
 }
+
+export type CircleItemType = 'reminder' | 'call' | 'event' | 'task';
+
+export interface CircleGroup {
+  id: string;
+  name: string;
+  members: { userId: string; name: string }[];
+}
+
+/** GET /circle — everything the Circle tab shows. */
+export interface CircleOverview {
+  phoneVerified: boolean;
+  friends: { linkId: string; userId: string; name: string; phoneNumber: string | null }[];
+  incoming: { linkId: string; userId: string; name: string; phoneNumber: string | null }[];
+  outgoing: { linkId: string; phoneNumber: string; declined: boolean }[];
+  groups: CircleGroup[];
+}

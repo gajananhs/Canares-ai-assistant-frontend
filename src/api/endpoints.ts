@@ -1,5 +1,7 @@
 import { api, fetchPrivateFile, SLOW_TIMEOUT_MS, unwrapList, unwrapObject } from './client';
 import type {
+  CircleItemType,
+  CircleOverview,
   ServerNote,
   AssistReply,
   AuthSession,
@@ -210,6 +212,24 @@ export const personalCalls = {
   registerDevice: (input: { label?: string | null }) =>
     api.post<{ deviceToken: string; reportPath: string }>('/personal-calls/device', input),
   unregisterDevice: () => api.del<{ removed: boolean }>('/personal-calls/device'),
+};
+
+/** Friends and groups. Every change returns the whole overview. */
+export const circle = {
+  overview: () => api.get<CircleOverview>('/circle'),
+  request: (phoneNumber: string) => api.post<CircleOverview>('/circle/requests', { phoneNumber }),
+  accept: (linkId: string) => api.post<CircleOverview>(`/circle/requests/${encodeURIComponent(linkId)}/accept`, {}),
+  reject: (linkId: string) => api.post<CircleOverview>(`/circle/requests/${encodeURIComponent(linkId)}/reject`, {}),
+  remove: (linkId: string) => api.del<CircleOverview>(`/circle/links/${encodeURIComponent(linkId)}`),
+  createGroup: (input: { name: string; memberIds: string[] }) => api.post<CircleOverview>('/circle/groups', input),
+  updateGroup: (id: string, input: { name: string; memberIds: string[] }) =>
+    api.put<CircleOverview>(`/circle/groups/${encodeURIComponent(id)}`, input),
+  deleteGroup: (id: string) => api.del<CircleOverview>(`/circle/groups/${encodeURIComponent(id)}`),
+  send: (id: string, input: { title: string; types: CircleItemType[]; at: string | null; includeMe: boolean }) =>
+    api.post<{ results: { userId: string; name: string; ok: boolean; errors: string[] }[] }>(
+      `/circle/groups/${encodeURIComponent(id)}/send`,
+      input
+    ),
 };
 
 export const sms = {

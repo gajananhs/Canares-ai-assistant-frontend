@@ -494,11 +494,25 @@ export function NavIcon({
       return <BillingIcon size={size} color={color} filled={filled} />;
     case '✦':
       return <AssistantIcon size={size} color={color} filled={filled} />;
+    case '◎':
+      return <CircleIcon size={size} color={color} filled={filled} />;
     case '⋯':
       return <MoreIcon size={size} color={color} />;
     default:
       return <Text style={{ fontSize: size - 1, fontWeight: '600', color }}>{glyph}</Text>;
   }
+}
+
+/** Two people, for the Circle tab. */
+function CircleIcon({ size = 21, color = colors.text, filled = false }: { size?: number; color?: string; filled?: boolean }) {
+  const paint = filled ? { fill: color } : { fill: 'none', stroke: color, strokeWidth: 1.8 };
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path {...paint} d="M9 11.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5z" />
+      <Path {...paint} d="M2.5 20c0-3.6 2.9-5.750 6.5-5.750s6.5 2.150 6.5 5.750z" />
+      <Path fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" d="M15.5 4.6a3.4 3.4 0 0 1 0 6.3M18 14.700c2.1.8 3.5 2.6 3.5 5.3" />
+    </Svg>
+  );
 }
 
 /** Three dots in a row, for the More tab — drawn so it does not depend on
