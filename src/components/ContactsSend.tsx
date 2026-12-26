@@ -1,13 +1,16 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { broadcasts } from '../api/endpoints';
 import type { Broadcast, BroadcastContact, BroadcastInput } from '../api/types';
 import { friendlyError } from '../lib/errors';
+import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../lib/contactLook';
 import { useApi } from '../lib/useApi';
+import { useBreakpoint } from '../lib/useBreakpoint';
 import { colors, radius, spacing, type } from '../theme';
 import { Text } from './Text';
-import { Body, Button, Card, ErrorNote, Field, H2 } from './ui';
+import { Body, Button, ErrorNote, Field } from './ui';
 
 const KINDS = [
   { value: 'reminder', label: 'Reminder' },
@@ -15,18 +18,13 @@ const KINDS = [
   { value: 'task', label: 'Task' },
   { value: 'note', label: 'Note' },
 ] as const;
-const WHO = [
-  { value: 'all', label: 'All contacts' },
-  { value: 'letters', label: 'By first letter' },
-  { value: 'pick', label: 'Choose people' },
-] as const;
 const WHEN = [
   { value: 'now', label: 'Now' },
   { value: '60', label: 'In 1 hour' },
   { value: 'pick', label: 'Pick time' },
 ] as const;
-/** Rows shown in the people list; searching narrows the rest into view. */
-const SHOWN = 30;
+/** The most hand-picked people the server takes in one send. */
+const MAX_PICKED = 200;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const initial = (c: BroadcastContact) => c.name.charAt(0).toUpperCase();
@@ -63,23 +61,31 @@ function result(b: Broadcast) {
   return `${b.status === 'sending' ? 'Sending. ' : ''}${parts.join('. ')}`;
 }
 
-/** One message to the phone's own contacts, who need no app or friend request. */
-export function ContactsSend() {
+/** A tick in a circle, filled once the row or letter is chosen. */
+function Tick({ on }: { on: boolean }) {
+  return <View style={[styles.tick, on && styles.tickOn]}>{on ? <Text style={styles.tickMark}>✓</Text> : null}</View>;
+}
+
+/**
+ * One message to the saved contacts, who need no app or friend request: a
+ * popup that first picks people from the contact list, then takes the message.
+ */
+export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const compact = useBreakpoint() !== 'phone';
   const contacts = useApi(() => broadcasts.contacts(), []);
   const history = useApi(() => broadcasts.list(), []);
   const reloadContacts = contacts.reload;
   const reloadHistory = history.reload;
-  useFocusEffect(
-    useCallback(() => {
-      void reloadContacts({ silent: true });
-      void reloadHistory({ silent: true });
-    }, [reloadContacts, reloadHistory])
-  );
+  useEffect(() => {
+    if (!visible) return;
+    void reloadContacts({ silent: true });
+    void reloadHistory({ silent: true });
+  }, [visible, reloadContacts, reloadHistory]);
 
   const today = new Date();
-  const [who, setWho] = useState<(typeof WHO)[number]['value']>('letters');
-  const [letters, setLetters] = useState<string[]>([]);
+  const [step, setStep] = useState<'pick' | 'write'>('pick');
   const [ids, setIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<BroadcastInput['kind']>('reminder');
@@ -91,28 +97,51 @@ export function ContactsSend() {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offsets = useRef<Record<string, number>>({});
 
-  const all = useMemo(() => contacts.data ?? [], [contacts.data]);
-  const initials = useMemo(() => [...new Set(all.map(initial))].sort(), [all]);
-  const chosen =
-    who === 'all'
-      ? all
-      : who === 'letters'
-        ? all.filter((c) => letters.includes(initial(c)))
-        : all.filter((c) => ids.includes(c.id));
-  const matching = all.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const all = useMemo(
+    () =>
+      [...(contacts.data ?? [])].sort((a, b) => {
+        const x = indexLetterFor(a.name);
+        const y = indexLetterFor(b.name);
+        if (x !== y) return x === '#' ? 1 : y === '#' ? -1 : x.localeCompare(y);
+        return a.name.localeCompare(b.name);
+      }),
+    [contacts.data]
+  );
+  const shown = all.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const chosen = all.filter((c) => ids.includes(c.id));
+  const everyone = all.length > 0 && chosen.length === all.length;
+  const present = new Set(shown.map((c) => indexLetterFor(c.name)));
 
   /** Any change to the message or the people withdraws a pending confirmation. */
-  const signature = JSON.stringify([who, letters, ids, kind, message, via, when, date, time]);
+  const signature = JSON.stringify([ids, kind, message, via, when, date, time]);
   const asking = confirming === signature;
 
   function flip<T>(list: T[], value: T) {
     return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
   }
 
+  function flipMany(group: BroadcastContact[]) {
+    const wanted = group.map((c) => c.id);
+    const on = wanted.every((id) => ids.includes(id));
+    setIds((now) => (on ? now.filter((id) => !wanted.includes(id)) : [...new Set([...now, ...wanted])]));
+  }
+
+  /** Everyone, or whole letters, can be named as such; otherwise the people are listed. */
+  function recipients(): BroadcastInput['to'] | null {
+    if (everyone) return { all: true };
+    const letters = [...new Set(chosen.map(initial))];
+    if (chosen.length > MAX_PICKED) {
+      return all.filter((c) => letters.includes(initial(c))).length === chosen.length ? { letters } : null;
+    }
+    return { ids: chosen.map((c) => c.id) };
+  }
+
   function review() {
     setError(null);
-    if (!chosen.length) return setError('Choose who to send it to.');
+    if (!recipients()) return setError(`Choose up to ${MAX_PICKED} people, whole letters, or everyone.`);
     if (!message.trim()) return setError('Write the message.');
     if (!via.length) return setError('Choose WhatsApp, call, or both.');
     if (when === 'pick' && !toInstant(date, time)) return setError('Enter the date as YYYY-MM-DD and the time as HH:mm, like 13:00.');
@@ -120,8 +149,9 @@ export function ContactsSend() {
   }
 
   async function send() {
+    const to = recipients();
+    if (!to) return;
     const at = when === 'now' ? null : when === 'pick' ? toInstant(date, time) : new Date(Date.now() + 3_600_000).toISOString();
-    const to = who === 'all' ? ({ all: true } as const) : who === 'letters' ? { letters } : { ids: chosen.map((c) => c.id) };
     setBusy(true);
     setError(null);
     try {
@@ -147,45 +177,123 @@ export function ContactsSend() {
     await reloadHistory({ silent: true });
   }
 
+  const close = () => {
+    setStep('pick');
+    setSearch('');
+    setConfirming(null);
+    setError(null);
+    onClose();
+  };
+
   return (
-    <Card>
-      <H2>Send to contacts</H2>
-      <Body muted>They get a WhatsApp message or a phone call. No app or friend request needed.</Body>
-      <ErrorNote message={contacts.error} />
-      {contacts.data && !all.length ? (
-        <>
-          <Body muted>You have no saved contacts. Import them from your phone in Calls, under Contacts.</Body>
-          <Button title="Open Calls" variant="secondary" onPress={() => router.push('/(tabs)/calls' as never)} />
-        </>
-      ) : null}
-
-      {all.length ? (
-        <View style={styles.form}>
-          <View style={styles.chips}>
-            {WHO.map((w) => (
-              <Chip key={w.value} label={w.label} active={who === w.value} onPress={() => setWho(w.value)} />
-            ))}
-          </View>
-          {who === 'letters' ? (
-            <View style={styles.chips}>
-              {initials.map((l) => (
-                <Chip key={l} label={l} active={letters.includes(l)} onPress={() => setLetters(flip(letters, l))} />
-              ))}
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={step === 'write' ? () => setStep('pick') : close}>
+      <KeyboardAvoidingView style={[styles.backdrop, compact && styles.backdropWide]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {/* Behind the card rather than around it, so touches inside still scroll. */}
+        <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={close} />
+        <View style={[styles.sheet, compact ? styles.sheetWide : { paddingTop: insets.top }]}>
+          <View style={styles.head}>
+            <Pressable accessibilityRole="button" onPress={step === 'write' ? () => setStep('pick') : close} hitSlop={10} style={styles.headSide}>
+              <Text style={styles.headAction}>{step === 'write' ? 'Back' : 'Cancel'}</Text>
+            </Pressable>
+            <Text style={styles.headTitle}>Send to contacts</Text>
+            <View style={styles.headSide}>
+              <Text style={styles.headCount}>{`${chosen.length} chosen`}</Text>
             </View>
-          ) : null}
-          {who === 'pick' ? (
-            <>
-              <Field label="Search contacts" value={search} onChangeText={setSearch} placeholder="Name" />
-              <View style={styles.chips}>
-                {matching.slice(0, SHOWN).map((c) => (
-                  <Chip key={c.id} label={c.name} active={ids.includes(c.id)} onPress={() => setIds(flip(ids, c.id))} />
-                ))}
-              </View>
-              {matching.length > SHOWN ? <Body muted>{`${matching.length - SHOWN} more. Search by name to find them.`}</Body> : null}
-            </>
-          ) : null}
-          <Body muted>{`${chosen.length} of ${all.length} contacts chosen`}</Body>
+          </View>
 
+          {step === 'pick' ? (
+            <>
+              <View style={styles.searchRow}>
+                <Field label="Search contacts" value={search} onChangeText={setSearch} placeholder="Name" />
+              </View>
+              <ErrorNote message={contacts.error} />
+              {contacts.data && !all.length ? (
+                <View style={styles.pad}>
+                  <Body muted>You have no saved contacts. Import them from your phone in Calls, under Contacts.</Body>
+                  <Button
+                    title="Open Calls"
+                    variant="secondary"
+                    onPress={() => {
+                      close();
+                      router.push('/(tabs)/calls' as never);
+                    }}
+                  />
+                </View>
+              ) : null}
+              <View style={styles.listWrap}>
+                <ScrollView ref={scroll} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+                  {all.length && !search.trim() ? (
+                    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: everyone }} onPress={() => flipMany(all)} style={styles.allRow}>
+                      <Text style={[styles.name, styles.grow]}>All contacts</Text>
+                      <Tick on={everyone} />
+                    </Pressable>
+                  ) : null}
+                  {shown.map((c, i) => {
+                    const letter = indexLetterFor(c.name);
+                    const first = i === 0 || indexLetterFor(shown[i - 1].name) !== letter;
+                    const group = all.filter((x) => indexLetterFor(x.name) === letter);
+                    const on = ids.includes(c.id);
+                    return (
+                      <React.Fragment key={c.id}>
+                        {first ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Choose everyone under ${letter}`}
+                            onPress={() => flipMany(group)}
+                            onLayout={(e) => {
+                              offsets.current[letter] = e.nativeEvent.layout.y;
+                            }}
+                            style={styles.letterRow}
+                          >
+                            <Text style={[styles.letter, styles.grow]}>{letter}</Text>
+                            <Text style={styles.letterAction}>{group.every((x) => ids.includes(x.id)) ? 'Clear' : 'Select all'}</Text>
+                          </Pressable>
+                        ) : null}
+                        <Pressable
+                          accessibilityRole="checkbox"
+                          accessibilityLabel={c.name}
+                          accessibilityState={{ checked: on }}
+                          onPress={() => setIds((now) => flip(now, c.id))}
+                          style={styles.person}
+                        >
+                          <View style={[styles.avatar, compact && styles.avatarSmall, { backgroundColor: avatarColorsFor(c.name).bg }]}>
+                            <Text style={[styles.initial, compact && styles.initialSmall]}>{initial(c)}</Text>
+                          </View>
+                          <View style={[styles.personMain, compact && styles.personMainSmall]}>
+                            <Text style={[styles.name, compact && styles.nameSmall, styles.grow]} numberOfLines={1}>
+                              {c.name}
+                            </Text>
+                            <Tick on={on} />
+                          </View>
+                        </Pressable>
+                      </React.Fragment>
+                    );
+                  })}
+                </ScrollView>
+                {!search.trim() && all.length ? (
+                  <View style={styles.rail} pointerEvents="box-none">
+                    {CONTACT_INDEX_LETTERS.slice(1).map((l) => (
+                      <Pressable
+                        key={l}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Jump to ${l}`}
+                        disabled={!present.has(l)}
+                        onPress={() => scroll.current?.scrollTo({ y: offsets.current[l] ?? 0, animated: true })}
+                        style={styles.railItem}
+                      >
+                        <Text style={[styles.railLetter, !present.has(l) && styles.railMuted]}>{l}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+              <View style={[styles.foot, { paddingBottom: spacing.md + (compact ? 0 : insets.bottom) }]}>
+                <Button title={chosen.length ? `Next (${chosen.length})` : 'Choose people'} disabled={!chosen.length} onPress={() => setStep('write')} />
+              </View>
+            </>
+          ) : (
+            <ScrollView contentContainerStyle={[styles.pad, { paddingBottom: spacing.xl + insets.bottom }]} keyboardShouldPersistTaps="handled">
+              <Text style={styles.meta}>{chosen.slice(0, 8).map((c) => c.name).join(', ') + (chosen.length > 8 ? ' and others' : '')}</Text>
           <View style={styles.chips}>
             {KINDS.map((k) => (
               <Chip key={k.value} label={k.label} active={kind === k.value} onPress={() => setKind(k.value)} />
@@ -217,7 +325,6 @@ export function ContactsSend() {
               <Text style={styles.strong}>
                 {`Send to ${chosen.length} ${chosen.length === 1 ? 'person' : 'people'} by ${via.map((v) => (v === 'call' ? 'phone call' : 'WhatsApp')).join(' and ')}?`}
               </Text>
-              <Text style={styles.meta}>{chosen.slice(0, 8).map((c) => c.name).join(', ') + (chosen.length > 8 ? ' and others' : '')}</Text>
               <View style={styles.row}>
                 <Button title="Send" size="small" loading={busy} onPress={() => void send()} />
                 <Button title="Back" size="small" variant="ghost" onPress={() => setConfirming(null)} />
@@ -226,8 +333,6 @@ export function ContactsSend() {
           ) : (
             <Button title="Review and send" onPress={review} />
           )}
-        </View>
-      ) : null}
 
       {history.data?.length ? (
         <View style={styles.form}>
@@ -247,11 +352,49 @@ export function ContactsSend() {
           ))}
         </View>
       ) : null}
-    </Card>
+            </ScrollView>
+          )}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  backdrop: { flex: 1, justifyContent: 'flex-end' },
+  backdropWide: { justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(15, 23, 42, 0.45)' },
+  sheet: { width: '100%', height: '100%', backgroundColor: colors.page, overflow: 'hidden' },
+  sheetWide: { maxWidth: 440, height: '85%', borderRadius: radius.lg },
+  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  headSide: { width: 72 },
+  headAction: { ...type.body, color: colors.textMuted },
+  headTitle: { ...type.h2, fontSize: 16, flex: 1, textAlign: 'center' },
+  headCount: { ...type.small, color: colors.textMuted, textAlign: 'right' },
+  searchRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  pad: { padding: spacing.lg, gap: spacing.sm },
+  listWrap: { flex: 1 },
+  list: { paddingLeft: spacing.lg, paddingRight: 32, paddingBottom: spacing.lg },
+  allRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm },
+  letterRow: { flexDirection: 'row', alignItems: 'center', paddingTop: spacing.sm },
+  letter: { fontSize: 14, fontWeight: '500', color: colors.text },
+  letterAction: { ...type.small, color: colors.blue500 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  avatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  avatarSmall: { width: 32, height: 32, borderRadius: 16 },
+  initial: { fontSize: 21, color: '#FFFFFF' },
+  initialSmall: { fontSize: 14 },
+  personMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 68, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  personMainSmall: { minHeight: 46 },
+  name: { fontSize: 18, color: colors.text },
+  nameSmall: { fontSize: 14 },
+  tick: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  tickOn: { backgroundColor: '#00C013', borderColor: '#00C013' },
+  tickMark: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  rail: { position: 'absolute', right: 2, top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center' },
+  railItem: { paddingHorizontal: 6 },
+  railLetter: { fontSize: 11, lineHeight: 14, color: colors.textMuted },
+  railMuted: { opacity: 0.6 },
+  foot: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.borderSoft },
   form: { gap: spacing.sm, marginTop: spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md },
   grow: { flex: 1, minWidth: 0 },

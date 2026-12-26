@@ -274,7 +274,7 @@ export function CircleGroups({
         </Pressable>
       ))}
 
-      <Pressable accessibilityRole="button" onPress={() => setSendingContacts((v) => !v)} style={[styles.row, compact && styles.rowSmall]}>
+      <Pressable accessibilityRole="button" onPress={() => setSendingContacts(true)} style={[styles.row, compact && styles.rowSmall]}>
         <View style={[local.contactsDot, compact && local.contactsDotSmall]}>
           <Icon name="send" color={PURPLE} />
         </View>
@@ -283,7 +283,7 @@ export function CircleGroups({
           <Text style={styles.preview}>No app or friend request needed</Text>
         </View>
       </Pressable>
-      {sendingContacts ? <ContactsSend /> : null}
+      <ContactsSend visible={sendingContacts} onClose={() => setSendingContacts(false)} />
     </ScrollView>
   );
 }

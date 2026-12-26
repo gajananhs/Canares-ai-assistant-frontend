@@ -38,6 +38,7 @@ import {
 import { CallsMessages } from '../../src/components/CallsMessages';
 import { CallRecording } from '../../src/components/CallRecording';
 import { useApi } from '../../src/lib/useApi';
+import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../../src/lib/contactLook';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
 import { FAVOURITE_CONTACTS_KEY, storage, userScopedKey } from '../../src/lib/storage';
 import { needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
@@ -240,30 +241,6 @@ function contactNameFor(number: string, contacts: Contact[]): string {
   const normalized = number.replace(/[\s()-]/g, '');
   const match = contacts.find((c) => c.phoneNumber.replace(/[\s()-]/g, '') === normalized);
   return match?.name ?? number;
-}
-
-/** The letters shown on the alphabetical index rail beside the contacts
- *  list, "#" first for anything that doesn't start with a letter. */
-const CONTACT_INDEX_LETTERS = ['☆', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), '#'];
-
-/** Solid colours with a white initial, as a phone's own Contacts app draws them.
- *  A stable hash of the name keeps each contact on one colour. */
-const AVATAR_PALETTE: { bg: string; fg: string }[] = [
-  '#E58F45', '#5C94E6', '#4CBB5B', '#3BBD8F', '#3AAEBF', '#45AAE6', '#B675E6', '#E66F65',
-].map((bg) => ({ bg, fg: '#FFFFFF' }));
-
-function avatarColorsFor(name: string): { bg: string; fg: string } {
-  const trimmed = name.trim();
-  let hash = 0;
-  for (let i = 0; i < trimmed.length; i++) hash = (hash * 31 + trimmed.charCodeAt(i)) >>> 0;
-  return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
-}
-
-/** The letter this contact is grouped and indexed under — "#" for a name
- *  that doesn't start with a plain A-Z letter. */
-function indexLetterFor(name: string): string {
-  const first = name.trim().charAt(0).toUpperCase();
-  return /[A-Z]/.test(first) ? first : '#';
 }
 
 /** This contact's calls, newest first. The last ten digits are compared, so a number
