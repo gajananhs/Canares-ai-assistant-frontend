@@ -625,3 +625,30 @@ export interface CircleOverview {
   outgoing: { linkId: string; phoneNumber: string; declined: boolean }[];
   groups: CircleGroup[];
 }
+
+export interface BroadcastContact {
+  id: string;
+  name: string;
+  phoneNumber: string;
+}
+
+export interface BroadcastInput {
+  to: { all: true } | { letters: string[] } | { ids: string[] };
+  kind: 'reminder' | 'event' | 'task' | 'note';
+  message: string;
+  via: ('whatsapp' | 'call')[];
+  at: string | null;
+}
+
+export interface Broadcast {
+  id: string;
+  kind: BroadcastInput['kind'];
+  message: string;
+  via: BroadcastInput['via'];
+  scheduledAtUtc: string;
+  status: 'scheduled' | 'sending' | 'done' | 'cancelled';
+  total: number;
+  whatsapp: { sent: number; failed: number } | null;
+  call: { sent: number; failed: number } | null;
+  failures: { name: string; channel: 'whatsapp' | 'call'; error: string }[];
+}

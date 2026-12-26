@@ -1,5 +1,8 @@
 import { api, fetchPrivateFile, SLOW_TIMEOUT_MS, unwrapList, unwrapObject } from './client';
 import type {
+  Broadcast,
+  BroadcastContact,
+  BroadcastInput,
   CircleItemType,
   CircleOverview,
   ServerNote,
@@ -230,6 +233,14 @@ export const circle = {
       `/circle/groups/${encodeURIComponent(id)}/send`,
       input
     ),
+};
+
+/** One message to the user's own contacts by WhatsApp and/or phone call. */
+export const broadcasts = {
+  contacts: () => api.get<{ contacts: BroadcastContact[] }>('/broadcasts/contacts').then((d) => d.contacts),
+  list: () => api.get<{ broadcasts: Broadcast[] }>('/broadcasts').then((d) => d.broadcasts),
+  send: (input: BroadcastInput) => api.post<Broadcast>('/broadcasts', input),
+  cancel: (id: string) => api.post<Broadcast>(`/broadcasts/${encodeURIComponent(id)}/cancel`, {}),
 };
 
 export const sms = {

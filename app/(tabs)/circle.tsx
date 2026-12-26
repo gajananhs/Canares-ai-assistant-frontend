@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { circle } from '../../src/api/endpoints';
 import type { CircleGroup, CircleItemType, CircleOverview } from '../../src/api/types';
+import { ContactsSend } from '../../src/components/ContactsSend';
 import { Text } from '../../src/components/Text';
 import { Body, Button, Card, ErrorNote, Field, H2, Loading } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
@@ -332,6 +333,8 @@ export default function Circle() {
           <Body muted>No friends yet. Send a request above.</Body>
         )}
       </Card>
+
+      <ContactsSend />
     </ScrollView>
   );
 }
