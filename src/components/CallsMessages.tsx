@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   KeyboardAvoidingView,
   Linking,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -19,6 +19,7 @@ import { sms } from '../api/endpoints';
 import type { Contact, SmsMessage } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { friendlyError } from '../lib/errors';
+import { useBreakpoint } from '../lib/useBreakpoint';
 import { usePoll } from '../lib/usePoll';
 import { colors } from '../theme';
 import { Text, TextInput } from './Text';
@@ -106,7 +107,18 @@ interface Chat {
 }
 
 /** The Calls screen's Message tab: the text messages of the app's calling number. */
-export function CallsMessages({ contacts, maxWidth }: { contacts: Contact[]; maxWidth: number }) {
+export function CallsMessages({
+  contacts,
+  maxWidth,
+  onThreadChange,
+}: {
+  contacts: Contact[];
+  maxWidth: number;
+  /** An open chat brings its own header, so the screen hides its one. */
+  onThreadChange: (open: boolean) => void;
+}) {
+  /** Smaller type and pictures wherever there is a desktop or tablet to fill. */
+  const compact = useBreakpoint() !== 'phone';
   const router = useRouter();
   const { user } = useAuth();
   const [messages, setMessages] = useState<SmsMessage[] | null>(null);
@@ -180,6 +192,19 @@ export function CallsMessages({ contacts, maxWidth }: { contacts: Contact[]; max
     AsyncStorage.setItem(seenKey, JSON.stringify(next)).catch(() => {});
   }, [openKey, newest, seen, seenKey]);
 
+  // Inside the page (not a pop-up), so the app's navigation stays beside the chat.
+  useEffect(() => {
+    onThreadChange(openKey !== null);
+    if (openKey === null) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setOpenKey(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [openKey, onThreadChange]);
+
+  if (open) return <Thread chat={open} compact={compact} maxWidth={maxWidth} onBack={() => setOpenKey(null)} onSent={load} />;
+
   const q = query.trim().toLowerCase();
   const shown = q ? chats.filter((c) => `${c.name} ${c.number} ${c.messages.map((m) => m.body).join(' ')}`.toLowerCase().includes(q)) : chats;
   const people = contacts.filter((c) => !q || `${c.name} ${c.phoneNumber}`.toLowerCase().includes(q));
@@ -194,7 +219,7 @@ export function CallsMessages({ contacts, maxWidth }: { contacts: Contact[]; max
     <View style={styles.root}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { maxWidth }]}>
         <View style={styles.titleRow}>
-          <Text style={styles.title}>{picking ? 'New message' : 'Messages'}</Text>
+          <Text style={[styles.title, compact && styles.titleSmall]}>{picking ? 'New message' : 'Messages'}</Text>
           <RoundButton
             icon="search"
             label="Search messages"
@@ -231,14 +256,14 @@ export function CallsMessages({ contacts, maxWidth }: { contacts: Contact[]; max
               <Text style={styles.cancel}>Cancel</Text>
             </Pressable>
             {typed ? (
-              <Pressable accessibilityRole="button" onPress={() => openChat(typed)} style={styles.row}>
-                <Avatar name={typed} size={56} />
+              <Pressable accessibilityRole="button" onPress={() => openChat(typed)} style={[styles.row, compact && styles.rowSmall]}>
+                <Avatar name={typed} size={compact ? 40 : 56} />
                 <Text style={[styles.name, styles.grow]}>Text {typed}</Text>
               </Pressable>
             ) : null}
             {people.slice(0, 50).map((c) => (
-              <Pressable key={`${c.name}${c.phoneNumber}`} accessibilityRole="button" onPress={() => openChat(c.phoneNumber)} style={styles.row}>
-                <Avatar name={c.name} size={56} />
+              <Pressable key={`${c.name}${c.phoneNumber}`} accessibilityRole="button" onPress={() => openChat(c.phoneNumber)} style={[styles.row, compact && styles.rowSmall]}>
+                <Avatar name={c.name} size={compact ? 40 : 56} />
                 <View style={styles.grow}>
                   <Text style={styles.name}>{c.name}</Text>
                   <Text style={styles.preview}>{c.phoneNumber}</Text>
@@ -256,17 +281,17 @@ export function CallsMessages({ contacts, maxWidth }: { contacts: Contact[]; max
                   setQuery('');
                   setPicking(true);
                 }}
-                style={styles.circle}
+                style={[styles.circle, compact && styles.circleSmall]}
               >
-                <View style={[styles.ring, styles.addRing]}>
+                <View style={[styles.ring, compact && styles.ringSmall, styles.addRing]}>
                   <Icon name="plus" size={22} color={PURPLE} />
                 </View>
                 <Text style={styles.circleName}>New</Text>
               </Pressable>
               {circles.map((p) => (
-                <Pressable key={keyOf(p.number)} accessibilityRole="button" onPress={() => openChat(p.number)} style={styles.circle}>
-                  <View style={styles.ring}>
-                    <Avatar name={p.name} size={60} />
+                <Pressable key={keyOf(p.number)} accessibilityRole="button" onPress={() => openChat(p.number)} style={[styles.circle, compact && styles.circleSmall]}>
+                  <View style={[styles.ring, compact && styles.ringSmall]}>
+                    <Avatar name={p.name} size={compact ? 42 : 60} />
                   </View>
                   <Text style={styles.circleName} numberOfLines={1}>
                     {p.name.split(' ')[0]}
@@ -275,7 +300,7 @@ export function CallsMessages({ contacts, maxWidth }: { contacts: Contact[]; max
               ))}
             </ScrollView>
 
-            <Text style={styles.heading}>Chats</Text>
+            <Text style={[styles.heading, compact && styles.headingSmall]}>Chats</Text>
             {messages === null ? <ActivityIndicator color={PURPLE} /> : null}
             {messages !== null && !shown.length ? (
               <Text style={styles.preview}>{q ? 'Nothing matches.' : 'No messages yet. Tap New to send one.'}</Text>
@@ -283,8 +308,8 @@ export function CallsMessages({ contacts, maxWidth }: { contacts: Contact[]; max
             {shown.map((chat) => {
               const last = chat.messages[chat.messages.length - 1];
               return (
-                <Pressable key={chat.key} accessibilityRole="button" onPress={() => openChat(chat.number)} style={styles.row}>
-                  <Avatar name={chat.name} size={56} />
+                <Pressable key={chat.key} accessibilityRole="button" onPress={() => openChat(chat.number)} style={[styles.row, compact && styles.rowSmall]}>
+                  <Avatar name={chat.name} size={compact ? 40 : 56} />
                   <View style={styles.grow}>
                     <Text style={styles.name} numberOfLines={1}>
                       {chat.name}
@@ -307,15 +332,23 @@ export function CallsMessages({ contacts, maxWidth }: { contacts: Contact[]; max
           </>
         )}
       </ScrollView>
-
-      <Modal visible={!!open} animationType="slide" onRequestClose={() => setOpenKey(null)}>
-        {open ? <Thread chat={open} maxWidth={maxWidth} onBack={() => setOpenKey(null)} onSent={load} /> : null}
-      </Modal>
     </View>
   );
 }
 
-function Thread({ chat, maxWidth, onBack, onSent }: { chat: Chat; maxWidth: number; onBack: () => void; onSent: () => Promise<void> }) {
+function Thread({
+  chat,
+  compact,
+  maxWidth,
+  onBack,
+  onSent,
+}: {
+  chat: Chat;
+  compact: boolean;
+  maxWidth: number;
+  onBack: () => void;
+  onSent: () => Promise<void>;
+}) {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -341,14 +374,14 @@ function Thread({ chat, maxWidth, onBack, onSent }: { chat: Chat; maxWidth: numb
 
   let day = '';
   return (
-    <KeyboardAvoidingView style={styles.thread} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
-      <View style={[styles.threadHead, { paddingTop: insets.top + 12 }]}>
+    <KeyboardAvoidingView style={styles.thread} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={[styles.threadHead, compact && styles.threadHeadSmall, { paddingTop: insets.top + (compact ? 8 : 12) }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} hitSlop={10}>
           <Icon name="back" size={24} />
         </Pressable>
-        <Avatar name={chat.name} size={52} />
+        <Avatar name={chat.name} size={compact ? 36 : 52} />
         <View style={styles.grow}>
-          <Text style={styles.threadName} numberOfLines={1}>
+          <Text style={[styles.threadName, compact && styles.threadNameSmall]} numberOfLines={1}>
             {chat.name}
           </Text>
           <Text style={styles.when}>{chat.name === chat.number ? 'Text message' : chat.number}</Text>
@@ -375,7 +408,7 @@ function Thread({ chat, maxWidth, onBack, onSent }: { chat: Chat; maxWidth: numb
       <ScrollView
         ref={scroll}
         style={styles.root}
-        contentContainerStyle={[styles.bubbles, { maxWidth }]}
+        contentContainerStyle={[styles.bubbles, compact && styles.bubblesSmall, { maxWidth }]}
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
       >
         {chat.messages.map((m, i) => {
@@ -393,8 +426,8 @@ function Thread({ chat, maxWidth, onBack, onSent }: { chat: Chat; maxWidth: numb
                   <View style={styles.line} />
                 </View>
               ) : null}
-              <View style={[styles.bubbleWrap, mine ? styles.right : styles.left]}>
-                <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+              <View style={[styles.bubbleWrap, compact && styles.bubbleWrapSmall, mine ? styles.right : styles.left]}>
+                <View style={[styles.bubble, compact && styles.bubbleSmall, mine ? styles.mine : styles.theirs]}>
                   <Text style={[styles.bubbleText, mine && styles.mineText]} selectable>
                     {m.body}
                   </Text>
@@ -410,13 +443,13 @@ function Thread({ chat, maxWidth, onBack, onSent }: { chat: Chat; maxWidth: numb
       </ScrollView>
 
       {error ? <Text style={[styles.error, styles.sendError]}>{error}</Text> : null}
-      <View style={[styles.composer, { paddingBottom: insets.bottom + 12 }]}>
+      <View style={[styles.composer, compact && styles.composerSmall, { maxWidth }]}>
         <TextInput
           value={draft}
           onChangeText={setDraft}
           placeholder="Write a reply..."
           placeholderTextColor={GREY}
-          style={styles.input}
+          style={[styles.input, compact && styles.inputSmall]}
           multiline
           numberOfLines={1}
           maxLength={1600}
@@ -426,7 +459,7 @@ function Thread({ chat, maxWidth, onBack, onSent }: { chat: Chat; maxWidth: numb
           accessibilityLabel="Send"
           onPress={() => void send()}
           disabled={!draft.trim() || sending}
-          style={[styles.send, !draft.trim() && styles.sendOff]}
+          style={[styles.send, compact && styles.sendSmall, !draft.trim() && styles.sendOff]}
         >
           {sending ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Icon name="send" color="#FFFFFF" />}
         </Pressable>
@@ -474,8 +507,22 @@ const styles = StyleSheet.create({
   bubbleText: { fontSize: 14, lineHeight: 20, color: INK },
   mineText: { color: '#FFFFFF' },
   sendError: { paddingHorizontal: 20, paddingBottom: 6 },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingHorizontal: 20, paddingTop: 8 },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, width: '100%', alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 10 },
   input: { flex: 1, minHeight: 48, maxHeight: 120, borderRadius: 24, backgroundColor: SOFT, paddingHorizontal: 18, paddingVertical: 13, color: INK, fontSize: 15 },
   send: { width: 48, height: 48, borderRadius: 24, backgroundColor: PURPLE, alignItems: 'center', justifyContent: 'center' },
   sendOff: { opacity: 0.5 },
+  // Desktop and tablet sizes. Each comes after its phone style, so it wins.
+  titleSmall: { fontSize: 19 },
+  headingSmall: { fontSize: 16 },
+  rowSmall: { paddingVertical: 8, gap: 12 },
+  circleSmall: { width: 56, gap: 4 },
+  ringSmall: { width: 50, height: 50, borderRadius: 25 },
+  threadHeadSmall: { paddingBottom: 8, gap: 10 },
+  threadNameSmall: { fontSize: 15 },
+  bubblesSmall: { padding: 14, gap: 10 },
+  bubbleWrapSmall: { maxWidth: '65%', gap: 3 },
+  bubbleSmall: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14 },
+  composerSmall: { gap: 8, paddingVertical: 8 },
+  inputSmall: { minHeight: 38, borderRadius: 19, paddingVertical: 9, fontSize: 13 },
+  sendSmall: { width: 38, height: 38, borderRadius: 19 },
 });

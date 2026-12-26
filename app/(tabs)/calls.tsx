@@ -320,10 +320,12 @@ export default function Calls() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [detailCall, setDetailCall] = useState<Call | null>(null);
   const insets = useSafeAreaInsets();
+  const [chatOpen, setChatOpen] = useState(false);
 
   const navigation = useNavigation();
   useLayoutEffect(() => {
     navigation.setOptions({
+      headerShown: !chatOpen,
       // While searching, the whole header row becomes the search field —
       // not a field squeezed in below the Logs/Contacts toggle, which is
       // where it used to show up. headerRight is left empty in that state
@@ -398,7 +400,7 @@ export default function Calls() {
           </View>
         ),
     });
-  }, [navigation, tab, searchOpen, query]);
+  }, [navigation, tab, searchOpen, query, chatOpen]);
 
   /** Places a real outbound call via Twilio. The callee hears the same AI
    *  assistant says what is typed here when the call is answered. */
@@ -801,7 +803,7 @@ export default function Calls() {
   return (
     <View style={styles.root}>
       {tab === 'messages' ? (
-        <CallsMessages contacts={data.data?.contacts ?? []} maxWidth={contentWidth} />
+        <CallsMessages contacts={data.data?.contacts ?? []} maxWidth={contentWidth} onThreadChange={setChatOpen} />
       ) : (
       <View style={styles.body}>
         <ScrollView
