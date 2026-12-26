@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/auth/AuthContext';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
-import { entityId, type Call, type Contact, type SmsMessage } from '../../src/api/types';
+import { entityId, type Call, type Contact } from '../../src/api/types';
 import {
   Button,
   Dialog,
@@ -282,15 +282,13 @@ export default function Calls() {
   const contentWidth = useContentWidth();
   const data = useApi(
     async () => {
-      const [callsRes, contactsRes, smsRes] = await Promise.allSettled([
+      const [callsRes, contactsRes] = await Promise.allSettled([
         callsApi.list(),
         callsApi.contacts(),
-        smsApi.list(),
       ]);
       return {
         calls: callsRes.status === 'fulfilled' ? callsRes.value : [],
         contacts: contactsRes.status === 'fulfilled' ? contactsRes.value : [],
-        sms: smsRes.status === 'fulfilled' ? smsRes.value : [],
       };
     },
     []
@@ -765,7 +763,6 @@ export default function Calls() {
 
   const callLog: Call[] = data.data?.calls ?? [];
   const contacts: Contact[] = data.data?.contacts ?? [];
-  const smsMessages: SmsMessage[] = data.data?.sms ?? [];
 
   function closeSim() {
     setSimOpen(false);
@@ -800,7 +797,6 @@ export default function Calls() {
     a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
   );
   const contactLetters = Array.from(new Set(sortedContacts.map((c) => indexLetterFor(c.name))));
-  const visibleSms = filter === 'all' ? smsMessages.filter((msg) => matches(msg.fromNumber, msg.toNumber, msg.body)) : [];
 
   return (
     <View style={styles.root}>
@@ -866,25 +862,8 @@ export default function Calls() {
                 );
               })}
 
-              {visibleSms.length > 0 ? (
-                <>
-                  <Text style={styles.sectionLabel}>Text messages</Text>
-                  {visibleSms.map((msg, i) => (
-                    <View key={entityId(msg) || String(i)} style={styles.smsRow}>
-                      <View style={styles.callText}>
-                        <Text style={styles.callName} numberOfLines={1}>
-                          {msg.direction === 'inbound' ? msg.fromNumber : msg.toNumber}
-                        </Text>
-                        <Text style={styles.smsBody}>{msg.body}</Text>
-                        <Text style={styles.callSub}>
-                          {msg.direction === 'inbound' ? 'Received' : 'Sent'}
-                          {msg.createdAt ? ` · ${formatCallListTime(msg.createdAt)}` : ''}
-                          {msg.status ? ` · ${msg.status}` : ''}
-                        </Text>
-                      </View>
-                    </View>
-                  ))}
-                </>
+              {visibleCalls.length === 0 && !data.loading ? (
+                <Text style={styles.emptyLog}>{query.trim() || filter === 'missed' ? 'No matching calls.' : 'No calls yet.'}</Text>
               ) : null}
             </>
           ) : (
@@ -990,14 +969,16 @@ export default function Calls() {
           </Pressable>
         ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="New text message"
-          onPress={() => setSmsOpen(true)}
-          style={({ pressed }) => [styles.messageFab, pressed && styles.messageFabPressed]}
-        >
-          <MessageIcon size={24} color={colors.blue500} />
-        </Pressable>
+        {tab === 'contacts' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="New text message"
+            onPress={() => setSmsOpen(true)}
+            style={({ pressed }) => [styles.messageFab, pressed && styles.messageFabPressed]}
+          >
+            <MessageIcon size={24} color={colors.blue500} />
+          </Pressable>
+        ) : null}
 
         <Pressable
           accessibilityRole="button"
@@ -1530,6 +1511,7 @@ export default function Calls() {
 }
 
 const styles = StyleSheet.create({
+  emptyLog: { ...type.small, color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.xl },
   root: { flex: 1, backgroundColor: colors.page },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 168, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
@@ -1619,8 +1601,6 @@ const styles = StyleSheet.create({
   infoButtonGlyph: { fontSize: 13, lineHeight: 16, color: colors.text, fontWeight: '700' },
   /** A quiet heading between the call log and the text messages below it. */
   sectionLabel: { ...type.label, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.xs },
-  smsRow: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-  smsBody: { fontSize: 14, lineHeight: 20, color: colors.text },
   contactRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   avatar: {
     width: 40,
