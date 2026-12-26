@@ -210,7 +210,6 @@ export default function Circle() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
     >
-      <Text style={styles.pageTitle}>Circle</Text>
       <ErrorNote message={error ?? data.error} />
 
       {overview && !overview.phoneVerified ? (
@@ -342,7 +341,6 @@ export default function Circle() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, gap: spacing.lg, width: '100%', alignSelf: 'center', paddingBottom: spacing.xl },
-  pageTitle: { ...type.title, color: colors.text },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
   group: { paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.sm },

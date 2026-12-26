@@ -446,7 +446,15 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="circle"
-        options={{ title: 'Circle', tabBarIcon: ({ color, focused }) => <TabIcon glyph="◎" color={color} focused={focused} /> }}
+        options={{
+          title: 'Circle',
+          headerLeft: () => (
+            <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: '700', color: colors.text }}>
+              Circle
+            </Text>
+          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon glyph="◎" color={color} focused={focused} />,
+        }}
       />
       <Tabs.Screen
         name="settings"
