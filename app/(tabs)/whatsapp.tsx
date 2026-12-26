@@ -24,7 +24,7 @@ import { Body, Button, Dialog, Empty, ErrorNote, Loading, Pill } from '../../src
 import { friendlyError } from '../../src/lib/errors';
 import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
 import { usePoll } from '../../src/lib/usePoll';
 import { startOfDay } from '../../src/lib/datetime';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
@@ -314,6 +314,8 @@ function StartConversation({
 }
 
 export default function Whatsapp() {
+  // Desktop is tighter than the phone's touch-sized layout.
+  const compact = useBreakpoint() !== 'phone';
   const contentWidth = useContentWidth();
   const data = useApi(
     async () => {
@@ -400,7 +402,7 @@ export default function Whatsapp() {
           ? () => null
           : () => (
             <View style={styles.searchHeaderRow}>
-              <View style={styles.searchPill}>
+              <View style={[styles.searchPill, compact && styles.searchPillSmall]}>
                 <SearchIcon size={18} color={colors.textMuted} />
                 <TextInput
                   value={query}
@@ -414,7 +416,7 @@ export default function Whatsapp() {
             </View>
           ),
     });
-  }, [navigation, query, openPhone, selectionMode]);
+  }, [navigation, query, openPhone, selectionMode, compact]);
 
   if (data.loading) return <Loading label="Loading WhatsApp…" />;
 
@@ -497,7 +499,7 @@ export default function Whatsapp() {
                   ? toggleSelected(conversation.customerPhone)
                   : setOpenPhone(conversation.customerPhone)
               }
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              style={({ pressed }) => [styles.row, compact && styles.rowSmall, pressed && styles.rowPressed]}
             >
               {selectionMode ? (
                 <View
@@ -506,18 +508,18 @@ export default function Whatsapp() {
                   {selected.has(conversation.customerPhone) ? <Text style={styles.selectCheckmark}>✓</Text> : null}
                 </View>
               ) : null}
-              <Avatar label={displayName(conversation)} seed={conversation.customerPhone} />
+              <Avatar label={displayName(conversation)} seed={conversation.customerPhone} size={compact ? 32 : undefined} />
               <View style={styles.rowMain}>
                 <View style={styles.rowHead}>
-                  <Text style={styles.rowTitle} numberOfLines={1}>
+                  <Text style={[styles.rowTitle, compact && styles.rowTitleSmall]} numberOfLines={1}>
                     {displayName(conversation)}
                   </Text>
-                  <Text style={styles.rowTime}>
+                  <Text style={[styles.rowTime, compact && styles.rowTimeSmall]}>
                     {listTimeLabel(conversation.lastInboundAt ?? conversation.lastOutboundAt)}
                   </Text>
                 </View>
                 <View style={styles.rowBottomRow}>
-                  <Text style={styles.rowPreview} numberOfLines={1}>
+                  <Text style={[styles.rowPreview, compact && styles.rowPreviewSmall]} numberOfLines={1}>
                     {conversation.lastMessagePreview || (conversation.withinWindow ? 'No messages yet' : windowLabel(conversation))}
                   </Text>
                   {(conversation.unreadCount ?? 0) > 0 ? (
@@ -560,7 +562,7 @@ export default function Whatsapp() {
           accessibilityRole="button"
           accessibilityLabel="Start a conversation"
           onPress={() => setStartOpen(true)}
-          style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
+          style={({ pressed }) => [styles.fab, compact && styles.fabSmall, { bottom: spacing.lg }, pressed && styles.fabPressed]}
         >
           <Svg width={24} height={24} viewBox="0 0 448 512">
             <Path
@@ -602,20 +604,24 @@ function useMemoFilter(
 }
 
 function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  // Desktop is tighter than the phone's touch-sized layout.
+  const compact = useBreakpoint() !== 'phone';
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={[styles.chip, active && styles.chipActive]}
+      style={[styles.chip, compact && styles.chipSmall, active && styles.chipActive]}
     >
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+      <Text style={[styles.chipText, compact && styles.chipTextSmall, active && styles.chipTextActive]}>{label}</Text>
     </Pressable>
   );
 }
 
 function DateDivider({ label }: { label: string }) {
+  // Desktop is tighter than the phone's touch-sized layout.
+  const compact = useBreakpoint() !== 'phone';
   return (
-    <View style={styles.dateDividerRow}>
+    <View style={[styles.dateDividerRow, compact && styles.dateDividerRowSmall]}>
       <View style={styles.dateDividerPill}>
         <Text style={styles.dateDividerText}>{label}</Text>
       </View>
@@ -632,6 +638,8 @@ function StatusTicks({ status }: { status?: WhatsappMessage['status'] }) {
 }
 
 function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
+  // Desktop is tighter than the phone's touch-sized layout.
+  const compact = useBreakpoint() !== 'phone';
   const contentWidth = useContentWidth();
   const data = useApi(() => whatsapp.messages(phone), [phone]);
   // An open thread is the one place a delay is obvious, so it refreshes
@@ -718,13 +726,13 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={90}
     >
-      <View style={styles.threadHeader}>
+      <View style={[styles.threadHeader, compact && styles.threadHeaderSmall]}>
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to all chats" hitSlop={8}>
           <Text style={styles.back}>‹</Text>
         </Pressable>
-        <Avatar label={name} seed={phone} size={36} />
+        <Avatar label={name} seed={phone} size={compact ? 30 : 36} />
         <View style={styles.threadHeaderText}>
-          <Text style={styles.threadTitle} numberOfLines={1}>
+          <Text style={[styles.threadTitle, compact && styles.threadTitleSmall]} numberOfLines={1}>
             {name}
           </Text>
           <Text style={styles.threadSubtitle} numberOfLines={1}>
@@ -764,7 +772,7 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
       </ScrollView>
 
       {!canReplyFreely ? (
-        <View style={styles.windowNotice}>
+        <View style={[styles.windowNotice, compact && styles.windowNoticeSmall]}>
           <Text style={styles.windowNoticeText}>
             They haven’t written in the last 24 hours, so your business number can’t send this. Send
             opens your own WhatsApp with the message ready.
@@ -772,10 +780,10 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
         </View>
       ) : null}
 
-      <View style={styles.composer}>
+      <View style={[styles.composer, compact && styles.composerSmall]}>
         <TextInput
           ref={setInputNode}
-          style={styles.input}
+          style={[styles.input, compact && styles.inputSmall]}
           value={draft}
           onChangeText={setDraft}
           placeholder={canReplyFreely ? 'Message' : 'Message from my WhatsApp'}
@@ -789,7 +797,7 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
           onPress={send}
           disabled={draft.trim().length === 0}
           style={({ pressed }) => [
-            styles.sendBtn,
+            styles.sendBtn, compact && styles.sendBtnSmall,
             draft.trim().length === 0 && styles.sendBtnDisabled,
             pressed && styles.sendBtnPressed,
           ]}
@@ -802,18 +810,20 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
 }
 
 function Bubble({ message }: { message: WhatsappMessage }) {
+  // Desktop is tighter than the phone's touch-sized layout.
+  const compact = useBreakpoint() !== 'phone';
   const { user } = useAuth();
   const mine = message.direction === 'outbound';
   const author = whatsappSenderName(message, user?.name);
   return (
-    <View style={[styles.bubbleRow, mine ? styles.rowRight : styles.rowLeft]}>
-      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
+    <View style={[styles.bubbleRow, compact && styles.bubbleRowSmall, mine ? styles.rowRight : styles.rowLeft]}>
+      <View style={[styles.bubble, compact && styles.bubbleSmall, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
         {author ? (
           <Text style={styles.bubbleAuthor} numberOfLines={1}>
             {author}
           </Text>
         ) : null}
-        <Text style={styles.bubbleText}>{message.body}</Text>
+        <Text style={[styles.bubbleText, compact && styles.bubbleTextSmall]}>{message.body}</Text>
         <View style={styles.bubbleMetaRow}>
           {message.generated ? <Text style={styles.bubbleMeta}>assistant · </Text> : null}
           <Text style={styles.bubbleMeta}>{clockTime(message.sentAt ?? message.createdAt)}</Text>
@@ -1067,4 +1077,23 @@ const styles = StyleSheet.create({
   bulkDeleteBarDisabled: { opacity: 0.6 },
   bulkDeleteLabel: { ...type.body, fontSize: 15, fontWeight: '600', color: colors.danger },
   bulkDeleteLabelMuted: { color: colors.textMuted },
+
+  rowSmall: { paddingVertical: 6, paddingHorizontal: spacing.md, gap: spacing.sm },
+  rowTitleSmall: { fontSize: 13 },
+  rowPreviewSmall: { fontSize: 11 },
+  rowTimeSmall: { fontSize: 10 },
+  chipSmall: { paddingHorizontal: spacing.md, paddingVertical: 2 },
+  chipTextSmall: { fontSize: 11 },
+  fabSmall: { width: 42, height: 42, borderRadius: 13 },
+  searchPillSmall: { height: 32 },
+  threadHeaderSmall: { paddingVertical: 6 },
+  threadTitleSmall: { fontSize: 13 },
+  bubbleSmall: { maxWidth: '65%', paddingVertical: 6, paddingHorizontal: spacing.md, borderRadius: 12 },
+  bubbleTextSmall: { fontSize: 13, lineHeight: 18 },
+  bubbleRowSmall: { marginBottom: 4 },
+  dateDividerRowSmall: { marginVertical: 2 },
+  windowNoticeSmall: { paddingVertical: 6 },
+  composerSmall: { padding: spacing.sm },
+  inputSmall: { paddingVertical: spacing.sm, height: 36 },
+  sendBtnSmall: { width: 34, height: 34 },
 });
