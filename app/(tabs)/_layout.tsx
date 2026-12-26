@@ -55,18 +55,19 @@ export const NAV_GROUPS: {
 const HEADER_ROW_HEIGHT = 52;
 
 /**
- * The header every tab shares. It carries no page title and no shortcut
+ * The header every tab shares. It has no automatic page title and no shortcut
  * icons: the bottom bar (or the desktop rail) already says which section is
- * open. What it does carry is whatever a screen hands it through
- * `navigation.setOptions` — `headerTitle` is drawn centred (the Assistant's
- * Chat / Task history switch, Calls' Logs / Contacts switch) and
- * `headerRight` at the right edge. A screen that sets neither gets only the
- * strip that keeps its content clear of the phone's status bar.
+ * open. It carries only what a screen's options hand it — `headerLeft` at the
+ * left edge (Settings' title), `headerTitle` centred (the Assistant's Chat /
+ * Task history switch, Calls' Logs / Contacts switch) and `headerRight` at
+ * the right edge. A screen that sets none gets only the strip that keeps its
+ * content clear of the phone's status bar.
  */
 function AppHeader({
   options,
 }: {
   options: {
+    headerLeft?: unknown;
     headerTitle?: unknown;
     headerRight?: unknown;
   };
@@ -79,14 +80,23 @@ function AppHeader({
           tintColor: colors.text,
         })
       : null;
+  const left =
+    typeof options.headerLeft === 'function'
+      ? (options.headerLeft as (props: { tintColor?: string }) => React.ReactNode)({ tintColor: colors.text })
+      : null;
   const right =
     typeof options.headerRight === 'function'
       ? (options.headerRight as (props: { tintColor?: string }) => React.ReactNode)({ tintColor: colors.text })
       : null;
   return (
     <View style={{ backgroundColor: colors.page, paddingTop: insets.top }}>
-      {center || right ? (
+      {left || center || right ? (
         <View style={{ height: HEADER_ROW_HEIGHT, alignItems: 'center', justifyContent: 'center' }}>
+          {left ? (
+            <View style={{ position: 'absolute', left: spacing.lg, top: 0, bottom: 0, justifyContent: 'center' }}>
+              {left}
+            </View>
+          ) : null}
           {center}
           {right ? (
             <View style={{ position: 'absolute', right: spacing.sm, top: 0, bottom: 0, justifyContent: 'center' }}>
@@ -437,6 +447,11 @@ export default function TabsLayout() {
         name="settings"
         options={{
           title: 'Settings',
+          headerLeft: () => (
+            <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: '700', color: colors.text }}>
+              Settings
+            </Text>
+          ),
           tabBarIcon: ({ color, focused }) => <TabIcon glyph="⚙" color={color} focused={focused} />,
           href: Platform.OS !== 'web' ? null : undefined,
         }}
