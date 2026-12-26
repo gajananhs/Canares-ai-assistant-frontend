@@ -307,7 +307,12 @@ export default function Circle() {
             </View>
           </View>
         ) : (
-          <Button title="New group" variant="secondary" disabled={!overview?.friends.length} onPress={() => edit(null)} />
+          <>
+            {overview && !overview.friends.length ? (
+              <Body muted>You can make a group once a friend accepts your request.</Body>
+            ) : null}
+            <Button title="New group" variant="secondary" disabled={!overview?.friends.length} onPress={() => edit(null)} />
+          </>
         )}
       </Card>
 
