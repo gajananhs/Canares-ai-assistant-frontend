@@ -38,7 +38,7 @@ import {
 import { CallsMessages } from '../../src/components/CallsMessages';
 import { CallRecording } from '../../src/components/CallRecording';
 import { useApi } from '../../src/lib/useApi';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
 import { FAVOURITE_CONTACTS_KEY, storage, userScopedKey } from '../../src/lib/storage';
 import { needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
@@ -308,6 +308,8 @@ export default function Calls() {
    *  showing, the call log or the saved contacts (the Logs / Contacts switch
    *  in the header); `filter` narrows the call log to missed calls, from the
    *  header's ⋮ menu. */
+  // Desktop rows are tighter than the phone's touch-sized ones.
+  const compact = useBreakpoint() !== 'phone';
   const [tab, setTab] = useState<'calls' | 'messages' | 'contacts'>('calls');
   const [filter, setFilter] = useState<'all' | 'missed'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -876,7 +878,7 @@ export default function Calls() {
                 <React.Fragment key={id}>
                   {isFirstOfLetter ? (
                     <Text
-                      style={styles.letterHeader}
+                      style={[styles.letterHeader, compact && styles.letterHeaderSmall]}
                       onLayout={(e) => {
                         sectionOffsets.current[letter] = e.nativeEvent.layout.y;
                       }}
@@ -890,13 +892,13 @@ export default function Calls() {
                     onPress={() => setDetailContact(contact)}
                     onLongPress={(e) => openContactMenu(contact, e)}
                     delayLongPress={350}
-                    style={({ pressed }) => [styles.contactRow, pressed && styles.rowPressed]}
+                    style={({ pressed }) => [styles.contactRow, compact && styles.contactRowSmall, pressed && styles.rowPressed]}
                   >
-                    <View style={[styles.avatar, { backgroundColor: avatarColorsFor(contact.name).bg }]}>
-                      <Text style={styles.avatarText}>{(contact.name || '?').trim().charAt(0).toUpperCase()}</Text>
+                    <View style={[styles.avatar, compact && styles.avatarSmall, { backgroundColor: avatarColorsFor(contact.name).bg }]}>
+                      <Text style={[styles.avatarText, compact && styles.avatarTextSmall]}>{(contact.name || '?').trim().charAt(0).toUpperCase()}</Text>
                     </View>
-                    <View style={styles.contactMain}>
-                      <Text style={styles.contactName} numberOfLines={1}>
+                    <View style={[styles.contactMain, compact && styles.contactMainSmall]}>
+                      <Text style={[styles.contactName, compact && styles.contactNameSmall]} numberOfLines={1}>
                         {contact.name}
                       </Text>
                     </View>
@@ -941,9 +943,9 @@ export default function Calls() {
             accessibilityRole="button"
             accessibilityLabel="New contact"
             onPress={() => setContactDialogOpen(true)}
-            style={({ pressed }) => [styles.contactFab, pressed && styles.contactFabPressed]}
+            style={({ pressed }) => [styles.contactFab, compact && styles.contactFabSmall, pressed && styles.contactFabPressed]}
           >
-            <PlusIcon size={30} color="#FFFFFF" />
+            <PlusIcon size={compact ? 22 : 30} color="#FFFFFF" />
           </Pressable>
         ) : null}
 
@@ -1482,6 +1484,13 @@ export default function Calls() {
 const styles = StyleSheet.create({
   contactMain: { flex: 1, minHeight: 72, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
   contactName: { fontSize: 18, color: colors.text },
+  contactMainSmall: { minHeight: 46 },
+  contactNameSmall: { fontSize: 14 },
+  contactRowSmall: { gap: spacing.md },
+  avatarSmall: { width: 32, height: 32, borderRadius: 16 },
+  avatarTextSmall: { fontSize: 14 },
+  letterHeaderSmall: { fontSize: 13, paddingTop: spacing.sm, paddingBottom: 0 },
+  contactFabSmall: { width: 46, height: 46, borderRadius: 23 },
   emptyLog: { ...type.small, color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.xl },
   root: { flex: 1, backgroundColor: colors.page },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 168, maxWidth: 720, width: '100%', alignSelf: 'center' },
