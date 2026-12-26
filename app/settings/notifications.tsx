@@ -41,6 +41,7 @@ interface NotificationPreferences {
   reminderEnabled?: boolean;
   calendarEnabled?: boolean;
   callEnabled?: boolean;
+  whatsappEnabled?: boolean;
   soundEnabled?: boolean;
   vibrationEnabled?: boolean;
   quietHoursStart?: string | null;
@@ -356,6 +357,12 @@ export default function NotificationsSettings() {
           label="Call notifications"
           value={prefs?.callEnabled !== false}
           onValueChange={(v) => handleToggle('callEnabled', v)}
+        />
+        <SettingsToggle
+          icon={<BellIcon size={20} />}
+          label="WhatsApp reminders, bills and events"
+          value={prefs?.whatsappEnabled !== false}
+          onValueChange={(v) => handleToggle('whatsappEnabled', v)}
         />
         <SettingsToggle
           icon={<VolumeIcon size={20} />}
