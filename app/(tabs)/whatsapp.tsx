@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   RefreshControl,
@@ -657,6 +658,16 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
     const body = draftRef.current.trim();
     if (!body || sending) return;
     setError(null);
+    // The business number may not send typed text now; the person's own WhatsApp can.
+    if (!canReplyFreely) {
+      try {
+        await Linking.openURL(`https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(body)}`);
+        setDraft('');
+      } catch {
+        setError('Could not open WhatsApp.');
+      }
+      return;
+    }
     setSending(true);
     try {
       await whatsapp.send({ to: phone, body });
@@ -672,7 +683,7 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
     } finally {
       setSending(false);
     }
-  }, [data, phone, sending]);
+  }, [canReplyFreely, data, phone, sending]);
 
   useEffect(() => {
     sendRef.current = send;
@@ -755,8 +766,8 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
       {!canReplyFreely ? (
         <View style={styles.windowNotice}>
           <Text style={styles.windowNoticeText}>
-            More than 24 hours since they last wrote. WhatsApp only allows an approved template
-            now — a plain message will be refused.
+            They haven’t written in the last 24 hours, so your business number can’t send this. Send
+            opens your own WhatsApp with the message ready.
           </Text>
         </View>
       ) : null}
@@ -767,20 +778,19 @@ function Thread({ phone, onBack }: { phone: string; onBack: () => void }) {
           style={styles.input}
           value={draft}
           onChangeText={setDraft}
-          placeholder={canReplyFreely ? 'Message' : 'Template required'}
+          placeholder={canReplyFreely ? 'Message' : 'Message from my WhatsApp'}
           placeholderTextColor={colors.textMuted}
-          editable={canReplyFreely}
           multiline
           maxLength={4096}
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Send"
+          accessibilityLabel={canReplyFreely ? 'Send' : 'Send from my WhatsApp'}
           onPress={send}
-          disabled={!canReplyFreely || draft.trim().length === 0}
+          disabled={draft.trim().length === 0}
           style={({ pressed }) => [
             styles.sendBtn,
-            (!canReplyFreely || draft.trim().length === 0) && styles.sendBtnDisabled,
+            draft.trim().length === 0 && styles.sendBtnDisabled,
             pressed && styles.sendBtnPressed,
           ]}
         >
