@@ -35,6 +35,7 @@ import {
   SegmentedToggle,
   WhatsAppIcon,
 } from '../../src/components/ui';
+import { CallsMessages } from '../../src/components/CallsMessages';
 import { CallRecording } from '../../src/components/CallRecording';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -314,7 +315,7 @@ export default function Calls() {
    *  showing, the call log or the saved contacts (the Logs / Contacts switch
    *  in the header); `filter` narrows the call log to missed calls, from the
    *  header's ⋮ menu. */
-  const [tab, setTab] = useState<'calls' | 'contacts'>('calls');
+  const [tab, setTab] = useState<'calls' | 'messages' | 'contacts'>('calls');
   const [filter, setFilter] = useState<'all' | 'missed'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -361,6 +362,7 @@ export default function Calls() {
           <SegmentedToggle
             options={[
               { value: 'calls', label: 'Logs' },
+              { value: 'messages', label: 'Message' },
               { value: 'contacts', label: 'Contacts' },
             ]}
             value={tab}
@@ -371,7 +373,8 @@ export default function Calls() {
           />
         ),
       headerRight: () =>
-        searchOpen ? null : (
+        // The Message tab draws its own title, search and bell.
+        searchOpen || tab === 'messages' ? null : (
           <View style={styles.headerActions}>
             <Pressable
               accessibilityRole="button"
@@ -801,6 +804,9 @@ export default function Calls() {
 
   return (
     <View style={styles.root}>
+      {tab === 'messages' ? (
+        <CallsMessages contacts={data.data?.contacts ?? []} maxWidth={contentWidth} />
+      ) : (
       <View style={styles.body}>
         <ScrollView
           ref={scrollRef}
@@ -1002,6 +1008,7 @@ export default function Calls() {
           <DialpadGlyph color={colors.blue500} />
         </Pressable>
       </View>
+      )}
 
       {/* The header's ⋮ menu: narrowing the call log to missed calls, and
           trying the call assistant. */}
