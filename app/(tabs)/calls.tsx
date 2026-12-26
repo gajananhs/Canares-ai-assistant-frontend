@@ -244,18 +244,13 @@ function contactNameFor(number: string, contacts: Contact[]): string {
 
 /** The letters shown on the alphabetical index rail beside the contacts
  *  list, "#" first for anything that doesn't start with a letter. */
-const CONTACT_INDEX_LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+const CONTACT_INDEX_LETTERS = ['☆', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), '#'];
 
-/** A handful of tinted pairs (background + matching text color), cycled by
- *  a stable hash of the contact's name so the same contact always lands on
- *  the same color, and a short contact list still shows some variety
- *  rather than every avatar being identical. */
+/** Solid colours with a white initial, as a phone's own Contacts app draws them.
+ *  A stable hash of the name keeps each contact on one colour. */
 const AVATAR_PALETTE: { bg: string; fg: string }[] = [
-  { bg: colors.blue100, fg: colors.blue500 },
-  { bg: colors.successSoft, fg: colors.successText },
-  { bg: colors.warningSoft, fg: colors.warningText },
-  { bg: colors.dangerSoft, fg: colors.dangerText },
-];
+  '#E58F45', '#5C94E6', '#4CBB5B', '#3BBD8F', '#3AAEBF', '#45AAE6', '#B675E6', '#E66F65',
+].map((bg) => ({ bg, fg: '#FFFFFF' }));
 
 function avatarColorsFor(name: string): { bg: string; fg: string } {
   const trimmed = name.trim();
@@ -795,10 +790,14 @@ export default function Calls() {
   // Sorted and grouped by first letter, A-Z-app style, so the index rail
   // beside the list and the section headers above each run of names agree
   // on exactly where every contact sits.
-  const sortedContacts = [...visibleContacts].sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+  // Favourites come first under the star, then A to Z, then everything else under "#".
+  const groupFor = (c: Contact) => (favouriteIds.has(entityId(c) || '') ? '☆' : indexLetterFor(c.name));
+  const sortedContacts = [...visibleContacts].sort(
+    (a, b) =>
+      CONTACT_INDEX_LETTERS.indexOf(groupFor(a)) - CONTACT_INDEX_LETTERS.indexOf(groupFor(b)) ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
   );
-  const contactLetters = Array.from(new Set(sortedContacts.map((c) => indexLetterFor(c.name))));
+  const contactLetters = Array.from(new Set(sortedContacts.map(groupFor)));
 
   return (
     <View style={styles.root}>
@@ -871,10 +870,8 @@ export default function Calls() {
           ) : (
             sortedContacts.map((contact, i) => {
               const id = entityId(contact) || String(i);
-              const calling = placingCall === contact.phoneNumber;
-              const letter = indexLetterFor(contact.name);
-              const isFirstOfLetter = i === 0 || indexLetterFor(sortedContacts[i - 1].name) !== letter;
-              const avatarColors = avatarColorsFor(contact.name);
+              const letter = groupFor(contact);
+              const isFirstOfLetter = i === 0 || groupFor(sortedContacts[i - 1]) !== letter;
               return (
                 <React.Fragment key={id}>
                   {isFirstOfLetter ? (
@@ -895,34 +892,13 @@ export default function Calls() {
                     delayLongPress={350}
                     style={({ pressed }) => [styles.contactRow, pressed && styles.rowPressed]}
                   >
-                    <View style={[styles.avatar, { backgroundColor: avatarColors.bg }]}>
-                      <Text style={[styles.avatarText, { color: avatarColors.fg }]}>
-                        {(contact.name || '?').trim().charAt(0).toUpperCase()}
-                      </Text>
+                    <View style={[styles.avatar, { backgroundColor: avatarColorsFor(contact.name).bg }]}>
+                      <Text style={styles.avatarText}>{(contact.name || '?').trim().charAt(0).toUpperCase()}</Text>
                     </View>
-                    <View style={[styles.callMain, i < sortedContacts.length - 1 && styles.rowDivider]}>
-                      <View style={styles.callText}>
-                        <Text style={styles.callName} numberOfLines={1}>
-                          {contact.name}
-                        </Text>
-                        <Text style={styles.callSub} numberOfLines={1}>
-                          {contact.phoneNumber}
-                        </Text>
-                      </View>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Call ${contact.name}`}
-                        disabled={calling}
-                        onPress={() => placeCall(contact.phoneNumber, id)}
-                        hitSlop={6}
-                        style={({ pressed }) => [styles.contactCall, pressed && styles.rowPressed]}
-                      >
-                        {calling ? (
-                          <ActivityIndicator size="small" color={colors.success} />
-                        ) : (
-                          <PhoneIcon size={18} color={colors.success} />
-                        )}
-                      </Pressable>
+                    <View style={styles.contactMain}>
+                      <Text style={styles.contactName} numberOfLines={1}>
+                        {contact.name}
+                      </Text>
                     </View>
                   </Pressable>
                 </React.Fragment>
@@ -967,18 +943,20 @@ export default function Calls() {
             onPress={() => setContactDialogOpen(true)}
             style={({ pressed }) => [styles.contactFab, pressed && styles.contactFabPressed]}
           >
-            <PlusIcon size={24} color={colors.blue500} />
+            <PlusIcon size={30} color="#FFFFFF" />
           </Pressable>
         ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Dial a number"
-          onPress={() => setDialOpen(true)}
-          style={({ pressed }) => [styles.dialFab, pressed && styles.dialFabPressed]}
-        >
-          <DialpadGlyph color={colors.blue500} />
-        </Pressable>
+        {tab === 'calls' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Dial a number"
+            onPress={() => setDialOpen(true)}
+            style={({ pressed }) => [styles.dialFab, pressed && styles.dialFabPressed]}
+          >
+            <DialpadGlyph color={colors.blue500} />
+          </Pressable>
+        ) : null}
       </View>
       )}
 
@@ -1502,6 +1480,8 @@ export default function Calls() {
 }
 
 const styles = StyleSheet.create({
+  contactMain: { flex: 1, minHeight: 72, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  contactName: { fontSize: 18, color: colors.text },
   emptyLog: { ...type.small, color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.xl },
   root: { flex: 1, backgroundColor: colors.page },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 168, maxWidth: 720, width: '100%', alignSelf: 'center' },
@@ -1592,20 +1572,12 @@ const styles = StyleSheet.create({
   infoButtonGlyph: { fontSize: 13, lineHeight: 16, color: colors.text, fontWeight: '700' },
   /** A quiet heading between the call log and the text messages below it. */
   sectionLabel: { ...type.label, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.xs },
-  contactRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
-    backgroundColor: colors.blue100,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { fontSize: 16, fontWeight: '600', color: colors.blue500 },
-  contactCall: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  contactRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  avatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 21, color: '#FFFFFF' },
   /** A bold section divider above the first contact of each letter, the
    *  same role the "A" / "B" headers play in a phone's own Contacts app. */
-  letterHeader: { ...type.h2, fontSize: 15, fontWeight: '700', color: colors.text, marginTop: spacing.md, marginBottom: spacing.xs },
+  letterHeader: { fontSize: 16, fontWeight: '500', color: colors.text, paddingTop: spacing.md, paddingBottom: spacing.xs },
   /** The fixed A-Z strip along the right edge of the contacts list —
    *  letters with no contact are shown muted (not pressable) rather than
    *  left out, so the strip is always the same familiar full alphabet. */
@@ -1618,8 +1590,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   indexRailItem: { paddingVertical: 1, paddingHorizontal: 4 },
-  indexRailLetter: { fontSize: 10.5, lineHeight: 12, fontWeight: '700', color: colors.blue500 },
-  indexRailLetterMuted: { color: colors.border },
+  indexRailLetter: { fontSize: 11, lineHeight: 13, color: colors.textMuted },
+  indexRailLetterMuted: { opacity: 0.6 },
   /** The New Contact screen — a full page, not a card over the list, so it
    *  reads the same way a phone's own "New contact" screen does. */
   contactSheet: { flex: 1, backgroundColor: colors.page },
@@ -1696,16 +1668,16 @@ const styles = StyleSheet.create({
   contactFab: {
     position: 'absolute',
     right: spacing.lg,
-    bottom: spacing.lg + (58 + spacing.md) * 2,
-    width: 58,
-    height: 58,
-    borderRadius: 18,
-    backgroundColor: colors.blue100,
+    bottom: spacing.lg,
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: '#00C013',
     alignItems: 'center',
     justifyContent: 'center',
     ...shadow.soft,
   },
-  contactFabPressed: { backgroundColor: colors.blue200 },
+  contactFabPressed: { backgroundColor: '#00A310' },
   dialFab: {
     position: 'absolute',
     right: spacing.lg,
