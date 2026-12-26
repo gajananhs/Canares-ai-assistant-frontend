@@ -1,143 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Circle as Dot, Path } from 'react-native-svg';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { broadcasts, circle } from '../../src/api/endpoints';
 import { useAuth } from '../../src/auth/AuthContext';
-import type { CircleGroup, CircleItemType, CircleOverview } from '../../src/api/types';
-import { ContactsSend } from '../../src/components/ContactsSend';
+import type { CircleOverview } from '../../src/api/types';
+import { CircleGroups } from '../../src/components/CircleGroups';
 import { Text, TextInput } from '../../src/components/Text';
-import { Body, Button, Card, ErrorNote, Field, H2, Loading } from '../../src/components/ui';
+import { Body, Button, Card, ErrorNote, Loading } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, shadow, spacing, type } from '../../src/theme';
-
-const ITEM_TYPES: { value: CircleItemType; label: string }[] = [
-  { value: 'reminder', label: 'Reminder' },
-  { value: 'call', label: 'Call' },
-  { value: 'event', label: 'Event' },
-  { value: 'task', label: 'Task' },
-];
-
-const WHEN = [
-  { value: 'now', label: 'Now' },
-  { value: '15', label: 'In 15 min' },
-  { value: '60', label: 'In 1 hour' },
-  { value: 'pick', label: 'Pick time' },
-] as const;
-type When = (typeof WHEN)[number]['value'];
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** "2026-12-26" and "13:00" in the phone's own time zone, as an ISO instant; null if not a real time. */
-function toInstant(date: string, time: string): string | null {
-  const d = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(date.trim());
-  const t = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
-  if (!d || !t) return null;
-  const [year, month, day, hour, minute] = [d[1], d[2], d[3], t[1], t[2]].map(Number);
-  const at = new Date(year, month - 1, day, hour, minute);
-  const real = at.getMonth() === month - 1 && at.getDate() === day && hour < 24 && minute < 60;
-  return real ? at.toISOString() : null;
-}
-
-function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={[styles.chip, active && styles.chipActive]}
-    >
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-/** Writes one item for every member of a group. */
-function SendForm({ group, onClose }: { group: CircleGroup; onClose: () => void }) {
-  const today = new Date();
-  const [title, setTitle] = useState('');
-  const [types, setTypes] = useState<CircleItemType[]>(['reminder']);
-  const [when, setWhen] = useState<When>('15');
-  const [date, setDate] = useState(`${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`);
-  const [time, setTime] = useState('');
-  const [includeMe, setIncludeMe] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<string | null>(null);
-
-  const toggle = (value: CircleItemType) =>
-    setTypes((now) => (now.includes(value) ? now.filter((v) => v !== value) : [...now, value]));
-
-  async function send() {
-    setError(null);
-    setOutcome(null);
-    if (!title.trim()) return setError('Write what it is about.');
-    if (!types.length) return setError('Choose at least one: reminder, call, event or task.');
-    let at: string | null = null;
-    if (when === 'pick') {
-      at = toInstant(date, time);
-      if (!at) return setError('Enter the date as YYYY-MM-DD and the time as HH:mm, like 13:00.');
-    } else if (when !== 'now') {
-      at = new Date(Date.now() + Number(when) * 60_000).toISOString();
-    } else if (types.includes('event')) {
-      return setError('An event needs a time. Choose one other than Now.');
-    }
-    setBusy(true);
-    try {
-      const { results } = await circle.send(group.id, { title: title.trim(), types, at, includeMe });
-      const failed = results.filter((r) => !r.ok);
-      setOutcome(
-        failed.length
-          ? `Sent to ${results.length - failed.length} of ${results.length}. ${failed.map((r) => `${r.name}: ${r.errors.join(', ')}`).join('. ')}`
-          : `Sent to all ${results.length}.`
-      );
-      if (!failed.length) setTitle('');
-    } catch (err) {
-      setError(friendlyError(err, 'Could not send it. Try again.'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <View style={styles.form}>
-      <Field label="What is it about?" value={title} onChangeText={setTitle} placeholder="Review meeting, 1st floor" />
-      <View style={styles.chips}>
-        {ITEM_TYPES.map((t) => (
-          <Chip key={t.value} label={t.label} active={types.includes(t.value)} onPress={() => toggle(t.value)} />
-        ))}
-      </View>
-      <View style={styles.chips}>
-        {WHEN.map((w) => (
-          <Chip key={w.value} label={w.label} active={when === w.value} onPress={() => setWhen(w.value)} />
-        ))}
-      </View>
-      {when === 'pick' ? (
-        <View style={styles.row}>
-          <View style={styles.grow}>
-            <Field label="Date" value={date} onChangeText={setDate} placeholder="2026-12-26" />
-          </View>
-          <View style={styles.grow}>
-            <Field label="Time (24-hour)" value={time} onChangeText={setTime} placeholder="13:00" />
-          </View>
-        </View>
-      ) : null}
-      <View style={styles.chips}>
-        <Chip label="Send to me too" active={includeMe} onPress={() => setIncludeMe((v) => !v)} />
-      </View>
-      {types.includes('call') ? <Body muted>Each member is phoned at that time and hears the message.</Body> : null}
-      <ErrorNote message={error} />
-      {outcome ? <Body>{outcome}</Body> : null}
-      <View style={styles.row}>
-        <Button title="Send to group" size="small" loading={busy} onPress={() => void send()} />
-        <Button title="Close" variant="ghost" size="small" onPress={onClose} />
-      </View>
-    </View>
-  );
-}
 
 type Tab = 'suggestion' | 'connection' | 'groups';
 
@@ -225,11 +100,7 @@ export default function Circle() {
   const [error, setError] = useState<string | null>(null);
   /** The button that has been pressed once and needs a second press. */
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [sendingTo, setSendingTo] = useState<string | null>(null);
-  /** The group being made ('new') or edited (its id). */
-  const [editing, setEditing] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [allInvites, setAllInvites] = useState(false);
   const [allFriends, setAllFriends] = useState(false);
   const [openFriend, setOpenFriend] = useState<string | null>(null);
@@ -248,6 +119,13 @@ export default function Circle() {
     setHidden(next);
     AsyncStorage.setItem(hiddenKey, JSON.stringify(next)).catch(() => {});
   }
+
+  // A group's chat brings its own header, so the screen hides its one.
+  const navigation = useNavigation();
+  const chatOpen = tab === 'groups' && openGroup !== null;
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: !chatOpen });
+  }, [navigation, chatOpen]);
 
   useFocusEffect(
     useCallback(() => {
@@ -268,21 +146,6 @@ export default function Circle() {
       return false;
     } finally {
       setBusy(null);
-    }
-  }
-
-  function edit(group: CircleGroup | null) {
-    setEditing(group?.id ?? 'new');
-    setName(group?.name ?? '');
-    setChosen(group?.members.map((m) => m.userId) ?? []);
-    setSendingTo(null);
-  }
-
-  async function saveGroup() {
-    if (!name.trim() || !chosen.length) return setError('Name the group and choose at least one friend.');
-    const input = { name: name.trim(), memberIds: chosen };
-    if (await run('group', () => (editing === 'new' ? circle.createGroup(input) : circle.updateGroup(editing!, input)))) {
-      setEditing(null);
     }
   }
 
@@ -343,6 +206,29 @@ export default function Circle() {
     </Pressable>
   );
 
+  const switcher = (
+    <View style={styles.segments}>
+      {segment('suggestion', 'Suggestion')}
+      {segment('connection', overview?.incoming.length ? `Your Connection (${overview.incoming.length})` : 'Your Connection')}
+      {segment('groups', 'Groups')}
+    </View>
+  );
+
+  if (tab === 'groups') {
+    return (
+      <View style={styles.root}>
+        <CircleGroups
+          overview={overview}
+          onChange={data.setData}
+          openId={openGroup}
+          onOpen={setOpenGroup}
+          header={<View style={styles.groupsSwitch}>{switcher}</View>}
+          maxWidth={contentWidth}
+        />
+      </View>
+    );
+  }
+
   return (
     <ScrollView
       style={styles.root}
@@ -366,11 +252,7 @@ export default function Circle() {
         ) : null}
       </View>
 
-      <View style={styles.segments}>
-        {segment('suggestion', 'Suggestion')}
-        {segment('connection', overview?.incoming.length ? `Your Connection (${overview.incoming.length})` : 'Your Connection')}
-        {segment('groups', 'Groups')}
-      </View>
+      {switcher}
 
       <ErrorNote message={error ?? data.error ?? contacts.error} />
 
@@ -482,69 +364,12 @@ export default function Circle() {
         </>
       ) : null}
 
-      {tab === 'groups' ? (
-        <>
-          <Card>
-            <H2>Groups</H2>
-            {overview?.groups.length === 0 && editing === null ? (
-              <Body muted>Make a group of friends to remind, call or assign all of them at once.</Body>
-            ) : null}
-            {overview?.groups.map((g) => (
-              <View key={g.id} style={styles.group}>
-                <Text style={styles.name}>{g.name}</Text>
-                <Text style={styles.meta}>{g.members.map((m) => m.name).join(', ') || 'No members'}</Text>
-                <View style={styles.row}>
-                  <Button
-                    title="Send"
-                    size="small"
-                    disabled={!g.members.length}
-                    onPress={() => {
-                      setSendingTo(g.id);
-                      setEditing(null);
-                    }}
-                  />
-                  <Button title="Edit" variant="link" onPress={() => edit(g)} />
-                  {twoStep(g.id, 'Delete', 'Tap to delete', () => circle.deleteGroup(g.id))}
-                </View>
-                {sendingTo === g.id ? <SendForm group={g} onClose={() => setSendingTo(null)} /> : null}
-              </View>
-            ))}
-            {editing !== null ? (
-              <View style={styles.form}>
-                <Field label="Group name" value={name} onChangeText={setName} placeholder="Sales team" />
-                <View style={styles.chips}>
-                  {overview?.friends.map((f) => (
-                    <Chip
-                      key={f.userId}
-                      label={f.name}
-                      active={chosen.includes(f.userId)}
-                      onPress={() => setChosen((now) => (now.includes(f.userId) ? now.filter((id) => id !== f.userId) : [...now, f.userId]))}
-                    />
-                  ))}
-                </View>
-                <View style={styles.row}>
-                  <Button title="Save group" size="small" loading={busy === 'group'} onPress={() => void saveGroup()} />
-                  <Button title="Cancel" variant="ghost" size="small" onPress={() => setEditing(null)} />
-                </View>
-              </View>
-            ) : (
-              <>
-                {overview && !overview.friends.length ? (
-                  <Body muted>You can make a group once a friend accepts your request.</Body>
-                ) : null}
-                <Button title="New group" variant="secondary" disabled={!overview?.friends.length} onPress={() => edit(null)} />
-              </>
-            )}
-          </Card>
-
-          <ContactsSend />
-        </>
-      ) : null}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  groupsSwitch: { marginBottom: spacing.lg },
   root: { flex: 1, backgroundColor: colors.page },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
   who: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -571,22 +396,7 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.5 },
   empty: { ...type.small, color: colors.textMuted, paddingVertical: spacing.md },
   content: { padding: spacing.lg, gap: spacing.lg, width: '100%', alignSelf: 'center', paddingBottom: spacing.xl },
-  group: { paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.sm },
   grow: { flex: 1, minWidth: 0 },
   name: { ...type.body, color: colors.text, fontWeight: '600' },
   meta: { ...type.small, color: colors.textMuted },
-  form: { gap: spacing.sm, marginTop: spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  chipActive: { backgroundColor: colors.blue100, borderColor: colors.blue100 },
-  chipText: { ...type.small, color: colors.textMuted },
-  chipTextActive: { color: colors.text, fontWeight: '700' },
 });

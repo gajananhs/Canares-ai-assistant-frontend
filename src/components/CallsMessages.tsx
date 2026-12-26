@@ -24,9 +24,9 @@ import { usePoll } from '../lib/usePoll';
 import { colors } from '../theme';
 import { Text, TextInput } from './Text';
 
-const PURPLE = '#6361D9';
-const INK = '#1C1D2B';
-const GREY = '#9A9BA8';
+export const PURPLE = '#6361D9';
+export const INK = '#1C1D2B';
+export const GREY = '#9A9BA8';
 const SOFT = '#ECEDF3';
 const AVATARS = ['#E58E9B', '#21C4CC', '#3FA99F', '#D58A45', '#1F6FBF', '#C77BA8', '#7B76D9'];
 
@@ -67,7 +67,7 @@ const PATHS: Record<IconName, string> = {
   more: 'M12 6h.01M12 12h.01M12 18h.01',
   send: 'M21 3L3 10l7 3 3 7 8-17zM10 13l5-5',
 };
-function Icon({ name, size = 20, color = INK }: { name: IconName; size?: number; color?: string }) {
+export function Icon({ name, size = 20, color = INK }: { name: IconName; size?: number; color?: string }) {
   const line = { stroke: color, strokeWidth: name === 'more' ? 3 : 1.8, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
@@ -77,7 +77,7 @@ function Icon({ name, size = 20, color = INK }: { name: IconName; size?: number;
   );
 }
 
-function Avatar({ name, size }: { name: string; size: number }) {
+export function Avatar({ name, size }: { name: string; size: number }) {
   const color = AVATARS[[...name].reduce((sum, c) => sum + c.charCodeAt(0), 0) % AVATARS.length];
   const words = name.replace(/[^\p{L}\p{N}\s]/gu, '').split(/\s+/).filter(Boolean);
   const initials = /^\+?\d/.test(name)
@@ -90,7 +90,7 @@ function Avatar({ name, size }: { name: string; size: number }) {
   );
 }
 
-function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+export function RoundButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.roundButton}>
       <Icon name={icon} />
@@ -467,6 +467,8 @@ function Thread({
     </KeyboardAvoidingView>
   );
 }
+
+export const messageStyles = () => styles;
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
