@@ -4,7 +4,6 @@ import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
-import { useAuth } from '../../src/auth/AuthContext';
 import { SETTINGS_WIDTH } from '../../src/components/SettingsCommon';
 import { colors, radius, spacing, type } from '../../src/theme';
 
@@ -78,13 +77,7 @@ function SettingsRow({ item, isLast, onPress }: { item: SettingsItem; isLast: bo
 }
 
 export default function Settings() {
-  const { signOut, busy } = useAuth();
   const router = useRouter();
-
-  async function handleSignOut() {
-    await signOut();
-    router.replace('/(auth)/login');
-  }
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: SETTINGS_WIDTH }]}>
@@ -100,17 +93,6 @@ export default function Settings() {
           ))}
         </View>
       ))}
-
-      <View style={styles.group}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void handleSignOut()}
-          disabled={busy}
-          style={({ pressed }) => [styles.signOutRow, pressed && styles.rowPressed]}
-        >
-          <Text style={styles.signOutText}>{busy ? 'Signing out…' : 'Sign out'}</Text>
-        </Pressable>
-      </View>
 
       <View style={{ height: spacing.xl }} />
     </ScrollView>
@@ -146,10 +128,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rowLabel: { ...type.body, color: colors.text, flex: 1 },
-  signOutRow: {
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    alignItems: 'center',
-  },
-  signOutText: { ...type.body, color: colors.danger, fontWeight: '600' },
 });
