@@ -66,6 +66,8 @@ export interface PersonalCallStatus {
   /** The assistant's own number: callers are rung back from it, and it is where
    *  the carrier's "forward when busy" should point. Null until one is set up. */
   assistantNumber: string | null;
+  /** Where call-backs come from; absent on an older server. */
+  callbackNumber?: string | null;
   callingConfigured: boolean;
   device: { label: string | null; platform: string; registeredAt: string | null; lastEventAt: string | null } | null;
   recentEvents: PersonalCallEvent[];

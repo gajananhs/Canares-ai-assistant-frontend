@@ -103,15 +103,44 @@ function describeEvent(event: PersonalCallEvent): string {
   }
 }
 
-/** The network codes that divert a declined ("busy") call, for a 10-digit Indian number. */
-function divertCodes(assistantNumber: string | null): { national: string; standard: string; jio: string } | null {
+/**
+ * The network codes that forward a call, for an Indian assistant number: when
+ * the person declines it ("busy"), or lets it ring out ("no reply").
+ */
+function divertCodes(assistantNumber: string | null) {
   const digits = (assistantNumber ?? '').replace(/[^0-9]/g, '');
   if (!assistantNumber?.startsWith('+91') || digits.length !== 12) return null;
-  const national = digits.slice(2);
-  return { national, standard: `**67*${national}#`, jio: `*405*${national}` };
+  // With the leading 0, which a landline (080, 022) number needs and a mobile accepts.
+  const national = `0${digits.slice(2)}`;
+  return {
+    declined: { standard: `**67*${national}#`, jio: `*405*${national}`, off: '##67#  (Jio: *406)' },
+    missed: { standard: `**61*${national}#`, jio: `*403*${national}`, off: '##61#  (Jio: *404)' },
+  };
 }
 
 const dial = (code: string) => Linking.openURL(`tel:${encodeURIComponent(code)}`);
+
+/** "Or answer on the same call": the codes for one kind of forwarding. */
+function ForwardCodes({ codes, when }: { codes: { standard: string; jio: string; off: string }; when: string }) {
+  return (
+    <>
+      <Body muted>
+        Your mobile network can pass {when} straight to your assistant, so the caller never hangs up. Dial the code for
+        your network once from the phone with your SIM. The assistant then skips the call-back for any call that
+        reached it this way.
+      </Body>
+      <Row label="Airtel, Vi, BSNL" value={codes.standard} />
+      <Row label="Jio" value={codes.jio} />
+      <Row label="To turn it off" value={codes.off} />
+      {Platform.OS !== 'web' ? (
+        <View style={styles.inline}>
+          <Button title="Dial Airtel / Vi / BSNL code" variant="secondary" size="small" onPress={() => void dial(codes.standard)} />
+          <Button title="Dial Jio code" variant="secondary" size="small" onPress={() => void dial(codes.jio)} />
+        </View>
+      ) : null}
+    </>
+  );
+}
 
 export default function CallCoverSettings() {
   const contentWidth = useContentWidth();
@@ -253,12 +282,12 @@ export default function CallCoverSettings() {
           <View style={styles.gap}>
             <Pill text="Assistant has no phone number yet" tone="warn" />
             <Body muted>
-              Calling people back needs a Twilio number on the server (TWILIO_PHONE_NUMBER, or a number assigned to
-              this account). Until then missed calls are recorded here but nobody is called.
+              Calling people back needs a Plivo number on the server (PLIVO_AUTH_ID, PLIVO_AUTH_TOKEN and
+              PLIVO_PHONE_NUMBER) or a Twilio one. Until then missed calls are recorded here but nobody is called.
             </Body>
           </View>
-        ) : status?.assistantNumber ? (
-          <Row label="Assistant calls from" value={status.assistantNumber} />
+        ) : status?.callbackNumber ?? status?.assistantNumber ? (
+          <Row label="Assistant calls back from" value={status.callbackNumber ?? status.assistantNumber ?? ''} />
         ) : null}
       </Card>
 
@@ -283,6 +312,13 @@ export default function CallCoverSettings() {
           Gives you time to ring them back yourself. If you do, or you answer when they try again, the assistant
           doesn&rsquo;t call.
         </Body>
+        {codes ? (
+          <>
+            <View style={styles.divider} />
+            <Text style={styles.subheading}>Or answer on the same call</Text>
+            <ForwardCodes codes={codes.missed} when="an unanswered call" />
+          </>
+        ) : null}
       </Card>
 
       <Card>
@@ -302,28 +338,13 @@ export default function CallCoverSettings() {
         <View style={styles.divider} />
         <Text style={styles.subheading}>Or answer on the same call</Text>
         {codes ? (
-          <>
-            <Body muted>
-              Your mobile network can pass a declined call straight to your assistant, so the caller never hangs up.
-              Dial the code for your network once from the phone with your SIM. The assistant then skips the
-              call-back for any call that reached it this way.
-            </Body>
-            <Row label="Airtel, Vi, BSNL" value={codes.standard} />
-            <Row label="Jio" value={codes.jio} />
-            <Row label="To turn it off" value="##67#  (Jio: *406)" />
-            {Platform.OS !== 'web' ? (
-              <View style={styles.inline}>
-                <Button title="Dial Airtel / Vi / BSNL code" variant="secondary" size="small" onPress={() => void dial(codes.standard)} />
-                <Button title="Dial Jio code" variant="secondary" size="small" onPress={() => void dial(codes.jio)} />
-              </View>
-            ) : null}
-          </>
+          <ForwardCodes codes={codes.declined} when="a declined call" />
         ) : (
           <Body muted>
             Mobile networks in India divert calls to a 10-digit Indian number.{' '}
             {status?.assistantNumber
-              ? `Your assistant's number (${status.assistantNumber}) is not one, so declined calls are handled by the call-back above.`
-              : 'Your assistant has no number yet, so declined calls are handled by the call-back above once it does.'}
+              ? `Your assistant's number (${status.assistantNumber}) is not one, so both kinds of call are handled by call-backs. Add a Plivo Indian number on the server to have them answered directly.`
+              : 'Your assistant has no number yet, so calls are handled by call-backs once it does.'}
           </Body>
         )}
       </Card>
