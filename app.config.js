@@ -76,6 +76,9 @@ export default {
     plugins: [
       'expo-router',
       'expo-secure-store',
+      // Plays call recordings inside the app. Playback only: no recording, and
+      // nothing that keeps playing once the app is in the background.
+      ['expo-audio', { recordAudioAndroid: false, enableBackgroundPlayback: false }],
       'expo-document-picker',
       'expo-sharing',
       // Web build only: lets Google's sign-in page open in a browser tab
