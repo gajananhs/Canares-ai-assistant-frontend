@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { View } from 'react-native';
 import { useAuth } from '../../src/auth/AuthContext';
-import { Body, Card } from '../../src/components/ui';
-import { SettingsToggle } from '../../src/components/SettingsCommon';
+import { Body } from '../../src/components/ui';
 import { SpeechIcon } from '../../src/components/SettingsIcons';
 import { storage, userScopedKey } from '../../src/lib/storage';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { SettingsCard, SettingsPage, SettingsToggle, StatusPill } from '../../src/components/SettingsCommon';
 import { colors, spacing } from '../../src/theme';
 
 /** Same key the Assistant tab and the notification reader use (see
@@ -21,7 +19,6 @@ const VOICE_KEY_BASE = 'canaresai.voiceReplies';
  */
 export default function VoiceSettings() {
   const { user } = useAuth();
-  const contentWidth = useContentWidth();
   const key = userScopedKey(VOICE_KEY_BASE, user?.id ?? null);
   const [on, setOn] = useState(false);
 
@@ -41,22 +38,17 @@ export default function VoiceSettings() {
   }
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Voice' }} />
-      <Card>
+    <SettingsPage title="Voice" tinted>
+      <SettingsCard>
         <View style={{ marginBottom: spacing.sm }}>
           <Body muted>
             Reads the assistant's replies and new alerts aloud. When you ask by voice, it listens again after
             answering, so you can keep talking.
           </Body>
         </View>
+        <StatusPill text={on ? 'On' : 'Off'} tone={on ? 'good' : 'neutral'} />
         <SettingsToggle icon={<SpeechIcon size={20} />} label="Voice replies" value={on} onValueChange={change} isLast />
-      </Card>
-    </ScrollView>
+      </SettingsCard>
+    </SettingsPage>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
-});

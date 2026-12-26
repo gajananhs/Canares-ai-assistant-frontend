@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import { Text, TextInput } from '../../src/components/Text';
-import { Stack } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { whatsappLink } from '../../src/api/endpoints';
-import { Body, Button, Card, ErrorNote, Loading, Pill } from '../../src/components/ui';
-import { Row, SettingsToggle } from '../../src/components/SettingsCommon';
-import { BellIcon, CheckCircleIcon } from '../../src/components/SettingsIcons';
+import { Body, ErrorNote, Loading } from '../../src/components/ui';
 import { useApi } from '../../src/lib/useApi';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { SettingsCard, SettingsPage, SettingsToggle, StatusPill, WideButton } from '../../src/components/SettingsCommon';
 import { colors, radius, spacing, type } from '../../src/theme';
 
 /**
@@ -20,7 +18,6 @@ import { colors, radius, spacing, type } from '../../src/theme';
  * channel".
  */
 export default function WhatsappAgentSettings() {
-  const contentWidth = useContentWidth();
   const data = useApi(() => whatsappLink.get(), []);
   const link = data.data;
 
@@ -70,80 +67,82 @@ export default function WhatsappAgentSettings() {
   if (data.loading) return <Loading />;
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Agent on WhatsApp' }} />
+    <SettingsPage title="Agent on WhatsApp" tinted subtitle="Canares AI assistant linked directly to your WhatsApp">
       <ErrorNote message={data.error} />
-      <Card>
-        <Body muted>
-          Message Canares AI directly on WhatsApp — same assistant, same memory and documents as here in the app.
-        </Body>
-
-        <View style={{ marginTop: spacing.sm }}>
-          <Pill
-            text={isVerified ? 'Connected' : link?.status === 'pending' ? 'Code sent — reply on WhatsApp' : 'Not connected'}
-            tone={isVerified ? 'good' : link?.status === 'pending' ? 'warn' : 'neutral'}
-          />
-        </View>
-
+      <SettingsCard>
+        <StatusPill
+          dot={isVerified}
+          text={isVerified ? 'Connected' : link?.status === 'pending' ? 'Code sent — reply on WhatsApp' : 'Not connected'}
+          tone={isVerified ? 'good' : link?.status === 'pending' ? 'warn' : 'neutral'}
+        />
         {isVerified && link?.phone ? (
+          <View style={styles.number}>
+            <Text style={styles.rowLabel}>Number</Text>
+            <Text style={styles.numberValue}>{`+${link.phone}`}</Text>
+          </View>
+        ) : sentTo ? (
+          <Body muted>
+            We sent a 6-digit code to +{sentTo} on WhatsApp. Reply with that code, from that number, to finish
+            connecting — this screen will update once it&apos;s confirmed.
+          </Body>
+        ) : (
           <>
-            <Row label="Number" value={`+${link.phone}`} />
+            <Text style={styles.rowLabel}>WhatsApp number (with country code)</Text>
+            <TextInput
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="e.g. 919448066046"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="phone-pad"
+              style={styles.input}
+            />
+          </>
+        )}
+        {isVerified ? null : (
+          <WideButton
+            icon="link"
+            title={sentTo ? 'Resend code' : 'Send verification code'}
+            onPress={() => void handleRequest()}
+            loading={busy}
+            disabled={!sentTo && phone.trim().length < 8}
+          />
+        )}
+      </SettingsCard>
+
+      {isVerified && link ? (
+        <>
+          <SettingsCard>
             <SettingsToggle
-              icon={<CheckCircleIcon size={20} />}
-              label="Notify me when a task finishes"
+              icon={<FontAwesome5 name="check-circle" size={18} color={colors.text} />}
+              label="Notify when done"
               value={link.notifyOnRunCompleted}
               onValueChange={(v) => handleToggle('notifyOnRunCompleted', v)}
             />
             <SettingsToggle
-              icon={<BellIcon size={20} />}
-              label="Ask me for approval before it acts"
+              icon={<FontAwesome5 name="shield-alt" size={18} color={colors.text} />}
+              label="Ask before acting"
               value={link.notifyOnApprovalRequired}
               onValueChange={(v) => handleToggle('notifyOnApprovalRequired', v)}
               isLast
             />
-            <View style={{ marginTop: spacing.md, alignItems: 'flex-end' }}>
-              <Button title="Unlink this number" variant="linkDanger" onPress={handleUnlink} loading={busy} />
-            </View>
-          </>
-        ) : (
-          <View style={{ marginTop: spacing.md, gap: spacing.sm }}>
-            {sentTo ? (
-              <Body muted>
-                We sent a 6-digit code to +{sentTo} on WhatsApp. Reply with that code, from that number, to finish
-                connecting — this screen will update once it's confirmed.
-              </Body>
-            ) : (
-              <>
-                <Text style={styles.rowLabel}>WhatsApp number (with country code)</Text>
-                <TextInput
-                  value={phone}
-                  onChangeText={setPhone}
-                  placeholder="e.g. 919448066046"
-                  placeholderTextColor={colors.textMuted}
-                  keyboardType="phone-pad"
-                  style={styles.input}
-                />
-              </>
-            )}
-            <Button
-              title={sentTo ? 'Resend code' : 'Send verification code'}
-              onPress={handleRequest}
-              loading={busy}
-              disabled={!sentTo && phone.trim().length < 8}
-            />
-          </View>
-        )}
-
-        <ErrorNote message={error} />
-      </Card>
-    </ScrollView>
+          </SettingsCard>
+          <Pressable accessibilityRole="button" onPress={() => void handleUnlink()} disabled={busy} style={styles.unlink}>
+            <FontAwesome5 name="unlink" solid size={14} color={colors.danger} />
+            <Text style={styles.unlinkText}>{busy ? 'Unlinking…' : 'Unlink number'}</Text>
+          </Pressable>
+        </>
+      ) : null}
+      <ErrorNote message={error} />
+    </SettingsPage>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  rowLabel: { ...type.small, color: colors.textMuted },
+  rowLabel: { ...type.body, color: colors.textMuted },
+  number: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.lg, paddingTop: spacing.sm },
+  numberValue: { ...type.body, color: colors.text, fontWeight: '600' },
+  unlink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  unlinkText: { ...type.body, color: colors.danger, fontWeight: '600' },
   input: {
     borderWidth: 1,
     borderColor: colors.border,

@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../src/components/Text';
-import { Stack } from 'expo-router';
 import { ApiError } from '../../src/api/client';
 import { notifications as notificationsApi } from '../../src/api/endpoints';
-import { Body, Button, Card, ErrorNote, Loading, PhoneIcon } from '../../src/components/ui';
-import { SettingsToggle, StatusLine } from '../../src/components/SettingsCommon';
+import { Body, Button, ErrorNote, Loading, PhoneIcon } from '../../src/components/ui';
 import { AlarmIcon, BellIcon, CalendarIcon, SunIcon, VibrateIcon, VolumeIcon } from '../../src/components/SettingsIcons';
 import { hasLocallyRegisteredPushToken, registerForPushNotifications } from '../../src/lib/pushNotifications';
 import {
@@ -17,7 +15,7 @@ import {
 } from '../../src/lib/permissions';
 import { registerForWebPush } from '../../src/lib/webPush';
 import { useApi } from '../../src/lib/useApi';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { SettingsCard, SettingsPage, SettingsToggle, StatusLine } from '../../src/components/SettingsCommon';
 import { colors, spacing, type } from '../../src/theme';
 
 const PUSH_STATUS_TEXT: Record<string, string> = {
@@ -83,7 +81,6 @@ function formatDeliveryTime(iso: string | null | undefined): string {
  *     attempted; "Send test notification" generates a fresh one on demand.
  */
 export default function NotificationsSettings() {
-  const contentWidth = useContentWidth();
   const data = useApi(() => notificationsApi.preferences(), []);
   const prefs = (data.data as NotificationPreferences | null) ?? null;
 
@@ -260,10 +257,9 @@ export default function NotificationsSettings() {
   if (data.loading) return <Loading />;
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Notifications' }} />
+    <SettingsPage title="Notifications" tinted>
       <ErrorNote message={data.error} />
-      <Card>
+      <SettingsCard>
         <View style={{ marginBottom: spacing.sm }}>
           <Body muted>
             New WhatsApp messages, due reminders and upcoming events can alert you here. Turn on "Voice replies"
@@ -338,8 +334,9 @@ export default function NotificationsSettings() {
           </View>
         ) : null}
 
-        <View style={styles.divider} />
+      </SettingsCard>
 
+      <SettingsCard>
         <SettingsToggle
           icon={<AlarmIcon size={20} />}
           label="Reminder notifications"
@@ -383,8 +380,9 @@ export default function NotificationsSettings() {
           Settings" above, then this app's notification categories.
         </Body>
 
-        <View style={styles.divider} />
+      </SettingsCard>
 
+      <SettingsCard>
         <Text style={styles.rowLabel}>Quiet hours (push only — in-app and email still arrive)</Text>
         <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center', marginTop: spacing.xs }}>
           <TextInput
@@ -407,8 +405,9 @@ export default function NotificationsSettings() {
           <Button title="Save quiet hours" variant="secondary" size="small" onPress={handleSaveQuietHours} loading={quietBusy} />
         </View>
 
-        <View style={styles.divider} />
+      </SettingsCard>
 
+      <SettingsCard>
         <SettingsToggle
           icon={<SunIcon size={20} />}
           label="Morning briefing"
@@ -429,15 +428,12 @@ export default function NotificationsSettings() {
         </View>
 
         <ErrorNote message={prefError} />
-      </Card>
-    </ScrollView>
+      </SettingsCard>
+    </SettingsPage>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  divider: { height: 1, backgroundColor: colors.borderSoft, marginVertical: spacing.md },
   rowLabel: { ...type.small, color: colors.textMuted },
   input: {
     borderWidth: 1,

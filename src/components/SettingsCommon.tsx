@@ -1,10 +1,14 @@
 import React from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
+import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import { Text } from './Text';
-import { IconTile, Pill } from './ui';
+import { IconTile } from './ui';
 import { ChevronLeftIcon } from './SettingsIcons';
-import { colors, spacing, type } from '../theme';
+import { colors, radius, shadow, spacing, type } from '../theme';
+
+/** A column about as wide as a phone, so desktop shows the same design. */
+export const SETTINGS_WIDTH = 460;
 
 /**
  * The back button for every pushed screen that shows a header (settings
@@ -95,6 +99,8 @@ export function SettingsToggle({
         disabled={disabled}
         trackColor={{ false: colors.border, true: colors.blue500 }}
         thumbColor={colors.surface}
+        // react-native-web colours the thumb of a switched-on control separately.
+        {...(Platform.OS === 'web' ? ({ activeThumbColor: colors.surface } as object) : null)}
         ios_backgroundColor={colors.border}
       />
     </View>
@@ -105,7 +111,7 @@ export function StatusLine({ label, tone, text }: { label: string; tone: 'good' 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}>
       <Text style={[styles.rowLabel, { minWidth: 140 }]}>{label}</Text>
-      <Pill text={text} tone={tone} />
+      <StatusPill text={text} tone={tone} />
     </View>
   );
 }
@@ -118,10 +124,49 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingVertical: 14,
   },
-  rowLabel: { ...type.small, color: colors.textMuted },
-  rowValue: { ...type.small, color: colors.text, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
+  rowLabel: { ...type.body, color: colors.textMuted },
+  rowValue: { ...type.body, color: colors.text, flexShrink: 1, textAlign: 'right' },
+  page: { flex: 1, backgroundColor: colors.surface },
+  pageTinted: { backgroundColor: '#F7F8FA' },
+  pageContent: { padding: spacing.lg, gap: spacing.lg, width: '100%', maxWidth: SETTINGS_WIDTH, alignSelf: 'center' },
+  subtitle: { ...type.body, color: colors.textMuted, textAlign: 'center' },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    ...shadow.soft,
+  },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    maxWidth: '100%',
+  },
+  statusPillText: { ...type.small, flexShrink: 1 },
+  wide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.md,
+  },
+  wideSolid: { backgroundColor: colors.blue500 },
+  wideOutline: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  wideText: { ...type.body, fontWeight: '600' },
+  dim: { opacity: 0.6 },
+  footer: { borderTopWidth: 1, borderTopColor: colors.borderSoft, padding: spacing.lg },
+  footerInner: { width: '100%', maxWidth: SETTINGS_WIDTH, alignSelf: 'center' },
   toggleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -133,3 +178,108 @@ const styles = StyleSheet.create({
   toggleRowLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flex: 1 },
   toggleLabel: { ...type.body, color: colors.text },
 });
+
+
+/**
+ * The frame every settings subpage shares: a titled header with a rule under it,
+ * a phone-width column, and an optional footer held at the bottom.
+ */
+export function SettingsPage({
+  title,
+  subtitle,
+  tinted = false,
+  footer,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  /** A pale page behind white cards. */
+  tinted?: boolean;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={[styles.page, tinted && styles.pageTinted]}>
+      <Stack.Screen options={{ title, headerShadowVisible: true, headerTitleStyle: { fontWeight: '600', fontSize: 17 } }} />
+      <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
+        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        {children}
+      </ScrollView>
+      {footer ? (
+        <View style={styles.footer}>
+          <View style={styles.footerInner}>{footer}</View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+export function SettingsCard({ children }: { children: React.ReactNode }) {
+  return <View style={styles.card}>{children}</View>;
+}
+
+const PILL = {
+  good: { bg: colors.successSoft, fg: colors.successText, mark: '✓' },
+  warn: { bg: colors.warningSoft, fg: colors.warningText, mark: '◆' },
+  bad: { bg: colors.dangerSoft, fg: colors.dangerText, mark: '◆' },
+  neutral: { bg: colors.surfaceAlt, fg: colors.textMuted, mark: '◆' },
+};
+
+/** A rounded status label: tinted by tone, with a tick, diamond or dot before the words. */
+export function StatusPill({
+  text,
+  tone = 'neutral',
+  dot = false,
+}: {
+  text: string;
+  tone?: keyof typeof PILL;
+  dot?: boolean;
+}) {
+  const look = PILL[tone];
+  return (
+    <View style={[styles.statusPill, { backgroundColor: look.bg }]}>
+      <Text style={[styles.statusPillText, { color: look.fg }]}>{dot ? '●' : look.mark}</Text>
+      <Text style={[styles.statusPillText, { color: look.fg }]}>{text}</Text>
+    </View>
+  );
+}
+
+/** The full-width action at the foot of a card or page. */
+export function WideButton({
+  title,
+  icon,
+  onPress,
+  loading = false,
+  disabled = false,
+  outline = false,
+}: {
+  title: string;
+  icon?: string;
+  onPress: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+  outline?: boolean;
+}) {
+  const color = outline ? colors.text : '#FFFFFF';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={disabled || loading}
+      style={({ pressed }) => [
+        styles.wide,
+        outline ? styles.wideOutline : styles.wideSolid,
+        (pressed || disabled) && styles.dim,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color={color} />
+      ) : (
+        <>
+          {icon ? <FontAwesome5 name={icon} solid size={14} color={color} /> : null}
+          <Text style={[styles.wideText, { color }]}>{title}</Text>
+        </>
+      )}
+    </Pressable>
+  );
+}

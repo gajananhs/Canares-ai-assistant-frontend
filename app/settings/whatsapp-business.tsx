@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Linking, StyleSheet, View } from 'react-native';
+import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import { Text } from '../../src/components/Text';
-import { Stack } from 'expo-router';
 import { APP_WEB_URL } from '../../src/api/client';
 import { whatsappEmbeddedSignup } from '../../src/api/endpoints';
 import type { WhatsappTenantAccount } from '../../src/api/types';
-import { Body, Button, Card, Pill } from '../../src/components/ui';
+import { Body } from '../../src/components/ui';
 import { storage, STORAGE_KEYS } from '../../src/lib/storage';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { SettingsCard, SettingsPage, StatusPill, WideButton } from '../../src/components/SettingsCommon';
 import { colors, spacing, type } from '../../src/theme';
 
 /**
@@ -21,7 +21,6 @@ import { colors, spacing, type } from '../../src/theme';
  * back to the front.
  */
 export default function WhatsappBusinessSettings() {
-  const contentWidth = useContentWidth();
   const [accounts, setAccounts] = useState<WhatsappTenantAccount[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -55,46 +54,36 @@ export default function WhatsappBusinessSettings() {
     }
   }
 
+  const connected = !!accounts?.some((acc) => acc.status === 'active');
+
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'WhatsApp for customers' }} />
-      <Card>
-        <View style={{ marginBottom: spacing.sm }}>
-          <Body muted>
-            Let a customer business connect their own WhatsApp number to CanaresAI, so they message through their
-            own number rather than yours.
-          </Body>
-        </View>
+    <SettingsPage title="WhatsApp for customers">
+      <SettingsCard>
+        <FontAwesome5 name="whatsapp" brand size={30} color="#25D366" />
         {accounts === null ? (
           <Body muted>{loadFailed ? 'Could not check connected numbers.' : 'Checking…'}</Body>
         ) : (
           <>
-            {accounts.length === 0 ? (
-              <Pill text="No customer numbers connected yet" tone="neutral" />
-            ) : (
-              accounts.map((acc) => (
-                <View key={acc.phoneNumberId} style={styles.row}>
-                  <Text style={styles.rowLabel}>{acc.verifiedName || acc.displayPhoneNumber || acc.phoneNumberId}</Text>
-                  <Pill
-                    text={acc.status === 'active' ? 'Active' : acc.status === 'pending' ? 'Pending' : 'Disabled'}
-                    tone={acc.status === 'active' ? 'good' : acc.status === 'pending' ? 'neutral' : 'bad'}
-                  />
-                </View>
-              ))
-            )}
-            <View style={{ marginTop: spacing.sm }}>
-              <Button title="Connect a customer's WhatsApp number" onPress={connect} loading={opening} />
-            </View>
+            <StatusPill text={connected ? 'Connected' : 'Not connected'} tone={connected ? 'good' : 'neutral'} />
+            <Text style={styles.count}>{`Customer numbers: ${accounts.length}`}</Text>
+            {accounts.map((acc) => (
+              <View key={acc.phoneNumberId} style={styles.row}>
+                <Text style={styles.rowLabel}>{acc.verifiedName || acc.displayPhoneNumber || acc.phoneNumberId}</Text>
+                <StatusPill
+                  text={acc.status === 'active' ? 'Active' : acc.status === 'pending' ? 'Pending' : 'Disabled'}
+                  tone={acc.status === 'active' ? 'good' : acc.status === 'pending' ? 'neutral' : 'bad'}
+                />
+              </View>
+            ))}
           </>
         )}
-      </Card>
-    </ScrollView>
+        <WideButton icon="link" title="Connect number" onPress={() => void connect()} loading={opening} />
+      </SettingsCard>
+    </SettingsPage>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: {
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSoft,
@@ -103,5 +92,6 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  rowLabel: { ...type.small, color: colors.textMuted },
+  rowLabel: { ...type.body, color: colors.textMuted },
+  count: { ...type.body, color: colors.text },
 });

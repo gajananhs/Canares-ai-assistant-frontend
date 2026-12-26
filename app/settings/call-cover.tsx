@@ -1,15 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import Constants from 'expo-constants';
-import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import { personalCalls } from '../../src/api/endpoints';
 import type { PersonalCallEvent, PersonalCallSettings, PersonalCallStatus } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
-import { Row, SettingsToggle } from '../../src/components/SettingsCommon';
 import { Text } from '../../src/components/Text';
-import { Body, Button, Card, ErrorNote, H2, Loading, Pill, SegmentedToggle } from '../../src/components/ui';
+import { Body, Button, ErrorNote, H2, Loading, SegmentedToggle } from '../../src/components/ui';
 import {
   describeLastResult,
   disableCallMonitor,
@@ -21,7 +20,7 @@ import {
 import { friendlyError } from '../../src/lib/errors';
 import { needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { useApi } from '../../src/lib/useApi';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { Row, SettingsCard, SettingsPage, SettingsToggle, StatusPill } from '../../src/components/SettingsCommon';
 import { colors, spacing, type } from '../../src/theme';
 
 /**
@@ -143,7 +142,6 @@ function ForwardCodes({ codes, when }: { codes: { standard: string; jio: string;
 }
 
 export default function CallCoverSettings() {
-  const contentWidth = useContentWidth();
   const router = useRouter();
   const { user, refreshUser } = useAuth();
   const data = useApi<PersonalCallStatus>(() => personalCalls.status(), []);
@@ -242,19 +240,17 @@ export default function CallCoverSettings() {
 
   if (data.loading && !status) {
     return (
-      <View style={styles.root}>
-        <Stack.Screen options={{ title: 'Missed & declined calls' }} />
+      <SettingsPage title="Missed &amp; declined calls" tinted>
         <Loading />
-      </View>
+      </SettingsPage>
     );
   }
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Missed & declined calls' }} />
+    <SettingsPage title="Missed &amp; declined calls" tinted>
       <ErrorNote message={error ?? data.error} />
 
-      <Card>
+      <SettingsCard>
         <Body muted>
           Keep taking calls on your own number. When you decline one or don&rsquo;t pick up, your assistant speaks to
           the caller for you and sends you a summary.
@@ -271,7 +267,7 @@ export default function CallCoverSettings() {
         </View>
         <Row label="Your mobile number" value={status?.phoneNumber ?? user?.phoneNumber ?? 'Not added'} />
         <View style={styles.inline}>
-          <Pill text={confirmed ? 'Confirmed' : 'Not confirmed'} tone={confirmed ? 'good' : 'warn'} />
+          <StatusPill text={confirmed ? 'Confirmed' : 'Not confirmed'} tone={confirmed ? 'good' : 'warn'} />
           <Button
             title={confirmed ? 'Change number' : 'Confirm number'}
             variant="link"
@@ -280,7 +276,7 @@ export default function CallCoverSettings() {
         </View>
         {status && !status.callingConfigured ? (
           <View style={styles.gap}>
-            <Pill text="Assistant has no phone number yet" tone="warn" />
+            <StatusPill text="Assistant has no phone number yet" tone="warn" />
             <Body muted>
               Calling people back needs a Plivo number on the server (PLIVO_AUTH_ID, PLIVO_AUTH_TOKEN and
               PLIVO_PHONE_NUMBER) or a Twilio one. Until then missed calls are recorded here but nobody is called.
@@ -289,9 +285,9 @@ export default function CallCoverSettings() {
         ) : status?.callbackNumber ?? status?.assistantNumber ? (
           <Row label="Assistant calls back from" value={status.callbackNumber ?? status.assistantNumber ?? ''} />
         ) : null}
-      </Card>
+      </SettingsCard>
 
-      <Card>
+      <SettingsCard>
         <H2>When you don&rsquo;t answer</H2>
         <SettingsToggle
           icon={icon('history')}
@@ -319,15 +315,15 @@ export default function CallCoverSettings() {
             <ForwardCodes codes={codes.missed} when="an unanswered call" />
           </>
         ) : null}
-      </Card>
+      </SettingsCard>
 
-      <Card>
+      <SettingsCard>
         <H2>When you decline</H2>
         {status?.declinedForwarded && codes ? (
           <>
             <Row label="Forwarded to your assistant at" value={status.assistantNumber ?? ''} />
             <ForwardCodes codes={codes.declined} when="a declined call" />
-            <Pill text="Dial the code before relying on this" tone="warn" />
+            <StatusPill text="Dial the code before relying on this" tone="warn" />
             <Body muted>
               Declined callers are not rung back. Until forwarding is on, they hear nothing from your assistant. To
               test it, call yourself from another phone and decline.
@@ -361,9 +357,9 @@ export default function CallCoverSettings() {
             )}
           </>
         )}
-      </Card>
+      </SettingsCard>
 
-      <Card>
+      <SettingsCard>
         <H2>Who gets a call back</H2>
         <SegmentedToggle
           options={AUDIENCE_OPTIONS}
@@ -376,9 +372,9 @@ export default function CallCoverSettings() {
           hides their number, and a caller from another country unless they are a saved contact (returning a missed
           call from abroad is a common scam). One caller is rung back at most once every ten minutes.
         </Body>
-      </Card>
+      </SettingsCard>
 
-      <Card>
+      <SettingsCard>
         <H2>This phone</H2>
         {!phone.supported ? (
           <Body muted>
@@ -396,18 +392,18 @@ export default function CallCoverSettings() {
             </Body>
             <View style={styles.statusRow}>
               <Text style={styles.statusLabel}>Phone and call log access</Text>
-              <Pill
+              <StatusPill
                 text={permissionsGranted ? 'Allowed' : permissionBlocked ? 'Blocked' : 'Not allowed'}
                 tone={permissionsGranted ? 'good' : permissionBlocked ? 'bad' : 'warn'}
               />
             </View>
             <View style={styles.statusRow}>
               <Text style={styles.statusLabel}>Reporting calls</Text>
-              <Pill text={reporting ? 'On' : 'Off'} tone={reporting ? 'good' : 'warn'} />
+              <StatusPill text={reporting ? 'On' : 'Off'} tone={reporting ? 'good' : 'warn'} />
             </View>
             <View style={styles.statusRow}>
               <Text style={styles.statusLabel}>Runs in the background</Text>
-              <Pill
+              <StatusPill
                 text={phone.batteryUnrestricted ? 'Unrestricted' : 'May be delayed'}
                 tone={phone.batteryUnrestricted ? 'good' : 'warn'}
               />
@@ -460,10 +456,10 @@ export default function CallCoverSettings() {
             }`}
           />
         ) : null}
-      </Card>
+      </SettingsCard>
 
       {status && status.recentEvents.length > 0 ? (
-        <Card>
+        <SettingsCard>
           <H2>Recent calls</H2>
           {status.recentEvents
             .filter((event) => event.type === 'missed' || event.type === 'declined')
@@ -479,17 +475,13 @@ export default function CallCoverSettings() {
                 </Text>
               </View>
             ))}
-        </Card>
+        </SettingsCard>
       ) : null}
-
-      <View style={{ height: spacing.xl }} />
-    </ScrollView>
+    </SettingsPage>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center', gap: spacing.lg },
   gap: { marginTop: spacing.sm, gap: spacing.sm },
   inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.sm },
   afterControl: { height: spacing.sm },

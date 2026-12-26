@@ -1,13 +1,12 @@
+import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { AppState, Platform, View } from 'react-native';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi } from '../../src/api/endpoints';
 import type { CalendarConnectionsResponse } from '../../src/api/types';
 import { connectGoogleCalendar } from '../../src/auth/useGoogleCalendarConnect';
-import { Body, Button, Card, Pill } from '../../src/components/ui';
-import { Row } from '../../src/components/SettingsCommon';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { Body } from '../../src/components/ui';
+import { Row, SettingsCard, SettingsPage, StatusPill, WideButton } from '../../src/components/SettingsCommon';
 import { colors, spacing } from '../../src/theme';
 
 /**
@@ -17,7 +16,6 @@ import { colors, spacing } from '../../src/theme';
  * consent screen and back.
  */
 export default function GoogleCalendarSettings() {
-  const contentWidth = useContentWidth();
   const [info, setInfo] = useState<CalendarConnectionsResponse | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -87,19 +85,19 @@ export default function GoogleCalendarSettings() {
   }
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Google Calendar' }} />
-      <Card>
+    <SettingsPage title="Google Calendar">
+      <SettingsCard>
+        <FontAwesome5 name="calendar-alt" solid size={28} color={colors.blue500} />
         <View style={{ marginBottom: spacing.sm }}>
           <Body muted>Shows your Google Calendar events alongside your reminders.</Body>
         </View>
         {!info ? (
           <Body muted>{loadFailed ? 'Could not check the calendar connection.' : 'Checking…'}</Body>
         ) : !configured ? (
-          <Pill text="Not set up on the backend" tone="warn" />
+          <StatusPill text="Not set up on the backend" tone="warn" />
         ) : (
           <>
-            <Pill text={connection ? 'Connected' : 'Not connected'} tone={connection ? 'good' : 'neutral'} />
+            <StatusPill text={connection ? 'Connected' : 'Not connected'} tone={connection ? 'good' : 'neutral'} />
             {connection ? (
               <View style={{ marginTop: spacing.sm }}>
                 {connection.accountEmail ? <Row label="Account" value={connection.accountEmail} /> : null}
@@ -111,9 +109,9 @@ export default function GoogleCalendarSettings() {
             ) : null}
             <View style={{ marginTop: spacing.sm }}>
               {connection ? (
-                <Button title="Sync now" variant="secondary" size="small" onPress={sync} loading={busy} />
+                <WideButton outline icon="sync" title="Sync now" onPress={() => void sync()} loading={busy} />
               ) : (
-                <Button title="Connect Google Calendar" onPress={connect} loading={busy} />
+                <WideButton icon="link" title="Connect Google Calendar" onPress={() => void connect()} loading={busy} />
               )}
             </View>
             {note ? (
@@ -123,12 +121,7 @@ export default function GoogleCalendarSettings() {
             ) : null}
           </>
         )}
-      </Card>
-    </ScrollView>
+      </SettingsCard>
+    </SettingsPage>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
-});

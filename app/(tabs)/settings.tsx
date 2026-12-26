@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import { useAuth } from '../../src/auth/AuthContext';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { SETTINGS_WIDTH } from '../../src/components/SettingsCommon';
 import { colors, radius, spacing, type } from '../../src/theme';
 
 /**
@@ -80,7 +80,6 @@ function SettingsRow({ item, isLast, onPress }: { item: SettingsItem; isLast: bo
 export default function Settings() {
   const { signOut, busy } = useAuth();
   const router = useRouter();
-  const contentWidth = useContentWidth();
 
   async function handleSignOut() {
     await signOut();
@@ -88,7 +87,7 @@ export default function Settings() {
   }
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
+    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: SETTINGS_WIDTH }]}>
       {GROUPS.map((group, gi) => (
         <View key={gi} style={styles.group}>
           {group.map((item, i) => (
@@ -120,7 +119,7 @@ export default function Settings() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  content: { padding: spacing.lg, width: '100%', alignSelf: 'center' },
   group: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

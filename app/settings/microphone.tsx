@@ -1,7 +1,7 @@
+import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, View } from 'react-native';
-import { Stack } from 'expo-router';
-import { Body, Button, Card, Pill } from '../../src/components/ui';
+import { AppState, View } from 'react-native';
+import { Body } from '../../src/components/ui';
 import {
   checkPermission,
   needsSettings,
@@ -9,7 +9,7 @@ import {
   requestPermission,
   type PermissionCheckResult,
 } from '../../src/lib/permissions';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { SettingsCard, SettingsPage, StatusPill, WideButton } from '../../src/components/SettingsCommon';
 import { colors, spacing } from '../../src/theme';
 
 /**
@@ -22,7 +22,6 @@ import { colors, spacing } from '../../src/theme';
  * blocks anything — it's purely status plus a way to fix it.
  */
 export default function MicrophoneSettings() {
-  const contentWidth = useContentWidth();
   const [result, setResult] = useState<PermissionCheckResult | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -52,9 +51,9 @@ export default function MicrophoneSettings() {
   }
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}>
-      <Stack.Screen options={{ title: 'Microphone' }} />
-      <Card>
+    <SettingsPage title="Microphone">
+      <SettingsCard>
+        <FontAwesome5 name="microphone-alt" solid size={28} color={colors.blue500} />
         <View style={{ marginBottom: spacing.sm }}>
           <Body muted>Lets you speak to the assistant instead of typing. Typing always works without this.</Body>
         </View>
@@ -62,27 +61,22 @@ export default function MicrophoneSettings() {
           <Body muted>Not available on this platform.</Body>
         ) : (
           <>
-            <Pill
+            <StatusPill
               text={granted ? 'Microphone access on' : blocked ? 'Microphone access off' : 'Not set up yet'}
               tone={granted ? 'good' : blocked ? 'bad' : 'neutral'}
             />
             {!granted ? (
               <View style={{ marginTop: spacing.sm }}>
                 {blocked ? (
-                  <Button title="Open Settings" variant="secondary" size="small" onPress={() => void openPermissionSettings()} />
+                  <WideButton outline title="Open Settings" onPress={() => void openPermissionSettings()} />
                 ) : (
-                  <Button title="Allow microphone" onPress={handleRequest} loading={busy} />
+                  <WideButton title="Allow microphone" onPress={() => void handleRequest()} loading={busy} />
                 )}
               </View>
             ) : null}
           </>
         )}
-      </Card>
-    </ScrollView>
+      </SettingsCard>
+    </SettingsPage>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
-});
