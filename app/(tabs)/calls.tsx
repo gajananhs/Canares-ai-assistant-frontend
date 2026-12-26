@@ -818,24 +818,24 @@ export default function Calls() {
                     onPress={() => setDetailCall(call)}
                     style={({ pressed }) => [styles.callRow, pressed && styles.rowPressed]}
                   >
-                    <View style={styles.callArrow}>
+                    <View style={[styles.callArrow, compact && styles.callArrowSmall]}>
                       <DirectionArrow call={call} />
                     </View>
-                    <View style={[styles.callMain, i < visibleCalls.length - 1 && styles.rowDivider]}>
-                      <View style={styles.callText}>
-                        <Text style={[styles.callName, missed && styles.callNameMissed]} numberOfLines={1}>
+                    <View style={[styles.callMain, compact && styles.callMainSmall, i < visibleCalls.length - 1 && styles.rowDivider]}>
+                      <View style={[styles.callText, compact && styles.callTextSmall]}>
+                        <Text style={[styles.callName, compact && styles.callNameSmall, missed && styles.callNameMissed]} numberOfLines={1}>
                           {name}
                         </Text>
-                        <Text style={styles.callSub} numberOfLines={1}>
+                        <Text style={[styles.callSub, compact && styles.callSubSmall]} numberOfLines={1}>
                           {hasName ? number : call.direction === 'outbound' ? 'Outgoing' : missed ? 'Missed' : 'Incoming'}
                         </Text>
                       </View>
-                      <Text style={styles.callTime}>{formatCallListTime(call.createdAt)}</Text>
+                      <Text style={[styles.callTime, compact && styles.callTimeSmall]}>{formatCallListTime(call.createdAt)}</Text>
                       {/* Indicator only, not a separate control: it does the same thing as
                           tapping the row, and react-native-web renders a role="button" as a
                           real <button> — one nested inside the row's own is invalid HTML. */}
-                      <View style={styles.infoButton}>
-                        <Text style={styles.infoButtonGlyph}>i</Text>
+                      <View style={[styles.infoButton, compact && styles.infoButtonSmall]}>
+                        <Text style={[styles.infoButtonGlyph, compact && styles.infoButtonGlyphSmall]}>i</Text>
                       </View>
                     </View>
                   </Pressable>
@@ -931,7 +931,7 @@ export default function Calls() {
             accessibilityRole="button"
             accessibilityLabel="Dial a number"
             onPress={() => setDialOpen(true)}
-            style={({ pressed }) => [styles.dialFab, pressed && styles.dialFabPressed]}
+            style={({ pressed }) => [styles.dialFab, compact && styles.dialFabSmall, pressed && styles.dialFabPressed]}
           >
             <DialpadGlyph color={colors.blue500} />
           </Pressable>
@@ -1555,6 +1555,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  callArrowSmall: { width: 26, transform: [{ scale: 0.75 }] },
+  callMainSmall: { paddingVertical: 6, gap: spacing.sm },
+  callTextSmall: { gap: 0 },
+  callNameSmall: { fontSize: 13, lineHeight: 18 },
+  callSubSmall: { fontSize: 11, lineHeight: 15 },
+  callTimeSmall: { fontSize: 11, lineHeight: 15 },
+  infoButtonSmall: { width: 18, height: 18, borderWidth: 1 },
+  infoButtonGlyphSmall: { fontSize: 10, lineHeight: 12 },
+  dialFabSmall: { width: 46, height: 46, borderRadius: 14 },
   infoButtonGlyph: { fontSize: 13, lineHeight: 16, color: colors.text, fontWeight: '700' },
   /** A quiet heading between the call log and the text messages below it. */
   sectionLabel: { ...type.label, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.xs },
