@@ -969,17 +969,6 @@ export default function Calls() {
           </Pressable>
         ) : null}
 
-        {tab === 'contacts' ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="New text message"
-            onPress={() => setSmsOpen(true)}
-            style={({ pressed }) => [styles.messageFab, pressed && styles.messageFabPressed]}
-          >
-            <MessageIcon size={24} color={colors.blue500} />
-          </Pressable>
-        ) : null}
-
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Dial a number"
@@ -1728,19 +1717,6 @@ const styles = StyleSheet.create({
     ...shadow.soft,
   },
   dialFabPressed: { backgroundColor: colors.blue200 },
-  messageFab: {
-    position: 'absolute',
-    right: spacing.lg,
-    bottom: spacing.lg + 58 + spacing.md,
-    width: 58,
-    height: 58,
-    borderRadius: 18,
-    backgroundColor: colors.blue100,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadow.soft,
-  },
-  messageFabPressed: { backgroundColor: colors.blue200 },
   menuLayer: { flex: 1 },
   menu: {
     position: 'absolute',
