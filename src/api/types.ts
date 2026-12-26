@@ -68,6 +68,8 @@ export interface PersonalCallStatus {
   assistantNumber: string | null;
   /** Where call-backs come from; absent on an older server. */
   callbackNumber?: string | null;
+  /** True when declined calls are forwarded to the assistant instead of rung back. */
+  declinedForwarded?: boolean;
   callingConfigured: boolean;
   device: { label: string | null; platform: string; registeredAt: string | null; lastEventAt: string | null } | null;
   recentEvents: PersonalCallEvent[];

@@ -38,9 +38,9 @@ import { colors, spacing, type } from '../../src/theme';
  *     the backend ("This phone" below — Android only, and only on that phone:
  *     a browser cannot see a phone's calls).
  *
- * A declined call can also be handed over without the phone's help, by the
- * mobile network diverting it to the assistant's number; that is the
- * "Answer on the same call" card.
+ * With a Plivo Indian number, a declined call is handed over by the mobile
+ * network diverting it to that number, without the phone's help and without a
+ * call-back.
  */
 
 const DELAY_OPTIONS = [
@@ -65,6 +65,7 @@ const REASONS: Record<string, string> = {
   declined_callback_off: 'call-backs for declined calls are off',
   no_caller_id: 'the caller hid their number',
   reported_late: 'the phone reported it too late',
+  declined_forwarded: 'declined calls are forwarded to your assistant',
   calling_not_configured: 'the assistant has no number to call from',
   own_number: 'it was your own number',
   blocked_contact: 'the contact is blocked',
@@ -126,8 +127,7 @@ function ForwardCodes({ codes, when }: { codes: { standard: string; jio: string;
     <>
       <Body muted>
         Your mobile network can pass {when} straight to your assistant, so the caller never hangs up. Dial the code for
-        your network once from the phone with your SIM. The assistant then skips the call-back for any call that
-        reached it this way.
+        your network once from the phone with your SIM. A call that reaches the assistant this way is not rung back.
       </Body>
       <Row label="Airtel, Vi, BSNL" value={codes.standard} />
       <Row label="Jio" value={codes.jio} />
@@ -323,29 +323,43 @@ export default function CallCoverSettings() {
 
       <Card>
         <H2>When you decline</H2>
-        <SettingsToggle
-          icon={icon('phone-alt')}
-          label="Call the person back right away"
-          value={settings?.declinedCallbackEnabled !== false}
-          onValueChange={(v) => void save({ declinedCallbackEnabled: v }, 'declined')}
-          disabled={busy !== null || !enabled}
-          isLast
-        />
-        <Body muted>
-          About 20 seconds after you decline, your assistant rings the caller and says it is returning their call.
-        </Body>
-
-        <View style={styles.divider} />
-        <Text style={styles.subheading}>Or answer on the same call</Text>
-        {codes ? (
-          <ForwardCodes codes={codes.declined} when="a declined call" />
+        {status?.declinedForwarded && codes ? (
+          <>
+            <Row label="Forwarded to your assistant at" value={status.assistantNumber ?? ''} />
+            <ForwardCodes codes={codes.declined} when="a declined call" />
+            <Pill text="Dial the code before relying on this" tone="warn" />
+            <Body muted>
+              Declined callers are not rung back. Until forwarding is on, they hear nothing from your assistant. To
+              test it, call yourself from another phone and decline.
+            </Body>
+          </>
         ) : (
-          <Body muted>
-            Mobile networks in India divert calls to a 10-digit Indian number.{' '}
-            {status?.assistantNumber
-              ? `Your assistant's number (${status.assistantNumber}) is not one, so both kinds of call are handled by call-backs. Add a Plivo Indian number on the server to have them answered directly.`
-              : 'Your assistant has no number yet, so calls are handled by call-backs once it does.'}
-          </Body>
+          <>
+            <SettingsToggle
+              icon={icon('phone-alt')}
+              label="Call the person back right away"
+              value={settings?.declinedCallbackEnabled !== false}
+              onValueChange={(v) => void save({ declinedCallbackEnabled: v }, 'declined')}
+              disabled={busy !== null || !enabled}
+              isLast
+            />
+            <Body muted>
+              About 20 seconds after you decline, your assistant rings the caller and says it is returning their call.
+            </Body>
+
+            <View style={styles.divider} />
+            <Text style={styles.subheading}>Or answer on the same call</Text>
+            {codes ? (
+              <ForwardCodes codes={codes.declined} when="a declined call" />
+            ) : (
+              <Body muted>
+                Mobile networks in India divert calls to a 10-digit Indian number.{' '}
+                {status?.assistantNumber
+                  ? `Your assistant's number (${status.assistantNumber}) is not one, so both kinds of call are handled by call-backs. Add a Plivo Indian number on the server to have them answered directly.`
+                  : 'Your assistant has no number yet, so calls are handled by call-backs once it does.'}
+              </Body>
+            )}
+          </>
         )}
       </Card>
 
