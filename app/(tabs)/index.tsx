@@ -1582,8 +1582,8 @@ export default function Assistant() {
       headerTitle: () => (
         <SegmentedToggle
           options={[
-            { value: 'chat', label: 'Chat' },
-            { value: 'history', label: 'Task history' },
+            { value: 'chat', label: 'Chat', icon: 'comment' },
+            { value: 'history', label: 'Task history', icon: 'tasks' },
           ]}
           value={mode}
           onChange={setMode}
