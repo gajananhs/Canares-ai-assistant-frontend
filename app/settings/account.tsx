@@ -53,7 +53,7 @@ export default function AccountSettings() {
         <WideButton
           outline
           icon="sign-out-alt"
-          title={busy ? 'Signing out…' : 'Sign out'}
+          title={busy ? 'Logging out…' : 'Log out'}
           onPress={() => void handleSignOut()}
           disabled={busy}
         />

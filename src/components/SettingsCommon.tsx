@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import { Text } from './Text';
 import { IconTile } from './ui';
@@ -198,6 +199,8 @@ export function SettingsPage({
   footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  // Keeps the footer's button above the phone's own navigation bar.
+  const insets = useSafeAreaInsets();
   return (
     <View style={[styles.page, tinted && styles.pageTinted]}>
       <Stack.Screen options={{ title, headerShadowVisible: true, headerTitleStyle: { fontWeight: '600', fontSize: 17 } }} />
@@ -206,7 +209,7 @@ export function SettingsPage({
         {children}
       </ScrollView>
       {footer ? (
-        <View style={styles.footer}>
+        <View style={[styles.footer, { marginBottom: insets.bottom }]}>
           <View style={styles.footerInner}>{footer}</View>
         </View>
       ) : null}
