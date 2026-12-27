@@ -20,7 +20,7 @@ import { useNavigation } from 'expo-router';
 import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
-import { Body, Button, Dialog, Empty, ErrorNote, Loading, Pill } from '../../src/components/ui';
+import { Body, Button, Dialog, Empty, ErrorNote, Loading, Pill, PlusIcon } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
 import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
@@ -562,14 +562,9 @@ export default function Whatsapp() {
           accessibilityRole="button"
           accessibilityLabel="Start a conversation"
           onPress={() => setStartOpen(true)}
-          style={({ pressed }) => [styles.fab, compact && styles.fabSmall, { bottom: spacing.lg }, pressed && styles.fabPressed]}
+          style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
         >
-          <Svg width={24} height={24} viewBox="0 0 448 512">
-            <Path
-              fill={colors.blue500}
-              d="M224 32c17.7 0 32 14.3 32 32l0 128 128 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-128 0 0 128c0 17.7-14.3 32-32 32s-32-14.3-32-32l0-128-128 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l128 0 0-128c0-17.7 14.3-32 32-32z"
-            />
-          </Svg>
+          <PlusIcon size={22} color={colors.blue500} />
         </Pressable>
       ) : null}
 
@@ -1084,7 +1079,6 @@ const styles = StyleSheet.create({
   rowTimeSmall: { fontSize: 10 },
   chipSmall: { paddingHorizontal: spacing.md, paddingVertical: 2 },
   chipTextSmall: { fontSize: 11 },
-  fabSmall: { width: 42, height: 42, borderRadius: 13 },
   searchPillSmall: { height: 32 },
   threadHeaderSmall: { paddingVertical: 6 },
   threadTitleSmall: { fontSize: 13 },

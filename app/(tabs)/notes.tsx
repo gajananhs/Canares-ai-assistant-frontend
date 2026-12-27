@@ -396,7 +396,7 @@ export default function Notes() {
         onPress={startNew}
         style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
       >
-        <PlusIcon size={26} color={colors.blue500} />
+        <PlusIcon size={22} color={colors.blue500} />
       </Pressable>
     </View>
   );

@@ -892,9 +892,9 @@ export default function Calls() {
             accessibilityRole="button"
             accessibilityLabel="New contact"
             onPress={() => setContactDialogOpen(true)}
-            style={({ pressed }) => [styles.contactFab, compact && styles.contactFabSmall, pressed && styles.contactFabPressed]}
+            style={({ pressed }) => [styles.contactFab, pressed && styles.contactFabPressed]}
           >
-            <PlusIcon size={compact ? 22 : 30} color="#FFFFFF" />
+            <PlusIcon size={22} color={colors.blue500} />
           </Pressable>
         ) : null}
 
@@ -1439,7 +1439,6 @@ const styles = StyleSheet.create({
   avatarSmall: { width: 32, height: 32, borderRadius: 16 },
   avatarTextSmall: { fontSize: 14 },
   letterHeaderSmall: { fontSize: 13, paddingTop: spacing.sm, paddingBottom: 0 },
-  contactFabSmall: { width: 46, height: 46, borderRadius: 23 },
   emptyLog: { ...type.small, color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.xl },
   root: { flex: 1, backgroundColor: colors.page },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 168, maxWidth: 720, width: '100%', alignSelf: 'center' },
@@ -1603,15 +1602,15 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: spacing.lg,
     bottom: spacing.lg,
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    backgroundColor: '#00C013',
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: colors.blue100,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadow.soft,
+    ...shadow.lifted,
   },
-  contactFabPressed: { backgroundColor: '#00A310' },
+  contactFabPressed: { backgroundColor: colors.blue200 },
   dialFab: {
     position: 'absolute',
     right: spacing.lg,
