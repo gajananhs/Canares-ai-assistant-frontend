@@ -2,130 +2,107 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
-import Svg, { Path } from 'react-native-svg';
-import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
+import Feather from '@expo/vector-icons/Feather';
 import { SETTINGS_WIDTH } from '../../src/components/SettingsCommon';
+import { IconTile, NavIcon, SidebarSectionLabel } from '../../src/components/ui';
 import { colors, radius, spacing, type } from '../../src/theme';
 
 /**
- * This screen's job is purely navigation: a grouped list of rows, each an
- * icon + label + chevron, that drills into its own full-screen settings
- * subpage (see app/settings/*.tsx). White page, grouped white cards with a
- * hairline border, flat black-on-white icon chips — no per-row color.
- *
- * The row glyphs are real Font Awesome icons (via @expo/vector-icons, which
- * bundles the Font Awesome 5 font so it renders identically on the native
- * app and on web with no external request) rather than this app's usual
- * hand-drawn nav glyphs.
+ * This screen's job is purely navigation: labelled groups of rows that drill
+ * into their own full-screen subpages (see app/settings/*.tsx). The rows are
+ * drawn the same way as the More screen's: one bordered card each, an outline
+ * icon on a tile, the name and a chevron.
  */
 
 interface SettingsItem {
   key: string;
-  icon: string;
-  brand?: boolean;
+  icon: keyof typeof Feather.glyphMap | 'whatsapp';
   label: string;
   path: string;
 }
 
-const GROUPS: SettingsItem[][] = [
-  [
-    { key: 'account', icon: 'user-circle', label: 'Account', path: '/settings/account' },
-    { key: 'billing', icon: 'credit-card', label: 'Plan & billing', path: '/billing' },
-  ],
-  [
-    { key: 'notifications', icon: 'bell', label: 'Notifications', path: '/settings/notifications' },
-    { key: 'voice', icon: 'comment-dots', label: 'Voice', path: '/settings/voice' },
-    { key: 'microphone', icon: 'microphone-alt', label: 'Microphone', path: '/settings/microphone' },
-  ],
-  [{ key: 'call-cover', icon: 'phone-slash', label: 'Missed & declined calls', path: '/settings/call-cover' }],
-  [
-    { key: 'calendar', icon: 'calendar-alt', label: 'Google Calendar', path: '/settings/google-calendar' },
-    { key: 'wa-agent', icon: 'whatsapp', brand: true, label: 'Agent on WhatsApp', path: '/settings/whatsapp-agent' },
-    { key: 'wa-business', icon: 'store', label: 'WhatsApp for customers', path: '/settings/whatsapp-business' },
-  ],
-  [{ key: 'connection', icon: 'info-circle', label: 'Connection', path: '/settings/connection' }],
+const GROUPS: { label: string; items: SettingsItem[] }[] = [
+  {
+    label: 'Account',
+    items: [
+      { key: 'account', icon: 'user', label: 'Account', path: '/settings/account' },
+      { key: 'billing', icon: 'credit-card', label: 'Plan & billing', path: '/billing' },
+    ],
+  },
+  {
+    label: 'Preferences',
+    items: [
+      { key: 'notifications', icon: 'bell', label: 'Notifications', path: '/settings/notifications' },
+      { key: 'voice', icon: 'message-circle', label: 'Voice', path: '/settings/voice' },
+      { key: 'microphone', icon: 'mic', label: 'Microphone', path: '/settings/microphone' },
+    ],
+  },
+  {
+    label: 'Calls',
+    items: [{ key: 'call-cover', icon: 'phone-missed', label: 'Missed & declined calls', path: '/settings/call-cover' }],
+  },
+  {
+    label: 'Connections',
+    items: [
+      { key: 'calendar', icon: 'calendar', label: 'Google Calendar', path: '/settings/google-calendar' },
+      { key: 'wa-agent', icon: 'whatsapp', label: 'Agent on WhatsApp', path: '/settings/whatsapp-agent' },
+      { key: 'wa-business', icon: 'shopping-bag', label: 'WhatsApp for customers', path: '/settings/whatsapp-business' },
+      { key: 'connection', icon: 'info', label: 'Connection', path: '/settings/connection' },
+    ],
+  },
 ];
-
-function ChevronRight() {
-  return (
-    <Svg width={9} height={15} viewBox="0 0 9 15" fill="none">
-      <Path
-        d="M1.25 1.25L7 7.5L1.25 13.75"
-        stroke={colors.textMuted}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function SettingsRow({ item, isLast, onPress }: { item: SettingsItem; isLast: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, !isLast && styles.rowDivider, pressed && styles.rowPressed]}
-    >
-      <View style={styles.chip}>
-        <FontAwesome5 name={item.icon} solid={!item.brand} brand={item.brand} size={16} color={colors.text} />
-      </View>
-      <Text style={styles.rowLabel}>{item.label}</Text>
-      <ChevronRight />
-    </Pressable>
-  );
-}
 
 export default function Settings() {
   const router = useRouter();
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={[styles.content, { maxWidth: SETTINGS_WIDTH }]}>
-      {GROUPS.map((group, gi) => (
-        <View key={gi} style={styles.group}>
-          {group.map((item, i) => (
-            <SettingsRow
+      {GROUPS.map((group) => (
+        <View key={group.label}>
+          <SidebarSectionLabel>{group.label}</SidebarSectionLabel>
+          {group.items.map((item) => (
+            <Pressable
               key={item.key}
-              item={item}
-              isLast={i === group.length - 1}
+              accessibilityRole="button"
               onPress={() => router.push(item.path as never)}
-            />
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+            >
+              <IconTile
+                icon={
+                  item.key === 'billing' ? (
+                    <NavIcon glyph="◈" size={17} color={colors.text} />
+                  ) : item.icon === 'whatsapp' ? (
+                    <NavIcon glyph="✆" size={17} color={colors.text} />
+                  ) : (
+                    <Feather name={item.icon} size={17} color={colors.text} />
+                  )
+                }
+              />
+              <Text style={styles.rowTitle}>{item.label}</Text>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
           ))}
         </View>
       ))}
-
-      <View style={{ height: spacing.xl }} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, width: '100%', alignSelf: 'center' },
-  group: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    marginBottom: spacing.lg,
-    overflow: 'hidden',
-  },
+  content: { padding: spacing.lg, paddingBottom: spacing.xl, width: '100%', alignSelf: 'center' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-  rowPressed: { backgroundColor: colors.surfaceAlt },
-  chip: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-    backgroundColor: colors.page,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowLabel: { ...type.body, color: colors.text, flex: 1 },
+  rowPressed: { backgroundColor: colors.surfaceRaised },
+  rowTitle: { ...type.body, color: colors.text, fontWeight: '600', flex: 1 },
+  chevron: { ...type.h2, color: colors.textMuted },
 });
