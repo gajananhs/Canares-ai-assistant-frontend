@@ -33,7 +33,7 @@ import { colors, spacing } from '../theme';
 
 /** The "C" arc + amber dot mark, redrawn as the exact path/circle used in
  *  the reference and matching assets/icon.png — not the app's older
- *  diamond BrandMark (src/components/Logo.tsx), which this screen does
+ *  wordmark (src/components/Logo.tsx), which this screen does
  *  not use. */
 export function AuthLogoMark({ size = 36 }: { size?: number }) {
   return (
