@@ -477,7 +477,10 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
   title: { flex: 1, fontSize: 26, fontWeight: '700', color: INK },
   roundButton: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: SOFT, alignItems: 'center', justifyContent: 'center' },
-  search: { borderRadius: 24, backgroundColor: SOFT, paddingHorizontal: 16, paddingVertical: 12, color: INK, marginBottom: 12 },
+  search: { borderRadius: 24, backgroundColor: SOFT, paddingHorizontal: 16, paddingVertical: 12, color: INK, marginBottom: 12,
+    // The browser's own focus ring is a dark box outside the rounded field.
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'solid', outlineWidth: 0 } as object) : null),
+  },
   cancel: { color: PURPLE, fontWeight: '600', paddingVertical: 8 },
   error: { color: colors.danger, fontSize: 12 },
   circles: { gap: 14, paddingBottom: 18 },

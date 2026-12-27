@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { Text, TextInput } from '../../src/components/Text';
-import { useNavigation } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/auth/AuthContext';
 import { ApiError } from '../../src/api/client';
@@ -35,7 +35,7 @@ import {
   SegmentedToggle,
   WhatsAppIcon,
 } from '../../src/components/ui';
-import { CallsMessages } from '../../src/components/CallsMessages';
+import { CallsMessages, messageStyles, RoundButton } from '../../src/components/CallsMessages';
 import { CallRecording } from '../../src/components/CallRecording';
 import { useApi } from '../../src/lib/useApi';
 import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../../src/lib/contactLook';
@@ -142,27 +142,6 @@ function DirectionArrow({ call }: { call: Call }) {
   );
 }
 
-/** Magnifying glass, for the header's search button. */
-function SearchGlyph({ size = 22, color = colors.text }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Circle cx={10.5} cy={10.5} r={6.5} fill="none" stroke={color} strokeWidth={2} />
-      <Line x1={15.5} y1={15.5} x2={21} y2={21} stroke={color} strokeWidth={2} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-/** Three stacked dots, for the header's menu button. */
-function MenuGlyph({ color = colors.text }: { color?: string }) {
-  return (
-    <View style={{ gap: 4, alignItems: 'center' }}>
-      {[0, 1, 2].map((i) => (
-        <View key={i} style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: color }} />
-      ))}
-    </View>
-  );
-}
-
 /** A phone keypad's dots — three rows of three and one beneath — for the
  *  green dial button. */
 function DialpadGlyph({ color = colors.textOnDark }: { color?: string }) {
@@ -251,6 +230,7 @@ function callsWith(phoneNumber: string, log: Call[]): Call[] {
 }
 
 export default function Calls() {
+  const router = useRouter();
   const contentWidth = useContentWidth();
   const data = useApi(
     async () => {
@@ -300,81 +280,25 @@ export default function Calls() {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerShown: !chatOpen,
-      // While searching, the whole header row becomes the search field —
-      // not a field squeezed in below the Logs/Contacts toggle, which is
-      // where it used to show up. headerRight is left empty in that state
-      // (Cancel lives at the end of this same row) rather than stacking a
-      // second control over it.
-      headerTitle: () =>
-        searchOpen ? (
-          <View style={styles.searchHeaderRow}>
-            <View style={styles.searchPill}>
-              <SearchGlyph size={18} color={colors.textMuted} />
-              <TextInput
-                autoFocus
-                value={query}
-                onChangeText={setQuery}
-                placeholder={tab === 'calls' ? 'Search calls' : 'Search contacts'}
-                placeholderTextColor={colors.textMuted}
-                style={styles.searchPillInput}
-                returnKeyType="search"
-              />
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close search"
-              onPress={() => {
-                setSearchOpen(false);
-                setQuery('');
-              }}
-              hitSlop={8}
-            >
-              <Text style={styles.searchCancel}>Cancel</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <SegmentedToggle
-            options={[
-              { value: 'calls', label: 'Logs', icon: 'history' },
-              { value: 'messages', label: 'Message', icon: 'comment-dots' },
-              { value: 'contacts', label: 'Contacts', icon: 'address-book' },
-            ]}
-            value={tab}
-            onChange={(next) => {
-              setQuery('');
-              setTab(next);
-            }}
-          />
-        ),
-      headerRight: () =>
-        // The Message tab draws its own title, search and bell.
-        searchOpen || tab === 'messages' ? null : (
-          <View style={styles.headerActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Search"
-              onPress={() => {
-                setSearchOpen(true);
-                setQuery('');
-              }}
-              hitSlop={4}
-              style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
-            >
-              <SearchGlyph />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="More options"
-              onPress={() => setMenuOpen(true)}
-              hitSlop={4}
-              style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
-            >
-              <MenuGlyph />
-            </Pressable>
-          </View>
-        ),
+      headerTitle: () => (
+        <SegmentedToggle
+          options={[
+            { value: 'calls', label: 'Logs', icon: 'history' },
+            { value: 'messages', label: 'Message', icon: 'comment-dots' },
+            { value: 'contacts', label: 'Contacts', icon: 'address-book' },
+          ]}
+          value={tab}
+          onChange={(next) => {
+            setQuery('');
+            setSearchOpen(false);
+            setTab(next);
+          }}
+        />
+      ),
+      // Every tab has its search and bell beside its own title, in the page.
+      headerRight: () => null,
     });
-  }, [navigation, tab, searchOpen, query, chatOpen]);
+  }, [navigation, tab, chatOpen]);
 
   /** Places a real outbound call via Twilio. The callee hears the same AI
    *  assistant says what is typed here when the call is answered. */
@@ -791,6 +715,31 @@ export default function Calls() {
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}
         >
+          {/* The same title row as the Message tab. */}
+          <View style={[messageStyles().titleRow, styles.titleRow]}>
+            <Text style={[messageStyles().title, compact && messageStyles().titleSmall]}>{tab === 'contacts' ? 'Contacts' : 'Logs'}</Text>
+            <RoundButton
+              icon="search"
+              label={tab === 'contacts' ? 'Search contacts' : 'Search calls'}
+              onPress={() => {
+                setSearchOpen((open) => !open);
+                setQuery('');
+              }}
+            />
+            <RoundButton icon="bell" label="Notifications" onPress={() => router.push('/settings/notifications')} />
+            <RoundButton icon="more" label="More options" onPress={() => setMenuOpen(true)} />
+          </View>
+          {searchOpen ? (
+            <TextInput
+              autoFocus
+              value={query}
+              onChangeText={setQuery}
+              placeholder={tab === 'contacts' ? 'Search contacts' : 'Search calls'}
+              placeholderTextColor={colors.textMuted}
+              style={messageStyles().search}
+              returnKeyType="search"
+            />
+          ) : null}
           <ErrorNote message={data.error} />
 
           {tab === 'calls' ? (
@@ -944,7 +893,7 @@ export default function Calls() {
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <View style={styles.menuLayer}>
           <Pressable accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
-          <View style={[styles.menu, { top: insets.top + 44 }]}>
+          <View style={[styles.menu, { top: insets.top + 116 }]}>
             {tab === 'calls' ? (
               <Pressable
                 accessibilityRole="button"
@@ -1492,41 +1441,7 @@ const styles = StyleSheet.create({
   callButtonPressed: { backgroundColor: colors.successText },
   callButtonDisabled: { backgroundColor: colors.border },
   body: { flex: 1 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  headerButton: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  headerButtonPressed: { backgroundColor: colors.surfaceRaised },
-  /** Replaces the Logs/Contacts toggle entirely while searching — the whole
-   *  header row becomes the search field, the same way the phone's own
-   *  Contacts app does it, rather than a field squeezed in below the
-   *  toggle. alignSelf: 'stretch' is what lets it fill the header's width;
-   *  the row it sits in otherwise only centers its children at their own
-   *  intrinsic size (see AppHeader in app/(tabs)/_layout.tsx). */
-  searchHeaderRow: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-  },
-  searchPill: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    height: 40,
-    backgroundColor: colors.surfaceAlt,
-  },
-  searchPillInput: {
-    flex: 1,
-    fontSize: 15,
-    color: colors.text,
-    padding: 0,
-    // The browser's own focus ring is a dark box outside the rounded field.
-    ...(Platform.OS === 'web' ? ({ outlineStyle: 'solid', outlineWidth: 0 } as object) : null),
-  },
-  searchCancel: { ...type.body, fontSize: 15, fontWeight: '600', color: colors.blue500 },
+  titleRow: { paddingTop: spacing.md, paddingHorizontal: spacing.xs },
   /** One call: the direction arrow, then name over number, the time, and
    *  the (i). The hairline under a row starts at the text, not at the
    *  screen edge, the way a phone's log rules its rows. */
@@ -1579,7 +1494,8 @@ const styles = StyleSheet.create({
   indexRail: {
     position: 'absolute',
     right: 2,
-    top: spacing.sm,
+    // Starts below the title row, clear of its buttons.
+    top: 84,
     bottom: spacing.sm,
     justifyContent: 'center',
     alignItems: 'center',
