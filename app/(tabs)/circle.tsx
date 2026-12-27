@@ -1,12 +1,11 @@
-import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Circle as Dot, Path } from 'react-native-svg';
-import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { broadcasts, circle } from '../../src/api/endpoints';
 import { useAuth } from '../../src/auth/AuthContext';
 import type { CircleOverview } from '../../src/api/types';
-import { CircleGroups } from '../../src/components/CircleGroups';
 import { Text, TextInput } from '../../src/components/Text';
 import { Body, Button, Card, ErrorNote, Loading } from '../../src/components/ui';
 import { friendlyError } from '../../src/lib/errors';
@@ -14,7 +13,7 @@ import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, shadow, spacing, type } from '../../src/theme';
 
-type Tab = 'suggestion' | 'connection' | 'groups';
+type Tab = 'suggestion' | 'connection';
 
 const TEAL = '#1F9E90';
 const TINT = '#CFE5E2';
@@ -100,7 +99,6 @@ export default function Circle() {
   const [error, setError] = useState<string | null>(null);
   /** The button that has been pressed once and needs a second press. */
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [allInvites, setAllInvites] = useState(false);
   const [allFriends, setAllFriends] = useState(false);
   const [openFriend, setOpenFriend] = useState<string | null>(null);
@@ -119,13 +117,6 @@ export default function Circle() {
     setHidden(next);
     AsyncStorage.setItem(hiddenKey, JSON.stringify(next)).catch(() => {});
   }
-
-  // A group's chat brings its own header, so the screen hides its one.
-  const navigation = useNavigation();
-  const chatOpen = tab === 'groups' && openGroup !== null;
-  useLayoutEffect(() => {
-    navigation.setOptions({ headerShown: !chatOpen });
-  }, [navigation, chatOpen]);
 
   useFocusEffect(
     useCallback(() => {
@@ -210,24 +201,8 @@ export default function Circle() {
     <View style={styles.segments}>
       {segment('suggestion', 'Suggestion')}
       {segment('connection', overview?.incoming.length ? `Your Connection (${overview.incoming.length})` : 'Your Connection')}
-      {segment('groups', 'Groups')}
     </View>
   );
-
-  if (tab === 'groups') {
-    return (
-      <View style={styles.root}>
-        <CircleGroups
-          overview={overview}
-          onChange={data.setData}
-          openId={openGroup}
-          onOpen={setOpenGroup}
-          header={<View style={styles.groupsSwitch}>{switcher}</View>}
-          maxWidth={contentWidth}
-        />
-      </View>
-    );
-  }
 
   return (
     <ScrollView
@@ -369,7 +344,6 @@ export default function Circle() {
 }
 
 const styles = StyleSheet.create({
-  groupsSwitch: { marginBottom: spacing.lg },
   root: { flex: 1, backgroundColor: colors.page },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
   who: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },

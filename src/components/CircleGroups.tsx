@@ -72,7 +72,7 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
   );
 }
 
-/** The Circle screen's Groups tab, laid out like the text-message screen. */
+/** The Calls screen's Groups tab, laid out like the text-message screen. */
 export function CircleGroups({
   overview,
   onChange,
@@ -85,7 +85,7 @@ export function CircleGroups({
   onChange: (next: CircleOverview) => void;
   openId: string | null;
   onOpen: (id: string | null) => void;
-  /** The screen's own tab switch, shown above the page. */
+  /** Anything the screen wants above the title, such as a load error. */
   header: React.ReactNode;
   maxWidth: number;
 }) {

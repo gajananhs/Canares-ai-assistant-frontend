@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,12 +16,12 @@ import {
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { Text, TextInput } from '../../src/components/Text';
-import { useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/auth/AuthContext';
 import { ApiError } from '../../src/api/client';
-import { calls as callsApi, sms as smsApi } from '../../src/api/endpoints';
-import { entityId, type Call, type Contact } from '../../src/api/types';
+import { calls as callsApi, circle, sms as smsApi } from '../../src/api/endpoints';
+import { entityId, type Call, type CircleOverview, type Contact } from '../../src/api/types';
 import {
   Button,
   Dialog,
@@ -36,6 +36,7 @@ import {
   WhatsAppIcon,
 } from '../../src/components/ui';
 import { CallsMessages, messageStyles, RoundButton } from '../../src/components/CallsMessages';
+import { CircleGroups } from '../../src/components/CircleGroups';
 import { CallRecording } from '../../src/components/CallRecording';
 import { useApi } from '../../src/lib/useApi';
 import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../../src/lib/contactLook';
@@ -267,7 +268,7 @@ export default function Calls() {
    *  header's ⋮ menu. */
   // Desktop rows are tighter than the phone's touch-sized ones.
   const compact = useBreakpoint() !== 'phone';
-  const [tab, setTab] = useState<'calls' | 'messages' | 'contacts'>('calls');
+  const [tab, setTab] = useState<'calls' | 'messages' | 'contacts' | 'groups'>('calls');
   const [filter, setFilter] = useState<'all' | 'missed'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -277,15 +278,28 @@ export default function Calls() {
   const [chatOpen, setChatOpen] = useState(false);
 
   const navigation = useNavigation();
+  // The Groups tab: the Circle's groups, loaded when the tab is first shown.
+  const circleData = useApi<CircleOverview | null>(async () => (tab === 'groups' ? circle.overview() : null), [tab]);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  // Friends are accepted on the Circle tab, so look again on the way back.
+  const reloadCircle = circleData.reload;
+  useFocusEffect(
+    useCallback(() => {
+      void reloadCircle({ silent: true });
+    }, [reloadCircle])
+  );
+  const inChat = tab === 'messages' ? chatOpen : tab === 'groups' && openGroup !== null;
+
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerShown: !chatOpen,
+      headerShown: !inChat,
       headerTitle: () => (
         <SegmentedToggle
           options={[
             { value: 'calls', label: 'Logs', icon: 'history' },
             { value: 'messages', label: 'Message', icon: 'comment-dots' },
             { value: 'contacts', label: 'Contacts', icon: 'address-book' },
+            { value: 'groups', label: 'Groups', icon: 'users' },
           ]}
           value={tab}
           onChange={(next) => {
@@ -298,7 +312,7 @@ export default function Calls() {
       // Every tab has its search and bell beside its own title, in the page.
       headerRight: () => null,
     });
-  }, [navigation, tab, chatOpen]);
+  }, [navigation, tab, inChat]);
 
   /** Places a real outbound call via Twilio. The callee hears the same AI
    *  assistant says what is typed here when the call is answered. */
@@ -704,7 +718,16 @@ export default function Calls() {
 
   return (
     <View style={styles.root}>
-      {tab === 'messages' ? (
+      {tab === 'groups' ? (
+        <CircleGroups
+          overview={circleData.data ?? null}
+          onChange={circleData.setData}
+          openId={openGroup}
+          onOpen={setOpenGroup}
+          header={<ErrorNote message={circleData.error} />}
+          maxWidth={contentWidth}
+        />
+      ) : tab === 'messages' ? (
         <CallsMessages contacts={data.data?.contacts ?? []} maxWidth={contentWidth} onThreadChange={setChatOpen} />
       ) : (
       <View style={styles.body}>
