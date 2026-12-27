@@ -240,14 +240,14 @@ export default function CallCoverSettings() {
 
   if (data.loading && !status) {
     return (
-      <SettingsPage title="Missed &amp; declined calls" tinted>
+      <SettingsPage title="Missed &amp; declined calls">
         <Loading />
       </SettingsPage>
     );
   }
 
   return (
-    <SettingsPage title="Missed &amp; declined calls" tinted>
+    <SettingsPage title="Missed &amp; declined calls">
       <ErrorNote message={error ?? data.error} />
 
       <SettingsCard>

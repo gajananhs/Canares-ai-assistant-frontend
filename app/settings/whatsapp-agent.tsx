@@ -67,7 +67,7 @@ export default function WhatsappAgentSettings() {
   if (data.loading) return <Loading />;
 
   return (
-    <SettingsPage title="Agent on WhatsApp" tinted subtitle="Canares AI assistant linked directly to your WhatsApp">
+    <SettingsPage title="Agent on WhatsApp" subtitle="Canares AI assistant linked directly to your WhatsApp">
       <ErrorNote message={data.error} />
       <SettingsCard>
         <StatusPill

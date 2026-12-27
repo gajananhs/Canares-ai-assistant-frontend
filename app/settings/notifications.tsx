@@ -257,7 +257,7 @@ export default function NotificationsSettings() {
   if (data.loading) return <Loading />;
 
   return (
-    <SettingsPage title="Notifications" tinted>
+    <SettingsPage title="Notifications">
       <ErrorNote message={data.error} />
       <SettingsCard>
         <View style={{ marginBottom: spacing.sm }}>

@@ -40,9 +40,9 @@ export default function RootLayout() {
           <Stack
             screenOptions={{
               headerStyle: { backgroundColor: colors.page },
-              headerShadowVisible: false,
+              headerShadowVisible: true,
               headerTintColor: colors.text,
-              headerTitleStyle: { fontWeight: '600', fontSize: 15 },
+              headerTitleStyle: { fontWeight: '600', fontSize: 17 },
               contentStyle: { backgroundColor: colors.page },
               // Set once here, not per screen — see SettingsBackButton's own
               // comment for why a per-screen headerLeft caused a visible
@@ -59,6 +59,19 @@ export default function RootLayout() {
             <Stack.Screen name="reset-password" options={{ headerShown: false }} />
             {/* Public: Meta must be able to fetch this without a login. */}
             <Stack.Screen name="privacy" options={{ title: 'Privacy Policy' }} />
+            {/* Titles are declared here so a screen never flashes its file path while loading. */}
+            <Stack.Screen name="billing" options={{ title: 'Plan & billing' }} />
+            <Stack.Screen name="whatsapp-connect" options={{ title: 'Connect WhatsApp' }} />
+            <Stack.Screen name="permissions-onboarding" options={{ title: 'Permissions' }} />
+            <Stack.Screen name="settings/account" options={{ title: 'Account' }} />
+            <Stack.Screen name="settings/call-cover" options={{ title: 'Missed & declined calls' }} />
+            <Stack.Screen name="settings/connection" options={{ title: 'Connection' }} />
+            <Stack.Screen name="settings/google-calendar" options={{ title: 'Google Calendar' }} />
+            <Stack.Screen name="settings/microphone" options={{ title: 'Microphone' }} />
+            <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
+            <Stack.Screen name="settings/voice" options={{ title: 'Voice' }} />
+            <Stack.Screen name="settings/whatsapp-agent" options={{ title: 'Agent on WhatsApp' }} />
+            <Stack.Screen name="settings/whatsapp-business" options={{ title: 'WhatsApp for customers' }} />
           </Stack>
         </AuthProvider>
         </ErrorBoundary>

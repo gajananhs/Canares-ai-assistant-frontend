@@ -130,17 +130,14 @@ const styles = StyleSheet.create({
   rowLabel: { ...type.body, color: colors.textMuted },
   rowValue: { ...type.body, color: colors.text, flexShrink: 1, textAlign: 'right' },
   page: { flex: 1, backgroundColor: colors.surface },
-  pageTinted: { backgroundColor: '#F7F8FA' },
   pageContent: { padding: spacing.lg, gap: spacing.lg, width: '100%', maxWidth: SETTINGS_WIDTH, alignSelf: 'center' },
   subtitle: { ...type.body, color: colors.textMuted, textAlign: 'center' },
+  // Flat like the Account page: sections are parted by a thin rule, not boxed.
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    padding: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
+    paddingBottom: spacing.lg,
     gap: spacing.sm,
-    ...shadow.soft,
   },
   statusPill: {
     flexDirection: 'row',
@@ -188,22 +185,19 @@ const styles = StyleSheet.create({
 export function SettingsPage({
   title,
   subtitle,
-  tinted = false,
   footer,
   children,
 }: {
   title: string;
   subtitle?: string;
-  /** A pale page behind white cards. */
-  tinted?: boolean;
   footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   // Keeps the footer's button above the phone's own navigation bar.
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.page, tinted && styles.pageTinted]}>
-      <Stack.Screen options={{ title, headerShadowVisible: true, headerTitleStyle: { fontWeight: '600', fontSize: 17 } }} />
+    <View style={styles.page}>
+      <Stack.Screen options={{ title }} />
       <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         {children}

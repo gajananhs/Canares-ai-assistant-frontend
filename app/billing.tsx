@@ -6,7 +6,8 @@ import { ApiError } from '../src/api/client';
 import { subscriptions } from '../src/api/endpoints';
 import { entityId, type PaymentRecord, type Plan } from '../src/api/types';
 import { useAuth } from '../src/auth/AuthContext';
-import { Body, Button, Card, Empty, ErrorNote, H2, IconTile, Loading, Pill } from '../src/components/ui';
+import { Body, Button, Empty, ErrorNote, H2, IconTile, Loading, Pill } from '../src/components/ui';
+import { SETTINGS_WIDTH, SettingsCard } from '../src/components/SettingsCommon';
 import { friendlyError } from '../src/lib/errors';
 import {
   CheckoutDismissedError,
@@ -125,7 +126,7 @@ export default function Billing() {
         <ErrorNote message={error ?? data.error} />
         {note ? <Text style={styles.note}>{note}</Text> : null}
 
-        <Card>
+        <SettingsCard>
           <H2>Current plan</H2>
           {current ? (
             <>
@@ -145,16 +146,16 @@ export default function Billing() {
           ) : (
             <Body muted>Plan details unavailable.</Body>
           )}
-        </Card>
+        </SettingsCard>
 
         {usage && limits ? (
-          <Card>
+          <SettingsCard>
             <H2>Usage this period</H2>
             <Meter label="Documents" used={usage.documentsCount} limit={limits.maxDocuments} />
             <Meter label="OCR jobs" used={usage.ocrJobsCount} limit={limits.maxOcrJobsPerMonth} />
             <Meter label="Reminders" used={usage.remindersCount} limit={limits.maxReminders} />
             <Meter label="AI tokens" used={usage.aiTokensUsed} limit={limits.maxAiTokensPerMonth} />
-          </Card>
+          </SettingsCard>
         ) : null}
 
         <H2>Plans</H2>
@@ -220,7 +221,7 @@ export default function Billing() {
           </Body>
         ) : null}
 
-        <Card>
+        <SettingsCard>
           <H2>Payment history</H2>
           {(data.data?.payments ?? []).length === 0 ? (
             <Empty title="No payments yet" hint="Upgrades you make will be listed here." />
@@ -252,7 +253,7 @@ export default function Billing() {
               </View>
             ))
           )}
-        </Card>
+        </SettingsCard>
 
         <View style={{ height: spacing.xl }} />
       </ScrollView>
@@ -284,8 +285,8 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
-  content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  root: { flex: 1, backgroundColor: colors.surface },
+  content: { padding: spacing.lg, maxWidth: SETTINGS_WIDTH, gap: spacing.lg, width: '100%', alignSelf: 'center' },
   note: { ...type.small, color: colors.success, marginBottom: spacing.md },
   pillRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', marginBottom: spacing.sm },
 

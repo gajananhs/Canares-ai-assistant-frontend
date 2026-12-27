@@ -38,7 +38,7 @@ export default function VoiceSettings() {
   }
 
   return (
-    <SettingsPage title="Voice" tinted>
+    <SettingsPage title="Voice">
       <SettingsCard>
         <View style={{ marginBottom: spacing.sm }}>
           <Body muted>
