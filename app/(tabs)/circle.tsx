@@ -11,7 +11,7 @@ import { Body, Button, Card, ErrorNote, Loading } from '../../src/components/ui'
 import { friendlyError } from '../../src/lib/errors';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
-import { colors, radius, shadow, spacing, type } from '../../src/theme';
+import { colors, spacing, type } from '../../src/theme';
 
 type Tab = 'suggestion' | 'connection';
 
@@ -51,7 +51,10 @@ function Icon({ name, size = 16, color = colors.textMuted }: { name: IconName; s
 
 function Person({ name, detail, children, onPress }: { name: string; detail: string; children?: React.ReactNode; onPress?: () => void }) {
   const color = AVATARS[[...name].reduce((sum, c) => sum + c.charCodeAt(0), 0) % AVATARS.length];
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  // A contact saved with no name shows its last two digits, not "+9".
+  const initials = /^\+?\d/.test(name)
+    ? name.replace(/\D/g, '').slice(-2)
+    : name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   return (
     <View style={styles.person}>
       <Pressable style={styles.who} onPress={onPress} disabled={!onPress}>
@@ -357,7 +360,7 @@ const styles = StyleSheet.create({
   segmentActive: { backgroundColor: TINT },
   segmentText: { ...type.small, color: colors.textMuted },
   segmentTextActive: { color: colors.text, fontWeight: '700' },
-  panel: { backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft, ...shadow.soft, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
+  panel: { paddingVertical: spacing.xs },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.sm },
   sectionTitle: { ...type.body, color: colors.text, fontWeight: '600' },
   seeAll: { ...type.small, color: colors.text, fontWeight: '700' },
