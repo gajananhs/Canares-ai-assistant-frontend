@@ -335,9 +335,9 @@ export default function Calls() {
         ) : (
           <SegmentedToggle
             options={[
-              { value: 'calls', label: 'Logs' },
-              { value: 'messages', label: 'Message' },
-              { value: 'contacts', label: 'Contacts' },
+              { value: 'calls', label: 'Logs', icon: 'history' },
+              { value: 'messages', label: 'Message', icon: 'comment-dots' },
+              { value: 'contacts', label: 'Contacts', icon: 'address-book' },
             ]}
             value={tab}
             onChange={(next) => {

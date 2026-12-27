@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import {
   ActivityIndicator,
   Animated,
@@ -538,7 +539,8 @@ export function SegmentedToggle<T extends string>({
   value,
   onChange,
 }: {
-  options: { value: T; label: string }[];
+  /** With `icon`, the segment shows that glyph and `label` is only read aloud. */
+  options: { value: T; label: string; icon?: keyof typeof FontAwesome5.glyphMap }[];
   value: T;
   onChange: (value: T) => void;
 }) {
@@ -550,11 +552,16 @@ export function SegmentedToggle<T extends string>({
           <Pressable
             key={option.value}
             accessibilityRole="tab"
+            accessibilityLabel={option.label}
             accessibilityState={{ selected: active }}
             onPress={() => onChange(option.value)}
-            style={[styles.segment, active && styles.segmentActive]}
+            style={[styles.segment, option.icon ? styles.segmentIcon : null, active && styles.segmentActive]}
           >
-            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option.label}</Text>
+            {option.icon ? (
+              <FontAwesome5 name={option.icon} solid size={16} color={active ? colors.text : colors.textMuted} />
+            ) : (
+              <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option.label}</Text>
+            )}
           </Pressable>
         );
       })}
@@ -1074,6 +1081,7 @@ const styles = StyleSheet.create({
     padding: 3,
   },
   segment: { paddingVertical: 7, paddingHorizontal: spacing.lg, borderRadius: radius.pill },
+  segmentIcon: { minWidth: 52, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
   segmentActive: { backgroundColor: colors.surface, ...shadow.tiny },
   segmentText: { ...type.body, color: colors.textMuted, fontWeight: '600' },
   segmentTextActive: { color: colors.text },
