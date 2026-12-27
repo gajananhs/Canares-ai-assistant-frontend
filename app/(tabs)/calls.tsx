@@ -39,6 +39,7 @@ import {
 import { CallsMessages, messageStyles, RoundButton } from '../../src/components/CallsMessages';
 import { CircleGroups } from '../../src/components/CircleGroups';
 import { CallRecording } from '../../src/components/CallRecording';
+import { CallDetailCard } from '../../src/components/CallDetailCard';
 import { useApi } from '../../src/lib/useApi';
 import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../../src/lib/contactLook';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
@@ -1377,37 +1378,19 @@ export default function Calls() {
         </View>
       </Modal>
 
-      <Dialog
-        visible={!!detailCall}
+      <CallDetailCard
+        call={detailCall}
+        name={detailCall ? contactNameFor(otherPartyNumber(detailCall), contacts) : ''}
+        number={detailCall ? otherPartyNumber(detailCall) : ''}
+        missed={!!detailCall && isMissed(detailCall)}
         onClose={() => setDetailCall(null)}
-        title={detailCall ? contactNameFor(otherPartyNumber(detailCall), contacts) : undefined}
-        actions={<Button title="Close" variant="ghost" size="small" onPress={() => setDetailCall(null)} />}
-      >
-        {detailCall ? (
-          <View style={{ gap: spacing.sm }}>
-            {contactNameFor(otherPartyNumber(detailCall), contacts) !== otherPartyNumber(detailCall) ? (
-              <Text style={styles.rowMeta}>{otherPartyNumber(detailCall)}</Text>
-            ) : null}
-            <Text style={styles.rowBody}>
-              {detailCall.direction === 'outbound' ? 'Outgoing call' : 'Incoming call'}
-              {detailCall.createdAt ? ` · ${new Date(detailCall.createdAt).toLocaleString()}` : ''}
-            </Text>
-            {typeof detailCall.durationSeconds === 'number' ? (
-              <Text style={styles.rowBody}>Duration: {detailCall.durationSeconds}s</Text>
-            ) : null}
-            {detailCall.status ? <Pill text={detailCall.status} tone={isMissed(detailCall) ? 'bad' : 'neutral'} /> : null}
-            {detailCall.summary ? (
-              <View style={styles.result}>
-                <Text style={styles.resultLabel}>Summary</Text>
-                <Text style={styles.resultText}>{detailCall.summary}</Text>
-              </View>
-            ) : null}
-            {detailCall.metadata?.recordingUrl ? (
-              <CallRecording key={entityId(detailCall)} callId={entityId(detailCall)} />
-            ) : null}
-          </View>
-        ) : null}
-      </Dialog>
+        onCallBack={() => {
+          if (!detailCall) return;
+          const number = otherPartyNumber(detailCall);
+          setDetailCall(null);
+          placeCall(number);
+        }}
+      />
     </View>
   );
 }

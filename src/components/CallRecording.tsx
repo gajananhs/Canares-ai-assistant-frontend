@@ -11,6 +11,11 @@ import { colors, radius, spacing, type } from '../theme';
 /** Only one recording plays at a time: starting one pauses whichever was playing. */
 let pauseCurrent: (() => void) | null = null;
 
+export function claimPlayback(pause: () => void) {
+  if (pauseCurrent !== pause) pauseCurrent?.();
+  pauseCurrent = pause;
+}
+
 const clock = (seconds: number) => {
   const whole = Math.max(0, Math.floor(seconds || 0));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
@@ -30,8 +35,7 @@ function NativePlayer({ url }: { url: string }) {
   }, [player]);
 
   const start = useCallback(() => {
-    if (pauseCurrent !== pause) pauseCurrent?.();
-    pauseCurrent = pause;
+    claimPlayback(pause);
     player.play();
   }, [player, pause]);
 
