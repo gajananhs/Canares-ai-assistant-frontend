@@ -19,6 +19,7 @@ import { Text, TextInput } from '../../src/components/Text';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/auth/AuthContext';
+import { CallMessageCard } from '../../src/components/CallMessageCard';
 import { ApiError } from '../../src/api/client';
 import { calls as callsApi, circle, sms as smsApi } from '../../src/api/endpoints';
 import { entityId, type Call, type CircleOverview, type Contact } from '../../src/api/types';
@@ -1213,34 +1214,15 @@ export default function Calls() {
         <Text style={styles.callSub}>This removes the contact from Canares AI Assistant. It can't be undone.</Text>
       </Dialog>
 
-      <Dialog
+      <CallMessageCard
         visible={!!callDraft}
+        message={callMessage}
+        onChange={setCallMessage}
         onClose={() => setCallDraft(null)}
-        title="What would you like to say?"
-        actions={
-          <>
-            <Button title="Cancel" variant="ghost" size="small" onPress={() => setCallDraft(null)} />
-            <Button
-              title={placingCall ? 'Calling…' : 'Call'}
-              size="small"
-              onPress={() => void confirmCall()}
-              disabled={!!placingCall || !callMessage.trim()}
-            />
-          </>
-        }
-      >
-        <ErrorNote message={callError} />
-        <Field
-          label="Your message"
-          value={callMessage}
-          onChangeText={setCallMessage}
-          placeholder="Please call me back at 7 PM"
-          multiline
-          numberOfLines={3}
-          maxLength={500}
-          autoFocus
-        />
-      </Dialog>
+        onCall={() => void confirmCall()}
+        calling={!!placingCall}
+        error={callError}
+      />
 
       <Dialog
         visible={smsOpen}
