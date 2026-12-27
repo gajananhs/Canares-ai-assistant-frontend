@@ -149,11 +149,11 @@ export default function Documents() {
         selectionMode ? null : (
           <SegmentedToggle
             options={[
-              { value: 'all', label: 'All' },
-              { value: 'pdf', label: 'PDF' },
-              { value: 'img', label: 'IMG' },
-              { value: 'docx', label: 'DOCX' },
-              { value: 'xlsx', label: 'XLSX' },
+              { value: 'all', label: 'All', icon: 'layer-group' },
+              { value: 'pdf', label: 'PDF', icon: 'file-pdf' },
+              { value: 'img', label: 'IMG', icon: 'file-image' },
+              { value: 'docx', label: 'DOCX', icon: 'file-word' },
+              { value: 'xlsx', label: 'XLSX', icon: 'file-excel' },
             ]}
             value={typeFilter}
             onChange={setTypeFilter}

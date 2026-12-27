@@ -539,8 +539,9 @@ export function SegmentedToggle<T extends string>({
   value,
   onChange,
 }: {
-  /** With `icon`, the segment shows that glyph and `label` is only read aloud. */
-  options: { value: T; label: string; icon?: keyof typeof FontAwesome5.glyphMap }[];
+  /** With `icon`, the segment shows that glyph (and `count`, if given) and
+   *  `label` is only read aloud. */
+  options: { value: T; label: string; icon?: keyof typeof FontAwesome5.glyphMap; count?: number }[];
   value: T;
   onChange: (value: T) => void;
 }) {
@@ -552,13 +553,18 @@ export function SegmentedToggle<T extends string>({
           <Pressable
             key={option.value}
             accessibilityRole="tab"
-            accessibilityLabel={option.label}
+            accessibilityLabel={option.count == null ? option.label : `${option.label} (${option.count})`}
             accessibilityState={{ selected: active }}
             onPress={() => onChange(option.value)}
             style={[styles.segment, option.icon ? styles.segmentIcon : null, active && styles.segmentActive]}
           >
             {option.icon ? (
-              <FontAwesome5 name={option.icon} solid size={16} color={active ? colors.text : colors.textMuted} />
+              <>
+                <FontAwesome5 name={option.icon} solid size={16} color={active ? colors.text : colors.textMuted} />
+                {option.count == null ? null : (
+                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option.count}</Text>
+                )}
+              </>
             ) : (
               <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{option.label}</Text>
             )}
@@ -1081,7 +1087,7 @@ const styles = StyleSheet.create({
     padding: 3,
   },
   segment: { paddingVertical: 7, paddingHorizontal: spacing.lg, borderRadius: radius.pill },
-  segmentIcon: { minWidth: 52, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
+  segmentIcon: { flexDirection: 'row', gap: 6, minWidth: 52, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
   segmentActive: { backgroundColor: colors.surface, ...shadow.tiny },
   segmentText: { ...type.body, color: colors.textMuted, fontWeight: '600' },
   segmentTextActive: { color: colors.text },

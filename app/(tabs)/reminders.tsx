@@ -465,10 +465,10 @@ export default function Reminders() {
         <View style={[styles.filterToggleBar, { maxWidth: contentWidth }]}>
           <SegmentedToggle
             options={[
-              { value: 'all', label: `All (${reminderCount + eventCount})` },
-              { value: 'reminders', label: `Reminders (${reminderCount})` },
-              { value: 'bills', label: `Bills (${billCount})` },
-              { value: 'events', label: `Events (${eventCount})` },
+              { value: 'all', label: 'All', count: reminderCount + eventCount, icon: 'list' },
+              { value: 'reminders', label: 'Reminders', count: reminderCount, icon: 'bell' },
+              { value: 'bills', label: 'Bills', count: billCount, icon: 'file-invoice-dollar' },
+              { value: 'events', label: 'Events', count: eventCount, icon: 'calendar-alt' },
             ]}
             value={filter}
             onChange={setFilter}
