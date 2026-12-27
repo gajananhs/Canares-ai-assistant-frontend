@@ -6,11 +6,11 @@ import { IconTile, NavIcon, SidebarSectionLabel } from '../../src/components/ui'
 import { colors, radius, spacing, type } from '../../src/theme';
 import { NAV_GROUPS } from './_layout';
 
-// Assistant/Calls/Reminders/Documents/Circle are already pinned to the bottom bar
+// Assistant/Calls/Reminders/Documents are already pinned to the bottom bar
 // (see _layout.tsx); listing them again here would just be noise. Everything
 // else — Notes and Settings included, now that the header carries no
 // shortcut icons — is reached from this screen.
-const PRIMARY_TAB_NAMES = new Set(['index', 'calls', 'reminders', 'documents', 'circle']);
+const PRIMARY_TAB_NAMES = new Set(['index', 'calls', 'reminders', 'documents']);
 
 /**
  * Android app's "More" tab: everything from the classified navigation that

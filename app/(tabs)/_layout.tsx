@@ -132,12 +132,12 @@ const RAIL_WIDTH = 208;
  * The bottom bar's own tabs on native, left to right exactly as they sit in
  * the bar — the five Tabs.Screen entries below that are NOT hidden from the
  * native bar via `href: Platform.OS !== 'web' ? null : undefined` (Tasks,
- * Events, WhatsApp, Notes and Settings live only behind More). This is the
+ * Events, WhatsApp, Circle, Notes and Settings live only behind More). This is the
  * order a left/right swipe moves through (see the swipe gesture in
  * TabsLayout) — not every registered route, just the ones the bar actually
  * shows, so swiping never jumps to a tab with no icon to land on.
  */
-const ANDROID_SWIPE_ROUTES = ['/', '/calls', '/reminders', '/documents', '/circle', '/more'];
+const ANDROID_SWIPE_ROUTES = ['/', '/calls', '/reminders', '/documents', '/more'];
 
 /**
  * The desktop rail's own nav list, grouped under NAV_GROUPS's section
@@ -454,6 +454,8 @@ export default function TabsLayout() {
             </Text>
           ),
           tabBarIcon: ({ color, focused }) => <TabIcon glyph="◎" color={color} focused={focused} />,
+          // Android app: reachable from the More tab's Communication group.
+          href: Platform.OS !== 'web' ? null : undefined,
         }}
       />
       <Tabs.Screen
