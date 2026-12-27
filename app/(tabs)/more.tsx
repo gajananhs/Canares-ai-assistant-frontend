@@ -27,7 +27,6 @@ export default function More() {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <Text style={styles.pageTitle}>More</Text>
       {groups.map((group) => (
         <View key={group.label}>
           <SidebarSectionLabel>{group.label}</SidebarSectionLabel>
@@ -63,7 +62,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  pageTitle: { ...type.title, color: colors.text },
   rowPressed: { backgroundColor: colors.surfaceRaised },
   rowTitle: { ...type.body, color: colors.text, fontWeight: '600', flex: 1 },
   chevron: { ...type.h2, color: colors.textMuted },

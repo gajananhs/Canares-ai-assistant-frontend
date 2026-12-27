@@ -473,6 +473,11 @@ export default function TabsLayout() {
         name="more"
         options={{
           title: 'More',
+          headerLeft: () => (
+            <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: '700', color: colors.text }}>
+              More
+            </Text>
+          ),
           tabBarIcon: ({ color }) => <TabIcon glyph="⋯" color={color} />,
           // Android-app-only bottom-bar entry: a grouped directory of
           // everything that doesn't fit the bar (see more.tsx). The
