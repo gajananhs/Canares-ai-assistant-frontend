@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { broadcasts } from '../api/endpoints';
@@ -25,6 +25,12 @@ const WHEN = [
 ] as const;
 /** The most hand-picked people the server takes in one send. */
 const MAX_PICKED = 200;
+/** Fixed row heights, so the list can jump to a letter without drawing the rows above it. */
+const ALL_ROW = 40;
+const LETTER_ROW = 30;
+const PERSON_ROW = { phone: 69, wide: 47 };
+
+type Row = { key: string; all: true } | { key: string; letter: string } | { key: string; contact: BroadcastContact };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const initial = (c: BroadcastContact) => c.name.charAt(0).toUpperCase();
@@ -97,8 +103,14 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const scroll = useRef<ScrollViewInstance>(null);
-  const offsets = useRef<Record<string, number>>({});
+  const scroll = useRef<React.ComponentRef<typeof FlatList<Row>>>(null);
+  // The card opens first; its list is drawn once it is on screen.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!visible) return setReady(false);
+    const timer = setTimeout(() => setReady(true), 300);
+    return () => clearTimeout(timer);
+  }, [visible]);
 
   const all = useMemo(
     () =>
@@ -110,10 +122,90 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
       }),
     [contacts.data]
   );
-  const shown = all.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase()));
-  const chosen = all.filter((c) => ids.includes(c.id));
+  const shown = useMemo(() => all.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase())), [all, search]);
+  const picked = useMemo(() => new Set(ids), [ids]);
+  const chosen = useMemo(() => all.filter((c) => picked.has(c.id)), [all, picked]);
   const everyone = all.length > 0 && chosen.length === all.length;
-  const present = new Set(shown.map((c) => indexLetterFor(c.name)));
+  const groups = useMemo(() => {
+    const byLetter = new Map<string, BroadcastContact[]>();
+    for (const c of all) {
+      const letter = indexLetterFor(c.name);
+      const group = byLetter.get(letter);
+      if (group) group.push(c);
+      else byLetter.set(letter, [c]);
+    }
+    return byLetter;
+  }, [all]);
+  const rowHeight = compact ? PERSON_ROW.wide : PERSON_ROW.phone;
+  const { rows, offsets, letterAt } = useMemo(() => {
+    const rows: Row[] = [];
+    const offsets: number[] = [];
+    const letterAt: Record<string, number> = {};
+    let y = 0;
+    const add = (row: Row, height: number) => {
+      rows.push(row);
+      offsets.push(y);
+      y += height;
+    };
+    if (all.length && !search.trim()) add({ key: 'all', all: true }, ALL_ROW);
+    let last = '';
+    for (const c of shown) {
+      const letter = indexLetterFor(c.name);
+      if (letter !== last) {
+        letterAt[letter] = rows.length;
+        add({ key: `letter-${letter}`, letter }, LETTER_ROW);
+        last = letter;
+      }
+      add({ key: c.id, contact: c }, rowHeight);
+    }
+    return { rows, offsets, letterAt };
+  }, [all.length, shown, search, rowHeight]);
+
+  function renderRow({ item }: { item: Row }) {
+    if ('all' in item) {
+      return (
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: everyone }} onPress={() => flipMany(all)} style={styles.allRow}>
+          <Text style={[styles.name, styles.grow]}>All contacts</Text>
+          <Tick on={everyone} />
+        </Pressable>
+      );
+    }
+    if ('letter' in item) {
+      const group = groups.get(item.letter) ?? [];
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Choose everyone under ${item.letter}`}
+          onPress={() => flipMany(group)}
+          style={styles.letterRow}
+        >
+          <Text style={[styles.letter, styles.grow]}>{item.letter}</Text>
+          <Text style={styles.letterAction}>{group.every((x) => picked.has(x.id)) ? 'Clear' : 'Select all'}</Text>
+        </Pressable>
+      );
+    }
+    const c = item.contact;
+    const on = picked.has(c.id);
+    return (
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityLabel={c.name}
+        accessibilityState={{ checked: on }}
+        onPress={() => setIds((now) => flip(now, c.id))}
+        style={styles.person}
+      >
+        <View style={[styles.avatar, compact && styles.avatarSmall, { backgroundColor: avatarColorsFor(c.name).bg }]}>
+          <Text style={[styles.initial, compact && styles.initialSmall]}>{initial(c)}</Text>
+        </View>
+        <View style={[styles.personMain, compact && styles.personMainSmall]}>
+          <Text style={[styles.name, compact && styles.nameSmall, styles.grow]} numberOfLines={1}>
+            {c.name}
+          </Text>
+          <Tick on={on} />
+        </View>
+      </Pressable>
+    );
+  }
 
   /** Any change to the message or the people withdraws a pending confirmation. */
   const signature = JSON.stringify([ids, kind, message, via, when, date, time]);
@@ -125,8 +217,9 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
 
   function flipMany(group: BroadcastContact[]) {
     const wanted = group.map((c) => c.id);
-    const on = wanted.every((id) => ids.includes(id));
-    setIds((now) => (on ? now.filter((id) => !wanted.includes(id)) : [...new Set([...now, ...wanted])]));
+    const on = wanted.every((id) => picked.has(id));
+    const set = new Set(wanted);
+    setIds((now) => (on ? now.filter((id) => !set.has(id)) : [...new Set([...now, ...wanted])]));
   }
 
   /** Everyone, or whole letters, can be named as such; otherwise the people are listed. */
@@ -221,67 +314,41 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
                 </View>
               ) : null}
               <View style={styles.listWrap}>
-                <ScrollView ref={scroll} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
-                  {all.length && !search.trim() ? (
-                    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: everyone }} onPress={() => flipMany(all)} style={styles.allRow}>
-                      <Text style={[styles.name, styles.grow]}>All contacts</Text>
-                      <Tick on={everyone} />
-                    </Pressable>
-                  ) : null}
-                  {shown.map((c, i) => {
-                    const letter = indexLetterFor(c.name);
-                    const first = i === 0 || indexLetterFor(shown[i - 1].name) !== letter;
-                    const group = all.filter((x) => indexLetterFor(x.name) === letter);
-                    const on = ids.includes(c.id);
-                    return (
-                      <React.Fragment key={c.id}>
-                        {first ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`Choose everyone under ${letter}`}
-                            onPress={() => flipMany(group)}
-                            onLayout={(e) => {
-                              offsets.current[letter] = e.nativeEvent.layout.y;
-                            }}
-                            style={styles.letterRow}
-                          >
-                            <Text style={[styles.letter, styles.grow]}>{letter}</Text>
-                            <Text style={styles.letterAction}>{group.every((x) => ids.includes(x.id)) ? 'Clear' : 'Select all'}</Text>
-                          </Pressable>
-                        ) : null}
-                        <Pressable
-                          accessibilityRole="checkbox"
-                          accessibilityLabel={c.name}
-                          accessibilityState={{ checked: on }}
-                          onPress={() => setIds((now) => flip(now, c.id))}
-                          style={styles.person}
-                        >
-                          <View style={[styles.avatar, compact && styles.avatarSmall, { backgroundColor: avatarColorsFor(c.name).bg }]}>
-                            <Text style={[styles.initial, compact && styles.initialSmall]}>{initial(c)}</Text>
-                          </View>
-                          <View style={[styles.personMain, compact && styles.personMainSmall]}>
-                            <Text style={[styles.name, compact && styles.nameSmall, styles.grow]} numberOfLines={1}>
-                              {c.name}
-                            </Text>
-                            <Tick on={on} />
-                          </View>
-                        </Pressable>
-                      </React.Fragment>
-                    );
-                  })}
-                </ScrollView>
-                {!search.trim() && all.length ? (
+                {ready && !(contacts.loading && !contacts.data) ? (
+                  <FlatList
+                    ref={scroll}
+                    data={rows}
+                    keyExtractor={(row) => row.key}
+                    renderItem={renderRow}
+                    extraData={picked}
+                    getItemLayout={(_, index) => ({
+                      length: (offsets[index + 1] ?? offsets[index] + rowHeight) - offsets[index],
+                      offset: offsets[index] ?? 0,
+                      index,
+                    })}
+                    initialNumToRender={14}
+                    windowSize={9}
+                    contentContainerStyle={styles.list}
+                    keyboardShouldPersistTaps="handled"
+                  />
+                ) : (
+                  <View style={styles.loading}>
+                    <ActivityIndicator color={colors.blue500} />
+                    <Body muted>Loading contacts</Body>
+                  </View>
+                )}
+                {ready && !search.trim() && all.length ? (
                   <View style={styles.rail} pointerEvents="box-none">
                     {CONTACT_INDEX_LETTERS.slice(1).map((l) => (
                       <Pressable
                         key={l}
                         accessibilityRole="button"
                         accessibilityLabel={`Jump to ${l}`}
-                        disabled={!present.has(l)}
-                        onPress={() => scroll.current?.scrollTo({ y: offsets.current[l] ?? 0, animated: true })}
+                        disabled={letterAt[l] === undefined}
+                        onPress={() => scroll.current?.scrollToIndex({ index: letterAt[l], animated: false })}
                         style={styles.railItem}
                       >
-                        <Text style={[styles.railLetter, !present.has(l) && styles.railMuted]}>{l}</Text>
+                        <Text style={[styles.railLetter, letterAt[l] === undefined && styles.railMuted]}>{l}</Text>
                       </Pressable>
                     ))}
                   </View>
@@ -374,8 +441,9 @@ const styles = StyleSheet.create({
   pad: { padding: spacing.lg, gap: spacing.sm },
   listWrap: { flex: 1 },
   list: { paddingLeft: spacing.lg, paddingRight: 32, paddingBottom: spacing.lg },
-  allRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm },
-  letterRow: { flexDirection: 'row', alignItems: 'center', paddingTop: spacing.sm },
+  allRow: { height: ALL_ROW, flexDirection: 'row', alignItems: 'center' },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  letterRow: { height: LETTER_ROW, flexDirection: 'row', alignItems: 'flex-end' },
   letter: { fontSize: 14, fontWeight: '500', color: colors.text },
   letterAction: { ...type.small, color: colors.blue500 },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -383,8 +451,8 @@ const styles = StyleSheet.create({
   avatarSmall: { width: 32, height: 32, borderRadius: 16 },
   initial: { fontSize: 21, color: '#FFFFFF' },
   initialSmall: { fontSize: 14 },
-  personMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 68, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-  personMainSmall: { minHeight: 46 },
+  personMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: PERSON_ROW.phone, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  personMainSmall: { height: PERSON_ROW.wide },
   name: { fontSize: 18, color: colors.text },
   nameSmall: { fontSize: 14 },
   tick: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
