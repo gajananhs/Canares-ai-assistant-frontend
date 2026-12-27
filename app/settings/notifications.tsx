@@ -142,6 +142,7 @@ export default function NotificationsSettings() {
   async function handlePushToggle(value: boolean) {
     if (!value) {
       await handleToggle('pushEnabled', false);
+      refreshStatuses();
       return;
     }
     setBusy(true);
@@ -306,7 +307,7 @@ export default function NotificationsSettings() {
           <SettingsToggle
             icon={<BellIcon size={20} />}
             label="Enable push notifications"
-            value={prefs?.pushEnabled === true}
+            value={prefs?.pushEnabled !== false}
             onValueChange={(v) => void handlePushToggle(v)}
             disabled={busy}
             isLast
@@ -314,6 +315,10 @@ export default function NotificationsSettings() {
         </View>
         <View style={{ marginTop: spacing.xs, flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
           <Button title="Send test notification" variant="secondary" onPress={handleSendTest} loading={testBusy} size="small" />
+          {/* The switch starts on, so the phone's own permission is asked for here. */}
+          {Platform.OS !== 'web' && prefs?.pushEnabled !== false && permission && !permissionGranted && !permissionBlocked ? (
+            <Button title="Allow notifications" size="small" onPress={() => void handlePushToggle(true)} loading={busy} />
+          ) : null}
           {permissionBlocked || statusBlocked ? (
             <Button title="Open Android App Settings" variant="secondary" size="small" onPress={() => void openPermissionSettings()} />
           ) : null}
