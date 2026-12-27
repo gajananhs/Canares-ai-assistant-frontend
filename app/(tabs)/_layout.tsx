@@ -304,7 +304,9 @@ export default function TabsLayout() {
         // blue500 on blue100 was only 3.09:1 and failed for low-vision users.
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarActiveBackgroundColor: colors.blue100,
+        // Bottom bar: no pill behind the open tab, only its icon changes
+        // (filled and darker). The desktop rail keeps its highlight.
+        tabBarActiveBackgroundColor: sidebar ? colors.blue100 : 'transparent',
         tabBarPosition: sidebar ? 'left' : 'bottom',
         // The material variant lays the rail out as a navigation rail, where
         // each item spans the rail's width; the default uikit variant sizes
@@ -348,7 +350,7 @@ export default function TabsLayout() {
         // so every tab keeps its full name legible.
         tabBarLabel: sidebar
           ? undefined
-          : ({ color, children }) => (
+          : ({ children }) => (
               <Text
                 numberOfLines={2}
                 style={{
@@ -356,7 +358,7 @@ export default function TabsLayout() {
                   fontWeight: '700',
                   letterSpacing: -0.2,
                   lineHeight: 10,
-                  color,
+                  color: colors.textMuted,
                   textAlign: 'center',
                   marginTop: 2,
                 }}
