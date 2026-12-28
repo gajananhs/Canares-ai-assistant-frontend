@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { setUnauthorizedHandler } from '../api/client';
+import { isSessionOver, setUnauthorizedHandler } from '../api/client';
 import { auth as authApi } from '../api/endpoints';
 import type { User } from '../api/types';
 import { clearUserScopedData, STORAGE_KEYS, storage } from '../lib/storage';
@@ -93,9 +93,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setUser(fresh);
             await storage.set(STORAGE_KEYS.user, JSON.stringify(fresh));
           }
-        } catch {
-          // The client already retried with the refresh token; the session is gone.
-          if (!cancelled) await clearSession();
+        } catch (err) {
+          // Sign out only when the server refused the session. A server that is
+          // asleep or unreachable leaves the person signed in.
+          if (!cancelled && isSessionOver(err)) await clearSession();
         }
       }
 

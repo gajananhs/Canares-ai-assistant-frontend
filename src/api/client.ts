@@ -112,9 +112,17 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorized = handler;
 }
 
+/** Only these answers mean the sign-in itself was refused. */
+export const isSessionOver = (err: unknown) => err instanceof ApiError && (err.status === 401 || err.status === 403);
+
 /** Serialises refresh so parallel 401s trigger only one refresh round-trip. */
 let refreshInFlight: Promise<boolean> | null = null;
 
+/**
+ * False means the server said this session is over. When it could not be asked
+ * (no network, server asleep or restarting) this throws, and the person stays
+ * signed in.
+ */
 async function refreshAccessToken(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
 
@@ -129,7 +137,10 @@ async function refreshAccessToken(): Promise<boolean> {
       await storage.set(STORAGE_KEYS.accessToken, data.accessToken);
       await storage.set(STORAGE_KEYS.refreshToken, data.refreshToken);
       return true;
-    } catch {
+    } catch (err) {
+      if (!isSessionOver(err)) {
+        throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server right now. Try again in a minute.');
+      }
       await storage.remove(STORAGE_KEYS.accessToken);
       await storage.remove(STORAGE_KEYS.refreshToken);
       return false;
@@ -269,7 +280,13 @@ async function uploadWithProgress<T>(
     xhr.onload = () => {
       void (async () => {
         if (xhr.status === 401 && !skipRefresh) {
-          const refreshed = await refreshAccessToken();
+          let refreshed = false;
+          try {
+            refreshed = await refreshAccessToken();
+          } catch (err) {
+            reject(err);
+            return;
+          }
           if (refreshed) {
             try {
               resolve(await uploadWithProgress<T>(path, form, onUploadProgress, timeoutMs, true));
