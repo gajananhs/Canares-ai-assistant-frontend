@@ -15,6 +15,7 @@ import {
   SegmentedToggle,
   useFabBottomOffset,
 } from '../../src/components/ui';
+import { Chips, FieldBox, FormCard } from '../../src/components/FormCard';
 import { friendlyError } from '../../src/lib/errors';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
@@ -323,66 +324,55 @@ export default function Tasks() {
         <PlusIcon size={22} color={colors.blue500} />
       </Pressable>
 
-      <Dialog
+      <FormCard
         visible={newOpen}
-        onClose={closeNew}
+        icon="check-square"
         title={newParentId ? 'New subtask' : 'New task'}
-        actions={
-          <>
-            <Button title="Cancel" variant="ghost" size="small" onPress={closeNew} />
-            <Button title={submitting ? 'Adding…' : 'Add task'} size="small" onPress={() => void createTask()} disabled={submitting} />
-          </>
-        }
+        subtitle="Say it or type it"
+        onClose={closeNew}
+        onSubmit={() => void createTask()}
+        submitLabel={submitting ? 'Adding…' : 'Add task'}
+        submitIcon="plus"
+        disabled={submitting || !newTitle.trim()}
+        error={formError}
       >
-        <Field label="Title" value={newTitle} onChangeText={setNewTitle} placeholder="Submit GST filing" autoFocus />
-        <Field
-          label="Due (optional)"
-          value={newDueText}
-          onChangeText={setNewDueText}
-          placeholder="e.g. tomorrow 5pm, or leave blank"
-        />
+        <FieldBox label="Title" voice value={newTitle} onChangeText={setNewTitle} placeholder="Submit GST filing" autoFocus />
+        <FieldBox label="Due (optional)" value={newDueText} onChangeText={setNewDueText} placeholder="e.g. tomorrow 5pm, or leave blank" />
         <PriorityPicker value={newPriority} onChange={setNewPriority} />
-        <ErrorNote message={formError} />
-      </Dialog>
+      </FormCard>
 
-      <Dialog
+      <FormCard
         visible={!!editing}
-        onClose={cancelEdit}
+        icon="edit-2"
         title="Edit task"
-        actions={
-          <>
-            <Pressable onPress={() => editing && void removeTask(editing)} style={styles.deleteAction} disabled={submitting}>
-              <Text style={styles.deleteActionText}>{submitting ? 'Deleting…' : 'Delete'}</Text>
-            </Pressable>
-            <Button title="Cancel" variant="ghost" size="small" onPress={cancelEdit} />
-            <Button title={submitting ? 'Saving…' : 'Save'} size="small" onPress={() => void saveEdit()} disabled={submitting} />
-          </>
+        subtitle="Change the title or priority"
+        onClose={cancelEdit}
+        onSubmit={() => void saveEdit()}
+        submitLabel={submitting ? 'Saving…' : 'Save'}
+        submitIcon="check"
+        disabled={submitting || !editTitle.trim()}
+        error={formError}
+        footer={
+          <Pressable onPress={() => editing && void removeTask(editing)} style={styles.deleteAction} disabled={submitting}>
+            <Text style={styles.deleteActionText}>{submitting ? 'Deleting…' : 'Delete'}</Text>
+          </Pressable>
         }
       >
-        <Field label="Title" value={editTitle} onChangeText={setEditTitle} />
+        <FieldBox label="Title" voice value={editTitle} onChangeText={setEditTitle} />
         <PriorityPicker value={editPriority} onChange={setEditPriority} />
-        <ErrorNote message={formError} />
-      </Dialog>
+      </FormCard>
     </View>
   );
 }
 
 function PriorityPicker({ value, onChange }: { value: TaskPriority; onChange: (p: TaskPriority) => void }) {
+  const name = (p: string) => p[0].toUpperCase() + p.slice(1);
   return (
-    <View style={styles.priorityRow}>
-      {(['low', 'medium', 'high'] as TaskPriority[]).map((p) => {
-        const active = value === p;
-        return (
-          <Pressable
-            key={p}
-            onPress={() => onChange(p)}
-            style={[styles.priorityChip, active && { backgroundColor: PRIORITY_COLOR[p] }]}
-          >
-            <Text style={[styles.priorityChipText, active && styles.priorityChipTextActive]}>{PRIORITY_LABEL[p]}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
+    <Chips
+      items={['Low', 'Medium', 'High']}
+      selected={name(value)}
+      onPick={(label) => onChange(label.toLowerCase() as TaskPriority)}
+    />
   );
 }
 

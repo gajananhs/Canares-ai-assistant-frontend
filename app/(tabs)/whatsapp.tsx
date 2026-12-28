@@ -21,6 +21,7 @@ import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { whatsapp } from '../../src/api/endpoints';
 import { entityId, type WhatsappConversation, type WhatsappMessage } from '../../src/api/types';
 import { Body, Button, Dialog, Empty, ErrorNote, Loading, Pill, PlusIcon } from '../../src/components/ui';
+import { CardNote, FieldBox, FormCard } from '../../src/components/FormCard';
 import { friendlyError } from '../../src/lib/errors';
 import { whatsappSenderName } from '../../src/lib/whatsappSender';
 import { useApi } from '../../src/lib/useApi';
@@ -264,52 +265,33 @@ function StartConversation({
   }
 
   return (
-    <Dialog
+    <FormCard
       visible={open}
-      onClose={close}
+      icon="message-circle"
       title="Start a conversation"
-      actions={
-        <>
-          <Button title="Cancel" variant="ghost" size="small" onPress={close} />
-          <Button title={busy ? 'Sending…' : 'Send template'} size="small" onPress={start} disabled={!valid || busy} />
-        </>
-      }
+      subtitle="Send an approved template first"
+      onClose={close}
+      onSubmit={start}
+      submitLabel={busy ? 'Sending…' : 'Send template'}
+      submitIcon="send"
+      disabled={!valid || busy}
+      error={error}
     >
-      <Text style={styles.fieldLabel}>Phone number with country code</Text>
-      <TextInput
-        style={styles.field}
+      <FieldBox
+        label="Phone number with country code"
         value={phone}
         onChangeText={setPhone}
         placeholder="919820245102"
-        placeholderTextColor={colors.textMuted}
         keyboardType="phone-pad"
         autoCapitalize="none"
       />
-      <Text style={styles.fieldLabel}>Approved template name</Text>
-      <TextInput
-        style={styles.field}
-        value={template}
-        onChangeText={setTemplate}
-        placeholder="hello_world"
-        placeholderTextColor={colors.textMuted}
-        autoCapitalize="none"
-      />
-      <Text style={styles.fieldLabel}>Language code</Text>
-      <TextInput
-        style={styles.field}
-        value={language}
-        onChangeText={setLanguage}
-        placeholder="en_US"
-        placeholderTextColor={colors.textMuted}
-        autoCapitalize="none"
-      />
-      <Body muted>
-        Templates must be approved in Meta first. hello_world is approved on every new
-        account, so it is the one to test with.
-      </Body>
-      {error ? <ErrorNote message={error} /> : null}
-      {sent ? <Body muted>Template sent to +{sent}. Once they reply you can send free text.</Body> : null}
-    </Dialog>
+      <FieldBox label="Approved template name" value={template} onChangeText={setTemplate} placeholder="hello_world" autoCapitalize="none" />
+      <FieldBox label="Language code" value={language} onChangeText={setLanguage} placeholder="en_US" autoCapitalize="none" />
+      <CardNote>
+        Templates must be approved in Meta first. hello_world is approved on every new account, so it is the one to test with.
+      </CardNote>
+      {sent ? <CardNote>Template sent to +{sent}. Once they reply you can send free text.</CardNote> : null}
+    </FormCard>
   );
 }
 
