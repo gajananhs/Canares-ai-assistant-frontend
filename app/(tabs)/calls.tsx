@@ -38,8 +38,7 @@ import {
 } from '../../src/components/ui';
 import { CallsMessages, messageStyles, RoundButton } from '../../src/components/CallsMessages';
 import { CircleGroups } from '../../src/components/CircleGroups';
-import { CallRecording } from '../../src/components/CallRecording';
-import { CallDetailCard } from '../../src/components/CallDetailCard';
+import { CallDetailCard, CallExtras } from '../../src/components/CallDetailCard';
 import { useApi } from '../../src/lib/useApi';
 import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../../src/lib/contactLook';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
@@ -1102,7 +1101,13 @@ export default function Calls() {
             </Pressable>
           </View>
           {detailContact ? (
-            <ScrollView contentContainerStyle={styles.contactDetailBody}>
+            <ScrollView
+              contentContainerStyle={[
+                styles.contactDetailBody,
+                // Keeps the last call clear of the phone's own navigation buttons.
+                { paddingBottom: Math.max(insets.bottom, 48) + spacing.xl },
+              ]}
+            >
               <View
                 style={[
                   styles.contactDetailAvatar,
@@ -1181,13 +1186,7 @@ export default function Calls() {
                         {call.durationSeconds ? ` · ${call.durationSeconds}s` : ''}
                       </Text>
                     </View>
-                    {call.summary ? (
-                      <View style={styles.result}>
-                        <Text style={styles.resultLabel}>Summary</Text>
-                        <Text style={styles.resultText}>{call.summary}</Text>
-                      </View>
-                    ) : null}
-                    {call.metadata?.recordingUrl ? <CallRecording callId={entityId(call)} /> : null}
+                    <CallExtras call={call} lazy />
                   </View>
                 ))}
               </View>
@@ -1409,7 +1408,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 168, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
   history: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.lg },
-  historyItem: { gap: spacing.xs, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  historyItem: { gap: spacing.sm, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   historyHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   phoneRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   phoneInput: {

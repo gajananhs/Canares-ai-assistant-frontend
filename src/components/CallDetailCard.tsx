@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -58,7 +58,7 @@ function bars(seed: string): number[] {
   });
 }
 
-function Player({ url, callId, seconds }: { url: string | null; callId: string; seconds?: number }) {
+function Player({ url, callId, seconds, autoPlay }: { url: string | null; callId: string; seconds?: number; autoPlay?: boolean }) {
   const player = useAudioPlayer(url, { updateInterval: 250 });
   const status = useAudioPlayerStatus(player);
   const [width, setWidth] = useState(0);
@@ -77,6 +77,15 @@ function Player({ url, callId, seconds }: { url: string | null; callId: string; 
   // Closing the card or leaving the screen stops the sound.
   useEffect(() => pause, [pause]);
   useFocusEffect(useCallback(() => pause, [pause]));
+
+  // Opened by a tap on a list row: start as soon as the sound has loaded.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoPlay || started.current || !url || !status.isLoaded) return;
+    started.current = true;
+    claimPlayback(pause);
+    player.play();
+  }, [autoPlay, url, status.isLoaded, player, pause]);
 
   const total = status.duration || seconds || 0;
   const progress = total ? Math.min(1, status.currentTime / total) : 0;
@@ -149,7 +158,7 @@ function Player({ url, callId, seconds }: { url: string | null; callId: string; 
   );
 }
 
-function Recording({ callId, seconds }: { callId: string; seconds?: number }) {
+function Recording({ callId, seconds, autoPlay }: { callId: string; seconds?: number; autoPlay?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -170,9 +179,67 @@ function Recording({ callId, seconds }: { callId: string; seconds?: number }) {
         <MaterialCommunityIcons name="waveform" size={18} color={INK} />
         <Text style={styles.recordingTitle}>Play Recording</Text>
       </View>
-      <Player url={url} callId={callId} seconds={seconds} />
+      <Player url={url} callId={callId} seconds={seconds} autoPlay={autoPlay} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
+  );
+}
+
+/** The same box before it is tapped. A list shows many calls, so no sound is fetched until then. */
+function IdleRecording({ callId, seconds, onPlay }: { callId: string; seconds?: number; onPlay: () => void }) {
+  const heights = useMemo(() => bars(callId), [callId]);
+  return (
+    <View style={styles.recording}>
+      <View style={styles.sectionHead}>
+        <MaterialCommunityIcons name="waveform" size={18} color={INK} />
+        <Text style={styles.recordingTitle}>Play Recording</Text>
+      </View>
+      <View style={styles.playRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Play recording" onPress={onPlay} style={styles.play}>
+          <MaterialCommunityIcons name="play" size={24} color="#FFFFFF" />
+        </Pressable>
+        <View style={styles.playBody}>
+          <Pressable accessibilityLabel="Play recording from the start" onPress={onPlay} style={styles.wave}>
+            <View pointerEvents="none" style={styles.waveBars}>
+              {heights.map((h, i) => (
+                <View key={i} style={[styles.bar, { height: h }]} />
+              ))}
+            </View>
+          </Pressable>
+          <View style={styles.playFoot}>
+            <Text style={styles.time}>0:00 / {clock(seconds ?? 0)}</Text>
+            <View style={styles.sound}>
+              <Feather name="volume-2" size={15} color={MUTED} />
+              <Text style={styles.time}>1.0×</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** A call's AI summary and recording, drawn the same wherever a call is shown. */
+export function CallExtras({ call, lazy }: { call: Call; lazy?: boolean }) {
+  const [opened, setOpened] = useState(false);
+  const callId = entityId(call);
+  return (
+    <>
+      {call.summary ? (
+        <View style={styles.summary}>
+          <View style={styles.sectionHead}>
+            <MaterialCommunityIcons name="creation" size={17} color={BLUE} />
+            <Text style={styles.summaryTitle}>AI SUMMARY</Text>
+          </View>
+          <Text style={styles.summaryText}>{call.summary}</Text>
+        </View>
+      ) : null}
+      {!call.metadata?.recordingUrl ? null : lazy && !opened ? (
+        <IdleRecording callId={callId} seconds={call.durationSeconds} onPlay={() => setOpened(true)} />
+      ) : (
+        <Recording key={callId} callId={callId} seconds={call.durationSeconds} autoPlay={lazy} />
+      )}
+    </>
   );
 }
 
@@ -242,19 +309,7 @@ export function CallDetailCard({
               ) : null}
             </View>
 
-            {call.summary ? (
-              <View style={styles.summary}>
-                <View style={styles.sectionHead}>
-                  <MaterialCommunityIcons name="creation" size={17} color={BLUE} />
-                  <Text style={styles.summaryTitle}>AI SUMMARY</Text>
-                </View>
-                <Text style={styles.summaryText}>{call.summary}</Text>
-              </View>
-            ) : null}
-
-            {call.metadata?.recordingUrl ? (
-              <Recording key={entityId(call)} callId={entityId(call)} seconds={call.durationSeconds} />
-            ) : null}
+            <CallExtras key={entityId(call)} call={call} />
           </ScrollView>
 
           <View style={styles.actions}>
