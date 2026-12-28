@@ -96,7 +96,7 @@ export interface HealthStatus {
   };
 }
 
-export type TaskStatus = 'open' | 'in_progress' | 'completed' | 'cancelled';
+export type TaskStatus = 'open' | 'in_progress' | 'review' | 'completed' | 'cancelled';
 export type TaskPriority = 'low' | 'medium' | 'high';
 
 export interface Task {

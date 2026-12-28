@@ -2,50 +2,65 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } fro
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
-import { useNavigation } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
+import Feather from '@expo/vector-icons/Feather';
+import { useAuth } from '../../src/auth/AuthContext';
 import { tasks as tasksApi } from '../../src/api/endpoints';
-import type { Task, TaskPriority } from '../../src/api/types';
+import type { Task, TaskPriority, TaskStatus } from '../../src/api/types';
 import {
-  Button,
-  Dialog,
   ErrorNote,
-  Field,
   Loading,
   PlusIcon,
-  SegmentedToggle,
   useFabBottomOffset,
 } from '../../src/components/ui';
 import { Chips, FieldBox, FormCard } from '../../src/components/FormCard';
 import { friendlyError } from '../../src/lib/errors';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
-import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
+import { colors, shadow, spacing, type } from '../../src/theme';
 
-const PRIORITY_LABEL: Record<TaskPriority, string> = { low: 'Low', medium: 'Medium', high: 'High' };
-const PRIORITY_COLOR: Record<TaskPriority, string> = {
-  low: colors.textMuted,
-  medium: colors.blue500,
-  high: colors.danger,
+const INK = '#16181D';
+const MUTED = '#6B6F7B';
+const LINE = '#E6E5E1';
+const ACCENT = '#8F94E8';
+const PAPER = '#FAF9F6';
+
+const PRIORITY: Record<TaskPriority, { label: string; bg: string; fg: string }> = {
+  high: { label: 'High', bg: '#FADCDC', fg: '#A83238' },
+  medium: { label: 'Medium', bg: '#D8E9FA', fg: '#1F5A94' },
+  low: { label: 'Low', bg: '#DAF0E0', fg: '#1F6B3A' },
 };
+
+const COLUMNS: { status: TaskStatus; label: string }[] = [
+  { status: 'open', label: 'To do' },
+  { status: 'in_progress', label: 'In progress' },
+  { status: 'review', label: 'Review' },
+  { status: 'completed', label: 'Done' },
+];
+
+type View_ = 'board' | 'list' | 'timeline';
+
+const VIEWS: { value: View_; label: string; icon: React.ComponentProps<typeof Feather>['name'] }[] = [
+  { value: 'board', label: 'Board', icon: 'columns' },
+  { value: 'list', label: 'List', icon: 'list' },
+  { value: 'timeline', label: 'Timeline', icon: 'git-commit' },
+];
 
 function taskId(t: Task): string {
   return String(t._id ?? t.id ?? '');
 }
 
-/** "Tomorrow, 5:00 pm" style label, falling back to a plain date for anything further out. */
+/** "15 Oct", or "Today" / "Tomorrow". */
 function dueLabel(iso?: string | null): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
   const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
+  if (d.toDateString() === now.toDateString()) return 'Today';
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
-  const isTomorrow = d.toDateString() === tomorrow.toDateString();
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  if (sameDay) return `Today, ${time}`;
-  if (isTomorrow) return `Tomorrow, ${time}`;
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + `, ${time}`;
+  if (d.toDateString() === tomorrow.toDateString()) return 'Tomorrow';
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
 function isOverdue(t: Task): boolean {
@@ -74,28 +89,61 @@ export default function Tasks() {
   const [editTitle, setEditTitle] = useState('');
   const [editDueText, setEditDueText] = useState('');
   const [editPriority, setEditPriority] = useState<TaskPriority>('medium');
+  const [editStatus, setEditStatus] = useState<TaskStatus>('open');
+  const [editNotes, setEditNotes] = useState('');
+  const [newNotes, setNewNotes] = useState('');
 
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed'>('all');
+  const [view, setView] = useState<View_>('board');
+  const [column, setColumn] = useState<TaskStatus>('open');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
 
-  // Replaces the plain "Tasks" title with an All/Active/Completed switch,
-  // centred in the header the same way Assistant's Chat/Task history
-  // toggle is.
+  const { user } = useAuth();
+  const router = useRouter();
+  const firstName = (user?.name ?? '').trim().split(/\s+/)[0] || 'My';
+  const initial = firstName.charAt(0).toUpperCase();
+
   const navigation = useNavigation();
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerTitle: () => (
-        <SegmentedToggle
-          options={[
-            { value: 'all', label: 'All' },
-            { value: 'active', label: 'Active' },
-            { value: 'completed', label: 'Completed' },
-          ]}
-          value={statusFilter}
-          onChange={setStatusFilter}
-        />
+      headerTitle: undefined,
+      headerLeft: () => (
+        <View style={styles.who}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initial}</Text>
+          </View>
+          <Text style={styles.whoText} numberOfLines={1}>
+            {firstName} • Tasks
+          </Text>
+        </View>
+      ),
+      headerRight: () => (
+        <View style={styles.headIcons}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Search tasks"
+            hitSlop={8}
+            onPress={() => {
+              setSearchOpen((open) => !open);
+              setQuery('');
+            }}
+            style={styles.headIcon}
+          >
+            <Feather name={searchOpen ? 'x' : 'search'} size={21} color={INK} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Notifications"
+            hitSlop={8}
+            onPress={() => router.push('/settings/notifications')}
+            style={styles.headIcon}
+          >
+            <Feather name="bell" size={21} color={INK} />
+          </Pressable>
+        </View>
       ),
     });
-  }, [navigation, statusFilter]);
+  }, [navigation, router, firstName, initial, searchOpen]);
 
   const reload = useCallback(async () => {
     try {
@@ -143,6 +191,7 @@ export default function Tasks() {
   function openNew(parentId: string | null = null) {
     setNewParentId(parentId);
     setNewTitle('');
+    setNewNotes('');
     setNewDueText('');
     setNewPriority('medium');
     setFormError(null);
@@ -173,11 +222,14 @@ export default function Tasks() {
     try {
       await tasksApi.create({
         title,
+        description: newNotes.trim(),
         priority: newPriority,
         dueAtUtc,
         parentTaskId: newParentId,
       });
       await reload();
+      // A new task starts under "To do", so show that column.
+      if (!newParentId) setColumn('open');
       closeNew();
     } catch (err) {
       setFormError(friendlyError(err, 'Could not create the task.'));
@@ -191,6 +243,8 @@ export default function Tasks() {
     setEditTitle(t.title);
     setEditDueText(t.dueAtUtc ? dueLabel(t.dueAtUtc) ?? '' : '');
     setEditPriority(t.priority);
+    setEditStatus(t.status);
+    setEditNotes(t.description ?? '');
     setFormError(null);
   }
 
@@ -211,7 +265,12 @@ export default function Tasks() {
       const patch: Partial<Task> = {};
       if (title !== editing.title) patch.title = title;
       if (editPriority !== editing.priority) patch.priority = editPriority;
-      await tasksApi.update(taskId(editing), patch);
+      if (editNotes.trim() !== (editing.description ?? '')) patch.description = editNotes.trim();
+      const moved = editStatus !== editing.status;
+      // Finishing goes through its own call, which also records when.
+      if (moved && editStatus !== 'completed') patch.status = editStatus;
+      if (Object.keys(patch).length) await tasksApi.update(taskId(editing), patch);
+      if (moved && editStatus === 'completed') await tasksApi.complete(taskId(editing));
       await reload();
       setEditing(null);
     } catch (err) {
@@ -236,16 +295,10 @@ export default function Tasks() {
   }
 
   const { topLevel, subtasksByParent } = useMemo(() => {
-    const matches = (t: Task) =>
-      statusFilter === 'all'
-        ? true
-        : statusFilter === 'completed'
-          ? t.status === 'completed'
-          : t.status !== 'completed' && t.status !== 'cancelled';
     const top: Task[] = [];
     const byParent = new Map<string, Task[]>();
     for (const t of tasks) {
-      if (!matches(t)) continue;
+      if (t.status === 'cancelled') continue;
       const parentId = t.parentTaskId ? String(t.parentTaskId) : null;
       if (!parentId) {
         top.push(t);
@@ -256,63 +309,131 @@ export default function Tasks() {
       }
     }
     return { topLevel: top, subtasksByParent: byParent };
-  }, [tasks, statusFilter]);
+  }, [tasks]);
+
+  const shown = useMemo(() => {
+    const wanted = query.trim().toLowerCase();
+    if (!wanted) return topLevel;
+    return topLevel.filter((t) => `${t.title} ${t.description ?? ''}`.toLowerCase().includes(wanted));
+  }, [topLevel, query]);
+
+  const countIn = (status: TaskStatus) => shown.filter((t) => t.status === status).length;
+  const inProgress = topLevel.filter((t) => t.status === 'in_progress').length;
+
+  /** Unfinished tasks by when they are due: late first, undated last. */
+  const timeline = useMemo(() => {
+    const groups = new Map<string, Task[]>();
+    const dated = shown
+      .filter((t) => t.status !== 'completed')
+      .sort((a, b) => (a.dueAtUtc ? Date.parse(a.dueAtUtc) : Infinity) - (b.dueAtUtc ? Date.parse(b.dueAtUtc) : Infinity));
+    for (const t of dated) {
+      const name = isOverdue(t) ? 'Overdue' : dueLabel(t.dueAtUtc) ?? 'No date';
+      groups.set(name, [...(groups.get(name) ?? []), t]);
+    }
+    return [...groups];
+  }, [shown]);
 
   if (loading) return <Loading label="Loading your tasks…" />;
 
+  const card = (t: Task) => (
+    <TaskCard key={taskId(t)} task={t} subtasks={subtasksByParent.get(taskId(t)) ?? []} initial={initial} onPress={() => startEdit(t)} />
+  );
+  const editingSubtasks = editing ? subtasksByParent.get(taskId(editing)) ?? [] : [];
+  const boardTasks = shown.filter((t) => t.status === column);
+
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 96 }]}>
-        <View style={styles.listHead}>
-          <Text style={styles.pageSubtitle}>
-            {topLevel.length} {topLevel.length === 1 ? 'task' : 'tasks'}
-          </Text>
+      <ScrollView
+        contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 96 }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        {searchOpen ? (
+          <TextInput
+            autoFocus
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search tasks"
+            placeholderTextColor={MUTED}
+            style={styles.search}
+          />
+        ) : null}
+
+        <Text style={styles.heading}>My Tasks</Text>
+        <Text style={styles.sub}>
+          {inProgress} {inProgress === 1 ? 'task' : 'tasks'} in progress
+        </Text>
+
+        <View style={styles.views}>
+          {VIEWS.map((v) => {
+            const on = view === v.value;
+            return (
+              <Pressable
+                key={v.value}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                onPress={() => setView(v.value)}
+                style={[styles.viewTab, on && styles.viewTabOn]}
+              >
+                <Feather name={v.icon} size={17} color={on ? INK : MUTED} />
+                <Text style={[styles.viewText, on && styles.viewTextOn]}>{v.label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         <ErrorNote message={error} />
 
-        {/* An empty list shows nothing: no "No tasks yet" message. */}
-        {topLevel.length === 0 ? null : (
+        {view === 'board' ? (
+          <>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.columns}>
+              {COLUMNS.map((c) => {
+                const on = column === c.status;
+                return (
+                  <Pressable
+                    key={c.status}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setColumn(c.status)}
+                    style={[styles.column, on && styles.columnOn]}
+                  >
+                    {on ? <View style={styles.columnDot} /> : null}
+                    <Text style={[styles.columnText, on && styles.columnTextOn]}>
+                      {c.label} • {countIn(c.status)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <View style={styles.cards}>{boardTasks.map(card)}</View>
+          </>
+        ) : null}
+
+        {view === 'list' && shown.length > 0 ? (
           <View style={styles.list}>
-            {topLevel.map((t) => {
-              const id = taskId(t);
-              const subtasks = subtasksByParent.get(id) ?? [];
-              const busy = busyIds.has(id);
-              const overdue = isOverdue(t);
+            {shown.map((t) => {
+              const done = t.status === 'completed';
               const due = dueLabel(t.dueAtUtc);
               return (
-                <View key={id}>
-                  <TaskRow
-                    task={t}
-                    busy={busy}
-                    overdue={overdue}
-                    dueText={due}
-                    onToggle={() => void toggleComplete(t)}
-                    onPress={() => startEdit(t)}
-                  />
-                  {subtasks.map((st) => {
-                    const stId = taskId(st);
-                    return (
-                      <TaskRow
-                        key={stId}
-                        task={st}
-                        busy={busyIds.has(stId)}
-                        overdue={isOverdue(st)}
-                        dueText={dueLabel(st.dueAtUtc)}
-                        indented
-                        onToggle={() => void toggleComplete(st)}
-                        onPress={() => startEdit(st)}
-                      />
-                    );
-                  })}
-                  <Pressable onPress={() => openNew(id)} style={styles.addSubtaskRow}>
-                    <Text style={styles.addSubtaskText}>+ Add subtask</Text>
-                  </Pressable>
-                </View>
+                <Pressable key={taskId(t)} onPress={() => startEdit(t)} style={styles.row}>
+                  <Tick done={done} busy={busyIds.has(taskId(t))} onPress={() => void toggleComplete(t)} />
+                  <Text style={[styles.rowTitle, done && styles.rowTitleDone]} numberOfLines={1}>
+                    {t.title}
+                  </Text>
+                  {due ? <Text style={[styles.rowDue, isOverdue(t) && styles.late]}>{due}</Text> : null}
+                </Pressable>
               );
             })}
           </View>
-        )}
+        ) : null}
+
+        {view === 'timeline'
+          ? timeline.map(([name, rows]) => (
+              <View key={name} style={styles.group}>
+                <Text style={[styles.groupName, name === 'Overdue' && styles.late]}>{name}</Text>
+                {rows.map(card)}
+              </View>
+            ))
+          : null}
       </ScrollView>
 
       <Pressable
@@ -337,6 +458,7 @@ export default function Tasks() {
         error={formError}
       >
         <FieldBox label="Title" voice value={newTitle} onChangeText={setNewTitle} placeholder="Submit GST filing" autoFocus />
+        <FieldBox label="Notes (optional)" value={newNotes} onChangeText={setNewNotes} placeholder="Integrate Google and GitHub" />
         <FieldBox label="Due (optional)" value={newDueText} onChangeText={setNewDueText} placeholder="e.g. tomorrow 5pm, or leave blank" />
         <PriorityPicker value={newPriority} onChange={setNewPriority} />
       </FormCard>
@@ -345,7 +467,7 @@ export default function Tasks() {
         visible={!!editing}
         icon="edit-2"
         title="Edit task"
-        subtitle="Change the title or priority"
+        subtitle="Change its details or move it"
         onClose={cancelEdit}
         onSubmit={() => void saveEdit()}
         submitLabel={submitting ? 'Saving…' : 'Save'}
@@ -359,7 +481,31 @@ export default function Tasks() {
         }
       >
         <FieldBox label="Title" voice value={editTitle} onChangeText={setEditTitle} />
+        <FieldBox label="Notes" value={editNotes} onChangeText={setEditNotes} placeholder="Optional" />
+        <Chips
+          items={COLUMNS.map((c) => c.label)}
+          selected={COLUMNS.find((c) => c.status === editStatus)?.label ?? ''}
+          onPick={(label) => setEditStatus(COLUMNS.find((c) => c.label === label)!.status)}
+        />
         <PriorityPicker value={editPriority} onChange={setEditPriority} />
+        {editingSubtasks.map((st) => (
+          <View key={taskId(st)} style={styles.subRow}>
+            <Tick done={st.status === 'completed'} busy={busyIds.has(taskId(st))} onPress={() => void toggleComplete(st)} />
+            <Text style={[styles.rowTitle, st.status === 'completed' && styles.rowTitleDone]}>{st.title}</Text>
+          </View>
+        ))}
+        {editing && !editing.parentTaskId ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              const parent = taskId(editing);
+              setEditing(null);
+              openNew(parent);
+            }}
+          >
+            <Text style={styles.addSubtask}>+ Add subtask</Text>
+          </Pressable>
+        ) : null}
       </FormCard>
     </View>
   );
@@ -376,107 +522,151 @@ function PriorityPicker({ value, onChange }: { value: TaskPriority; onChange: (p
   );
 }
 
-function TaskRow({
-  task,
-  busy,
-  overdue,
-  dueText,
-  indented,
-  onToggle,
-  onPress,
-}: {
-  task: Task;
-  busy: boolean;
-  overdue: boolean;
-  dueText: string | null;
-  indented?: boolean;
-  onToggle: () => void;
-  onPress: () => void;
-}) {
-  const done = task.status === 'completed';
+function Tick({ done, busy, onPress }: { done: boolean; busy: boolean; onPress: () => void }) {
   return (
     <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: done }}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, indented && styles.rowIndented, pressed && styles.rowPressed]}
+      disabled={busy}
+      hitSlop={8}
+      style={[styles.tick, done && styles.tickDone]}
     >
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: done }}
-        onPress={onToggle}
-        disabled={busy}
-        hitSlop={8}
-        style={[styles.checkbox, done && styles.checkboxDone]}
-      >
-        {done ? <Text style={styles.checkboxMark}>✓</Text> : null}
-      </Pressable>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.rowTitle, done && styles.rowTitleDone]} numberOfLines={2}>
-          {task.title}
+      {done ? <Feather name="check" size={14} color="#FFFFFF" /> : null}
+    </Pressable>
+  );
+}
+
+function TaskCard({ task, subtasks, initial, onPress }: { task: Task; subtasks: Task[]; initial: string; onPress: () => void }) {
+  const priority = PRIORITY[task.priority];
+  const finished = subtasks.filter((s) => s.status === 'completed').length;
+  const due = dueLabel(task.dueAtUtc);
+  const late = isOverdue(task);
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      <View style={styles.between}>
+        <Text style={styles.number}>#TSK-{taskId(task).slice(-4).toUpperCase()}</Text>
+        <View style={[styles.pill, { backgroundColor: priority.bg }]}>
+          <Text style={[styles.pillText, { color: priority.fg }]}>{priority.label}</Text>
+        </View>
+      </View>
+      <Text style={styles.title}>{task.title}</Text>
+      {task.description ? (
+        <Text style={styles.notes} numberOfLines={2}>
+          {task.description}
         </Text>
-        {dueText || task.priority !== 'medium' ? (
-          <View style={styles.rowMetaRow}>
-            {dueText ? (
-              <Text style={[styles.rowMeta, overdue && styles.rowMetaOverdue]}>{overdue ? `Overdue — ${dueText}` : dueText}</Text>
-            ) : null}
-            {task.priority !== 'medium' ? (
-              <Text style={[styles.priorityDot, { color: PRIORITY_COLOR[task.priority] }]}>
-                {dueText ? ' · ' : ''}
-                {PRIORITY_LABEL[task.priority]}
-              </Text>
-            ) : null}
+      ) : null}
+      {subtasks.length ? (
+        <>
+          <View style={styles.track}>
+            <View style={[styles.fill, { width: `${(finished / subtasks.length) * 100}%` }]} />
           </View>
-        ) : null}
+          <View style={styles.meta}>
+            <Feather name="check-square" size={15} color={MUTED} />
+            <Text style={styles.metaText}>
+              {finished} of {subtasks.length} subtasks
+            </Text>
+          </View>
+        </>
+      ) : null}
+      <View style={styles.foot}>
+        <View style={styles.meta}>
+          <Feather name="calendar" size={16} color={late ? '#A83238' : MUTED} />
+          <Text style={[styles.metaText, late && styles.late]}>{due ?? 'No date'}</Text>
+          {late ? (
+            <View style={[styles.tag, { backgroundColor: '#FADCDC' }]}>
+              <Text style={[styles.tagText, styles.late]}>Overdue</Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.smallAvatar}>
+          <Text style={styles.smallAvatarText}>{initial}</Text>
+        </View>
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.page },
+  root: { flex: 1, backgroundColor: PAPER, borderTopWidth: 1, borderTopColor: LINE },
   content: { padding: spacing.lg, alignSelf: 'center', width: '100%' },
-  listHead: { marginBottom: spacing.md },
-  pageSubtitle: { ...type.small, color: colors.textMuted, marginTop: 2 },
-  list: { backgroundColor: colors.surface, borderRadius: radius.lg, ...edge, overflow: 'hidden' },
-  row: {
+  who: { flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 240 },
+  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: ACCENT, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  whoText: { fontSize: 17, fontWeight: '500', color: INK, flexShrink: 1 },
+  headIcons: { flexDirection: 'row', gap: 4 },
+  headIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  search: {
+    borderWidth: 1,
+    borderColor: LINE,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: INK,
+    marginBottom: 14,
+  },
+  heading: { fontSize: 22, fontWeight: '700', color: INK },
+  sub: { fontSize: 15, color: MUTED, marginTop: 2 },
+  views: { flexDirection: 'row', gap: 24, marginTop: 18, borderBottomWidth: 1, borderBottomColor: LINE },
+  viewTab: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  viewTabOn: { borderBottomColor: '#8C8F99' },
+  viewText: { fontSize: 15, color: MUTED },
+  viewTextOn: { color: INK, fontWeight: '500' },
+  columns: { gap: 10, paddingVertical: 16 },
+  column: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSoft,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  rowIndented: { paddingLeft: spacing.xl + spacing.lg, backgroundColor: colors.surfaceAlt },
-  rowPressed: { backgroundColor: colors.surfaceRaised },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: radius.sm,
-    borderWidth: 2,
-    borderColor: colors.border,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
+    gap: 7,
+    borderWidth: 1,
+    borderColor: LINE,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
-  checkboxDone: { backgroundColor: colors.blue500, borderColor: colors.blue500 },
-  checkboxMark: { color: colors.textOnDark, fontSize: 14, fontWeight: '700' },
-  rowTitle: { ...type.body, color: colors.text, fontWeight: '600' },
-  rowTitleDone: { color: colors.textMuted, textDecorationLine: 'line-through' },
-  rowMetaRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 2 },
-  rowMeta: { ...type.small, color: colors.textMuted },
-  rowMetaOverdue: { color: colors.danger, fontWeight: '600' },
-  priorityDot: { ...type.small, fontWeight: '600' },
-  addSubtaskRow: { paddingVertical: spacing.sm, paddingHorizontal: spacing.xl + spacing.lg, backgroundColor: colors.surfaceAlt },
-  addSubtaskText: { ...type.small, color: colors.blue500, fontWeight: '600' },
-  priorityRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs, marginBottom: spacing.sm },
-  priorityChip: {
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceRaised,
+  columnOn: { backgroundColor: '#E9EAF1', borderColor: '#E9EAF1' },
+  columnDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: ACCENT },
+  columnText: { fontSize: 14, color: MUTED },
+  columnTextOn: { color: INK },
+  cards: { gap: 14 },
+  card: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: LINE, borderRadius: 14, padding: 16, gap: 9, ...shadow.tiny },
+  cardPressed: { backgroundColor: '#F4F3F0' },
+  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  number: { fontSize: 12.5, color: MUTED },
+  pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  pillText: { fontSize: 12.5 },
+  title: { fontSize: 17, fontWeight: '500', color: INK },
+  notes: { fontSize: 14.5, color: MUTED },
+  track: { height: 5, borderRadius: 3, backgroundColor: '#ECECEF', overflow: 'hidden', marginTop: 6 },
+  fill: { height: 5, borderRadius: 3, backgroundColor: ACCENT },
+  foot: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: LINE,
+    paddingTop: 12,
+    marginTop: 3,
   },
-  priorityChipText: { ...type.small, color: colors.text, fontWeight: '600' },
-  priorityChipTextActive: { color: colors.textOnDark },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  metaText: { fontSize: 14, color: MUTED },
+  tag: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, marginLeft: 6 },
+  tagText: { fontSize: 12.5 },
+  late: { color: '#A83238' },
+  smallAvatar: { width: 26, height: 26, borderRadius: 13, backgroundColor: ACCENT, alignItems: 'center', justifyContent: 'center' },
+  smallAvatarText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  list: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: LINE, borderRadius: 14, marginTop: 16, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderBottomWidth: 1, borderBottomColor: LINE },
+  rowTitle: { flex: 1, fontSize: 15, color: INK },
+  rowTitleDone: { color: MUTED, textDecorationLine: 'line-through' },
+  rowDue: { fontSize: 13, color: MUTED },
+  tick: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: '#C9C9D1', alignItems: 'center', justifyContent: 'center' },
+  tickDone: { backgroundColor: ACCENT, borderColor: ACCENT },
+  group: { gap: 12, marginTop: 16 },
+  groupName: { fontSize: 14, fontWeight: '600', color: MUTED },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  addSubtask: { fontSize: 14, fontWeight: '600', color: colors.blue500 },
   deleteAction: { marginRight: 'auto', paddingVertical: spacing.xs, paddingHorizontal: spacing.xs },
   deleteActionText: { ...type.body, color: colors.danger, fontWeight: '600' },
   fab: {
