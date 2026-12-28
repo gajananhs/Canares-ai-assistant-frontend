@@ -126,8 +126,10 @@ export function FieldBox({
       return;
     }
     setNote(null);
+    const fill = (said: string) => onChangeText(said.slice(0, input.maxLength ?? 500));
     const handlers = {
-      onResult: (said: string) => onChangeText(said.slice(0, input.maxLength ?? 500)),
+      onPartial: fill,
+      onResult: fill,
       onEnd: () => setListening(false),
       onError: (code: string) => {
         if (Platform.OS !== 'web') setNote(nativeListenErrorText(code) || null);

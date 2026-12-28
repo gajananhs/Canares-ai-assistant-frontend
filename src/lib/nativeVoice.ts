@@ -13,6 +13,7 @@
  * module on web.
  */
 import { Platform } from 'react-native';
+import { keptListener, type SegmentEvents } from './keptListener';
 import { isExpoGo, requestPermission } from './permissions';
 import { pickFemaleVoice, speakableText, VOICE_TONE, type Listener, type ListenHandlers, type SpeakOptions } from './speech';
 
@@ -22,25 +23,12 @@ function loadRecognitionModule() {
   return recognitionModulePromise;
 }
 
-/**
- * How long to wait, after the last recognition or volume update, before
- * treating the user as done and ending the session ourselves — same
- * rationale as speech.ts's SILENCE_MS (kept as a separate constant since the
- * two files share no module boundary, not because the value should differ).
- * `continuous: true` below is what stops the OS's own much shorter
- * end-of-speech timeout from cutting someone off mid-sentence the moment
- * they pause to think.
- */
-const SILENCE_MS = 3000;
-
 /** Native speech-to-text is always present once built into the app (unlike a browser, there is nothing to feature-detect) — permission is requested the first time listening actually starts. */
 export function createNativeListener(handlers: ListenHandlers): Listener {
   let subscriptions: { remove(): void }[] = [];
-  let active = false;
-  let finalTranscript = '';
-  let lastInterim = '';
-  let silenceTimer: ReturnType<typeof setTimeout> | null = null;
-  let suppressResult = false;
+  /** Changes whenever a session is stopped or replaced, so a slow start gives up. */
+  let turn = 0;
+  let running = false;
 
   function cleanup() {
     for (const sub of subscriptions) {
@@ -53,137 +41,96 @@ export function createNativeListener(handlers: ListenHandlers): Listener {
     subscriptions = [];
   }
 
-  function clearSilenceTimer() {
-    if (silenceTimer) {
-      clearTimeout(silenceTimer);
-      silenceTimer = null;
+  async function begin(events: SegmentEvents, mine: number) {
+    const fail = (code: string) => {
+      events.error(code);
+      events.end();
+    };
+    // expo-speech-recognition isn't bundled into the Expo Go client; loading
+    // it there always throws "Cannot find native module".
+    if (isExpoGo()) return fail('unsupported');
+    try {
+      const { ExpoSpeechRecognitionModule } = await loadRecognitionModule();
+      const permission = await requestPermission('microphone');
+      if (mine !== turn) return events.end();
+      // 'blocked' means Android won't show the system dialog again, so only
+      // then is "open Settings" the right next step.
+      if (permission.status !== 'granted') {
+        return fail(permission.status === 'blocked' ? 'permission_blocked' : 'permission_denied');
+      }
+
+      // Android hands over one finished phrase at a time in a long session.
+      let finished = '';
+      cleanup();
+      subscriptions.push(
+        ExpoSpeechRecognitionModule.addListener(
+          'result',
+          (event: { isFinal?: boolean; results?: ArrayLike<{ transcript?: string }> }) => {
+            const piece = event.results?.[0]?.transcript?.trim() ?? '';
+            if (!piece) return;
+            if (event.isFinal) finished = finished ? `${finished} ${piece}` : piece;
+            events.words(finished, event.isFinal ? '' : piece);
+          }
+        ),
+        ExpoSpeechRecognitionModule.addListener('volumechange', (event: { value?: number }) => {
+          // value ranges roughly -2 (inaudible) to 10; clamp and normalize to 0-1.
+          handlers.onLevel?.(Math.max(0, Math.min(1, (event.value ?? -2) / 10)));
+        }),
+        ExpoSpeechRecognitionModule.addListener('error', (event: { error?: string }) => {
+          events.error(String(event.error ?? 'unknown'));
+        }),
+        ExpoSpeechRecognitionModule.addListener('end', () => {
+          running = false;
+          cleanup();
+          events.end();
+        })
+      );
+
+      ExpoSpeechRecognitionModule.start({
+        lang: handlers.lang ?? 'en-IN',
+        interimResults: true,
+        maxAlternatives: 1,
+        continuous: true,
+        // Asks Android to wait longer through a pause; not every phone listens.
+        androidIntentOptions: {
+          EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 5000,
+          EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 5000,
+        },
+        volumeChangeEventOptions: handlers.onLevel ? { enabled: true, intervalMillis: 100 } : undefined,
+      });
+      running = true;
+    } catch {
+      fail('unknown');
     }
   }
 
-  return {
-    start() {
-      if (active) return;
-      active = true;
-      finalTranscript = '';
-      lastInterim = '';
-      suppressResult = false;
-      if (isExpoGo()) {
-        // expo-speech-recognition isn't bundled into the Expo Go client —
-        // loading it there always throws "Cannot find native module". A
-        // real dev-client or production build has it compiled in, so this
-        // only short-circuits inside Expo Go itself.
-        active = false;
-        handlers.onError?.('unsupported');
-        handlers.onEnd?.();
-        return;
-      }
-      void (async () => {
-        try {
-          const { ExpoSpeechRecognitionModule } = await loadRecognitionModule();
-          const permission = await requestPermission('microphone');
-          if (permission.status !== 'granted') {
-            active = false;
-            // 'blocked' means Android won't show the system dialog again (the
-            // user permanently denied it, or denied it once before and ticked
-            // "don't ask again") — only then is "open Settings" the right
-            // next step. A plain 'denied' means tapping the mic again will
-            // show the real OS dialog, same as the first time.
-            handlers.onError?.(permission.status === 'blocked' ? 'permission_blocked' : 'permission_denied');
-            handlers.onEnd?.();
-            return;
-          }
-
-          function armSilenceTimer() {
-            clearSilenceTimer();
-            silenceTimer = setTimeout(() => {
-              void loadRecognitionModule().then(({ ExpoSpeechRecognitionModule: mod }) => {
-                try {
-                  mod.stop();
-                } catch {
-                  /* already stopped */
-                }
-              });
-            }, SILENCE_MS);
-          }
-
-          cleanup();
-          subscriptions.push(
-            ExpoSpeechRecognitionModule.addListener(
-              'result',
-              (event: { isFinal?: boolean; results?: ArrayLike<{ transcript?: string }> }) => {
-                const piece = event.results?.[0]?.transcript?.trim() ?? '';
-                if (piece) {
-                  if (event.isFinal) {
-                    finalTranscript = finalTranscript ? `${finalTranscript} ${piece}` : piece;
-                    lastInterim = '';
-                  } else {
-                    lastInterim = piece;
-                  }
-                }
-                // Any recognition activity — including a still-interim chunk
-                // — counts as "still talking," so a mid-sentence pause resets
-                // the clock too.
-                armSilenceTimer();
-              }
-            ),
-            ExpoSpeechRecognitionModule.addListener('volumechange', (event: { value?: number }) => {
-              // value ranges roughly -2 (inaudible) to 10; clamp and normalize to 0-1.
-              const normalized = Math.max(0, Math.min(1, (event.value ?? -2) / 10));
-              handlers.onLevel?.(normalized);
-            }),
-            ExpoSpeechRecognitionModule.addListener('error', (event: { error?: string }) => {
-              handlers.onError?.(String(event.error ?? 'unknown'));
-            }),
-            ExpoSpeechRecognitionModule.addListener('end', () => {
-              active = false;
-              clearSilenceTimer();
-              cleanup();
-              const transcript = (finalTranscript || lastInterim).trim();
-              if (transcript && !suppressResult) handlers.onResult(transcript);
-              handlers.onEnd?.();
-            })
-          );
-
-          ExpoSpeechRecognitionModule.start({
-            lang: handlers.lang ?? 'en-IN',
-            interimResults: true,
-            maxAlternatives: 1,
-            continuous: true,
-            volumeChangeEventOptions: handlers.onLevel ? { enabled: true, intervalMillis: 100 } : undefined,
-          });
-          armSilenceTimer();
-        } catch {
-          active = false;
-          handlers.onError?.('unknown');
-          handlers.onEnd?.();
-        }
-      })();
-    },
-    stop() {
-      if (isExpoGo()) return; // start() never actually began listening there
-      void loadRecognitionModule().then(({ ExpoSpeechRecognitionModule }) => {
-        try {
-          ExpoSpeechRecognitionModule.stop();
-        } catch {
-          /* not running */
-        }
-      });
-    },
-    abort() {
-      suppressResult = true;
-      active = false;
-      clearSilenceTimer();
+  function halt(how: 'stop' | 'abort') {
+    turn += 1;
+    if (!running) return;
+    if (how === 'abort') {
+      running = false;
       cleanup();
-      if (isExpoGo()) return;
-      void loadRecognitionModule().then(({ ExpoSpeechRecognitionModule }) => {
-        try {
-          ExpoSpeechRecognitionModule.abort();
-        } catch {
-          /* not running */
-        }
-      });
+    }
+    void loadRecognitionModule().then(({ ExpoSpeechRecognitionModule }) => {
+      try {
+        ExpoSpeechRecognitionModule[how]();
+      } catch {
+        /* not running */
+      }
+    });
+  }
+
+  return keptListener(
+    {
+      start(events) {
+        turn += 1;
+        void begin(events, turn);
+      },
+      stop: () => halt('stop'),
+      abort: () => halt('abort'),
     },
-  };
+    handlers
+  );
 }
 
 /** Human-readable text for a native recognition error code, for the same voiceNote banner speech.ts's listenErrorText feeds on web. */

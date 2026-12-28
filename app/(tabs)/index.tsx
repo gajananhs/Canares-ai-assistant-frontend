@@ -1118,6 +1118,8 @@ export default function Assistant() {
   const [canListen, setCanListen] = useState(false);
   const [canSpeak, setCanSpeak] = useState(false);
   const [listening, setListening] = useState(false);
+  /** The words so far, shown while the mic is open. */
+  const [heard, setHeard] = useState('');
 
   // Advances the idle composer placeholder every few seconds. It only runs
   // while nothing is competing for the field — no draft text, not sending,
@@ -1410,8 +1412,10 @@ export default function Assistant() {
     setVoiceNote('');
     setVoiceNoteBlocked(false);
 
+    setHeard('');
     const handlers = {
       lang: VOICE_LANG,
+      onPartial: setHeard,
       onResult: (transcript: string) => {
         if (voiceResultRef.current === 'draft') {
           // Stop was pressed: keep the words in the field for editing.
@@ -1825,7 +1829,7 @@ export default function Assistant() {
               <View style={styles.voiceStatus}>
                 <Text style={[styles.voiceStatusText, { flexShrink: 1 }]}>
                   {listening
-                    ? 'Listening… pause to send, or tap Stop to edit first.'
+                    ? (heard.length > 160 ? `…${heard.slice(-160)}` : heard) || 'Listening… take your time. Tap send when done, or Stop to edit.'
                     : speaking
                     ? 'Speaking…'
                     : voiceNote}
