@@ -3,7 +3,7 @@ import React from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as WebBrowser from 'expo-web-browser';
 import { AuthProvider } from '../src/auth/AuthContext';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
@@ -37,45 +37,56 @@ export default function RootLayout() {
         <AuthProvider>
           <NotificationAlerts />
           <StatusBar style="dark" />
-          <Stack
-            screenOptions={{
-              headerStyle: { backgroundColor: colors.page },
-              headerShadowVisible: true,
-              headerTintColor: colors.text,
-              headerTitleStyle: { fontWeight: '600', fontSize: 17 },
-              contentStyle: { backgroundColor: colors.page },
-              // Set once here, not per screen — see SettingsBackButton's own
-              // comment for why a per-screen headerLeft caused a visible
-              // flash on every navigation.
-              headerLeft: () => <SettingsBackButton />,
-            }}
-          >
-            <Stack.Screen name="index" options={{ headerShown: false }} />
-            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            {/* Signed in, mobile number not confirmed yet — see src/lib/phoneGate.ts. */}
-            <Stack.Screen name="verify-phone" options={{ headerShown: false }} />
-            {/* Public: the link in a password-reset email opens this signed out. */}
-            <Stack.Screen name="reset-password" options={{ headerShown: false }} />
-            {/* Public: Meta must be able to fetch this without a login. */}
-            <Stack.Screen name="privacy" options={{ title: 'Privacy Policy' }} />
-            {/* Titles are declared here so a screen never flashes its file path while loading. */}
-            <Stack.Screen name="billing" options={{ title: 'Plan & billing' }} />
-            <Stack.Screen name="whatsapp-connect" options={{ title: 'Connect WhatsApp' }} />
-            <Stack.Screen name="permissions-onboarding" options={{ title: 'Permissions' }} />
-            <Stack.Screen name="settings/account" options={{ title: 'Account' }} />
-            <Stack.Screen name="settings/call-cover" options={{ title: 'Missed & declined calls' }} />
-            <Stack.Screen name="settings/connection" options={{ title: 'Connection' }} />
-            <Stack.Screen name="settings/google-calendar" options={{ title: 'Google Calendar' }} />
-            <Stack.Screen name="settings/microphone" options={{ title: 'Microphone' }} />
-            <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
-            <Stack.Screen name="settings/voice" options={{ title: 'Voice' }} />
-            <Stack.Screen name="settings/whatsapp-agent" options={{ title: 'Agent on WhatsApp' }} />
-            <Stack.Screen name="settings/whatsapp-business" options={{ title: 'WhatsApp for customers' }} />
-          </Stack>
+          <AppStack />
         </AuthProvider>
         </ErrorBoundary>
       </SafeAreaProvider>
     </GestureHandlerRootView>
+  );
+}
+
+/** Its own component because the insets only exist inside SafeAreaProvider. */
+function AppStack() {
+  const insets = useSafeAreaInsets();
+  const fullPage = { backgroundColor: colors.page };
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.page },
+        headerShadowVisible: true,
+        headerTintColor: colors.text,
+        headerTitleStyle: { fontWeight: '600', fontSize: 17 },
+        // Android draws the app behind its own navigation buttons, so every page
+        // stops above them. Screens with no header below handle this themselves.
+        contentStyle: { backgroundColor: colors.page, paddingBottom: insets.bottom },
+        // Set once here, not per screen — see SettingsBackButton's own
+        // comment for why a per-screen headerLeft caused a visible
+        // flash on every navigation.
+        headerLeft: () => <SettingsBackButton />,
+      }}
+    >
+      <Stack.Screen name="index" options={{ headerShown: false, contentStyle: fullPage }} />
+      <Stack.Screen name="(auth)" options={{ headerShown: false, contentStyle: fullPage }} />
+      <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: fullPage }} />
+      {/* Signed in, mobile number not confirmed yet — see src/lib/phoneGate.ts. */}
+      <Stack.Screen name="verify-phone" options={{ headerShown: false }} />
+      {/* Public: the link in a password-reset email opens this signed out. */}
+      <Stack.Screen name="reset-password" options={{ headerShown: false }} />
+      {/* Public: Meta must be able to fetch this without a login. */}
+      <Stack.Screen name="privacy" options={{ title: 'Privacy Policy' }} />
+      {/* Titles are declared here so a screen never flashes its file path while loading. */}
+      <Stack.Screen name="billing" options={{ title: 'Plan & billing' }} />
+      <Stack.Screen name="whatsapp-connect" options={{ title: 'Connect WhatsApp' }} />
+      <Stack.Screen name="permissions-onboarding" options={{ title: 'Permissions' }} />
+      <Stack.Screen name="settings/account" options={{ title: 'Account' }} />
+      <Stack.Screen name="settings/call-cover" options={{ title: 'Missed & declined calls' }} />
+      <Stack.Screen name="settings/connection" options={{ title: 'Connection' }} />
+      <Stack.Screen name="settings/google-calendar" options={{ title: 'Google Calendar' }} />
+      <Stack.Screen name="settings/microphone" options={{ title: 'Microphone' }} />
+      <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
+      <Stack.Screen name="settings/voice" options={{ title: 'Voice' }} />
+      <Stack.Screen name="settings/whatsapp-agent" options={{ title: 'Agent on WhatsApp' }} />
+      <Stack.Screen name="settings/whatsapp-business" options={{ title: 'WhatsApp for customers' }} />
+    </Stack>
   );
 }
