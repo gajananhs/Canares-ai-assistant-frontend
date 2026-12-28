@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../src/components/Text';
 import { ApiError } from '../../src/api/client';
-import { useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 import { useAuth } from '../../src/auth/AuthContext';
 import { tasks as tasksApi } from '../../src/api/endpoints';
@@ -157,9 +157,12 @@ export default function Tasks() {
     }
   }, []);
 
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  // Read again each time the tab is opened, so what the assistant changed shows.
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload])
+  );
 
   function withBusy(id: string, fn: () => Promise<void>) {
     setBusyIds((prev) => new Set(prev).add(id));
