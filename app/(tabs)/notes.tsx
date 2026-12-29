@@ -7,20 +7,32 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text, TextInput } from '../../src/components/Text';
-import { Body, Button, Empty, ErrorNote, Loading, PinIcon, PlusIcon, SegmentedToggle } from '../../src/components/ui';
-import { notes as notesApi } from '../../src/api/endpoints';
+import { NoteBody } from '../../src/components/NoteBody';
+import { Button, Empty, ErrorNote, Loading, PlusIcon, SegmentedToggle } from '../../src/components/ui';
+import { documents as documentsApi, notes as notesApi } from '../../src/api/endpoints';
+import { buildUploadForm, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
+import {
+  CATEGORIES,
+  joinCategory,
+  plainPreview,
+  splitCategory,
+  toggleCheck,
+  toggleLinePrefix,
+  wrapSelection,
+  type Selection,
+} from '../../src/lib/noteFormat';
 import { useAuth } from '../../src/auth/AuthContext';
 import { friendlyError } from '../../src/lib/errors';
 import {
   matchesQuery,
   noteHeading,
-  notePreview,
   sortNotes,
   type Note,
 } from '../../src/lib/notes';
 import { storage, userScopedKey } from '../../src/lib/storage';
-import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
+import { colors, radius, shadow, spacing, type } from '../../src/theme';
 import { useNavigation } from 'expo-router';
 import { useBottomTabBarHeight } from 'expo-router/js-tabs';
 import { useBreakpoint } from '../../src/lib/useBreakpoint';
@@ -77,6 +89,15 @@ export default function Notes() {
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The category is kept apart while a note is open and written back on save.
+  const [category, setCategory] = useState<string | null>(null);
+  // A saved note opens formatted; tapping the text (or a tool) edits it.
+  const [writing, setWriting] = useState(false);
+  const [past, setPast] = useState<string[]>([]);
+  const [future, setFuture] = useState<string[]>([]);
+  const [selection, setSelection] = useState<Selection | undefined>(undefined);
+  const cursor = useRef<Selection>({ start: 0, end: 0 });
+  const [attaching, setAttaching] = useState(false);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { user } = useAuth();
@@ -172,17 +193,78 @@ export default function Notes() {
     savedTimer.current = setTimeout(() => setSaved(null), 2500);
   }, []);
 
+  function open(note: Note) {
+    const { text, category: saved } = splitCategory(note.body);
+    setEditing(note);
+    setTitle(note.title);
+    setBody(text);
+    setCategory(saved);
+    setWriting(!note.id);
+    setPast([]);
+    setFuture([]);
+    setSelection(undefined);
+    cursor.current = { start: text.length, end: text.length };
+  }
+
   function startNew() {
     // An empty id marks a note that does not exist on the server yet.
-    setEditing({ id: '', title: '', body: '', createdAt: '', updatedAt: '' });
-    setTitle('');
-    setBody('');
+    open({ id: '', title: '', body: '', createdAt: '', updatedAt: '' });
   }
 
   function startEdit(note: Note) {
-    setEditing(note);
-    setTitle(note.title);
-    setBody(note.body);
+    open(note);
+  }
+
+  /** Every change to the text goes through here, so it can be undone. */
+  function change(next: string) {
+    setPast((list) => [...list.slice(-99), body]);
+    setFuture([]);
+    setBody(next);
+  }
+
+  function undo() {
+    if (!past.length) return;
+    setFuture((list) => [body, ...list]);
+    setBody(past[past.length - 1]);
+    setPast((list) => list.slice(0, -1));
+  }
+
+  function redo() {
+    if (!future.length) return;
+    setPast((list) => [...list, body]);
+    setBody(future[0]);
+    setFuture((list) => list.slice(1));
+  }
+
+  /** Applies a toolbar edit and leaves the cursor where typing should go on. */
+  function format(edit: (text: string, at: Selection) => { text: string; cursor: number }) {
+    const result = edit(body, cursor.current);
+    change(result.text);
+    cursor.current = { start: result.cursor, end: result.cursor };
+    setSelection(cursor.current);
+    setWriting(true);
+  }
+
+  /** Saves the chosen file to Documents and names it in the note. */
+  async function attach() {
+    setError(null);
+    try {
+      const asset = await pickDocument();
+      if (!asset) return;
+      const tooBig = sizeLimitError(asset);
+      const form = tooBig ? null : buildUploadForm(asset);
+      if (!form) {
+        setError(tooBig ?? 'Could not read the selected file.');
+        return;
+      }
+      setAttaching(true);
+      await documentsApi.upload(form);
+      change(`${body}${body && !body.endsWith('\n') ? '\n' : ''}📎 ${asset.name} (in Documents)`);
+    } catch (err) {
+      setError(friendlyError(err, 'Could not attach that file.'));
+    } finally {
+      setAttaching(false);
+    }
   }
 
   function cancel() {
@@ -199,8 +281,9 @@ export default function Notes() {
     setBusy(true);
     setError(null);
     try {
-      if (isNew) await notesApi.create({ title: title.trim(), body });
-      else await notesApi.update(editing.id, { title: title.trim(), body });
+      const stored = joinCategory(body, category);
+      if (isNew) await notesApi.create({ title: title.trim(), body: stored });
+      else await notesApi.update(editing.id, { title: title.trim(), body: stored });
       await reload();
       flash(isNew ? 'Note added.' : 'Note updated.');
       cancel();
@@ -238,6 +321,46 @@ export default function Notes() {
 
   if (loading) return <Loading label="Loading notes…" />;
 
+  function card(note: Note) {
+    const { text, category: kind } = splitCategory(note.body);
+    const bare = { ...note, body: text };
+    const pinned = pinnedIds.has(note.id);
+    // With no title the first line is the heading, so the preview starts after it.
+    const preview = plainPreview(note.title.trim() ? text : text.trim().split('\n').slice(1).join('\n'));
+    return (
+      <View key={note.id} style={styles.noteCard}>
+        <Pressable accessibilityRole="button" onPress={() => startEdit(note)} style={styles.cardBody}>
+          <Text style={[styles.rowTitle, styles.cardTitle]} numberOfLines={1}>
+            {plainPreview(noteHeading(bare))}
+          </Text>
+          <Text style={styles.rowMeta} numberOfLines={1}>
+            {when(note.updatedAt)}
+            {kind ? ` • ${kind}` : ''}
+          </Text>
+          {preview ? (
+            <Text style={styles.cardPreview} numberOfLines={2}>
+              {preview}
+            </Text>
+          ) : null}
+          {kind ? (
+            <View style={styles.chip}>
+              <Text style={styles.chipText}>{kind}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={pinned ? 'Unpin note' : 'Pin note'}
+          hitSlop={10}
+          onPress={() => togglePin(note.id)}
+          style={styles.cardPin}
+        >
+          <MaterialCommunityIcons name={pinned ? 'pin' : 'pin-outline'} size={22} color={pinned ? colors.blue500 : colors.textMuted} />
+        </Pressable>
+      </View>
+    );
+  }
+
   if (editing) {
     return (
       <KeyboardAvoidingView
@@ -256,7 +379,7 @@ export default function Notes() {
                 accessibilityRole="button"
                 accessibilityLabel={pinnedIds.has(editing.id) ? 'Unpin note' : 'Pin note'}
               >
-                <PinIcon size={20} color={colors.blue500} filled={pinnedIds.has(editing.id)} />
+                <MaterialCommunityIcons name={pinnedIds.has(editing.id) ? 'pin' : 'pin-outline'} size={23} color={colors.blue500} />
               </Pressable>
             ) : null}
             {!isNew ? (
@@ -270,11 +393,22 @@ export default function Notes() {
           </View>
         </View>
 
-        <ScrollView contentContainerStyle={styles.content}>
-          <Text style={styles.editorMeta}>
-            {isNew ? 'New note' : whenFull(editing.updatedAt)}
-            {!isNew ? `  ·  ${charCount(title, body)}` : ''}
-          </Text>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={styles.metaRow}>
+            <Text style={styles.editorMeta}>
+              {isNew ? 'New note' : whenFull(editing.updatedAt)}
+              {!isNew ? `  ·  ${charCount(title, body)}` : ''}
+            </Text>
+            {/* One tap moves to the next category, and round to none. */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Change category"
+              onPress={() => setCategory(CATEGORIES[CATEGORIES.indexOf(category ?? '') + 1] ?? null)}
+              style={styles.chip}
+            >
+              <Text style={styles.chipText}>{category ?? '+ Category'}</Text>
+            </Pressable>
+          </View>
 
           <TextInput
             style={styles.titleInput}
@@ -284,18 +418,42 @@ export default function Notes() {
             placeholderTextColor={colors.textMuted}
             maxLength={200}
           />
-          <TextInput
-            style={styles.bodyInput}
-            value={body}
-            onChangeText={setBody}
-            placeholder="Write your note…"
-            placeholderTextColor={colors.textMuted}
-            multiline
-            textAlignVertical="top"
-          />
+          {writing || !body ? (
+            <TextInput
+              style={styles.bodyInput}
+              value={body}
+              onChangeText={(next) => {
+                setSelection(undefined);
+                setWriting(true);
+                change(next);
+              }}
+              selection={selection}
+              onSelectionChange={(e) => {
+                cursor.current = e.nativeEvent.selection;
+              }}
+              autoFocus={writing && !isNew}
+              placeholder="Write your note…"
+              placeholderTextColor={colors.textMuted}
+              multiline
+              textAlignVertical="top"
+            />
+          ) : (
+            <NoteBody text={body} onPress={() => setWriting(true)} onTick={(line) => change(toggleCheck(body, line))} />
+          )}
 
           {error ? <ErrorNote message={error} /> : null}
         </ScrollView>
+
+        <View style={styles.toolbar}>
+          <Tool icon="format-bold" label="Bold" onPress={() => format((t, at) => wrapSelection(t, at, '**'))} />
+          <Tool icon="format-italic" label="Italic" onPress={() => format((t, at) => wrapSelection(t, at, '_'))} />
+          <Tool icon="format-list-checks" label="Checklist" onPress={() => format((t, at) => toggleLinePrefix(t, at, '☐ '))} />
+          <Tool icon="format-list-bulleted" label="Bullet list" onPress={() => format((t, at) => toggleLinePrefix(t, at, '• '))} />
+          <Tool icon="paperclip" label="Attach a file" onPress={() => void attach()} off={attaching} />
+          <View style={styles.toolDivider} />
+          <Tool icon="redo" label="Redo" onPress={redo} off={!future.length} />
+          <Tool icon="undo" label="Undo" onPress={undo} off={!past.length} />
+        </View>
       </KeyboardAvoidingView>
     );
   }
@@ -308,6 +466,14 @@ export default function Notes() {
       >
         <View style={styles.listHead}>
           <Text style={styles.pageSubtitle}>{notes.length} {notes.length === 1 ? 'note' : 'notes'}</Text>
+          <View style={styles.sync}>
+            <MaterialCommunityIcons
+              name={error ? 'cloud-off-outline' : 'cloud-check-outline'}
+              size={17}
+              color={colors.textMuted}
+            />
+            <Text style={styles.pageSubtitle}>{error ? 'Not synced' : 'Synced'}</Text>
+          </View>
         </View>
         {saved ? <Text style={styles.saved}>{saved}</Text> : null}
 
@@ -329,64 +495,22 @@ export default function Notes() {
               (pair) => (
                 <View key={pair[0].id} style={styles.gridRow}>
                   {pair.map((note) => (
-                    <Pressable
-                      key={note.id}
-                      accessibilityRole="button"
-                      onPress={() => startEdit(note)}
-                      style={({ pressed }) => [styles.noteCard, pressed && styles.rowPressed]}
-                    >
-                      <View style={styles.titleRow}>
-                        <Text style={[styles.rowTitle, styles.titleRowText]} numberOfLines={1}>
-                          {noteHeading(note)}
-                        </Text>
-                        {/* Indicator only, not a separate control — tap the
-                            card and use Pin/Unpin in the editor instead; see
-                            the Calls tab's "i" indicator for the same
-                            one-Pressable-per-row reasoning. */}
-                        {pinnedIds.has(note.id) ? <PinIcon size={14} color={colors.blue500} filled /> : null}
-                      </View>
-                      <Text style={styles.rowMeta} numberOfLines={1}>
-                        {when(note.updatedAt)}
-                      </Text>
-                      {notePreview(note) ? (
-                        <Text style={styles.cardPreview} numberOfLines={3}>
-                          {notePreview(note)}
-                        </Text>
-                      ) : null}
-                    </Pressable>
+                    <View key={note.id} style={styles.gridCell}>
+                      {card(note)}
+                    </View>
                   ))}
                   {/* An odd note out keeps its half-width instead of stretching. */}
-                  {pair.length === 1 ? <View style={styles.gridFiller} /> : null}
+                  {pair.length === 1 ? <View style={styles.gridCell} /> : null}
                 </View>
               )
             )}
           </View>
         ) : (
-          <View style={styles.list}>
-            {visible.map((note) => (
-              <Pressable
-                key={note.id}
-                accessibilityRole="button"
-                onPress={() => startEdit(note)}
-                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-              >
-                <View style={styles.titleRow}>
-                  <Text style={[styles.rowTitle, styles.titleRowText]} numberOfLines={1}>
-                    {noteHeading(note)}
-                  </Text>
-                  {pinnedIds.has(note.id) ? <PinIcon size={14} color={colors.blue500} filled /> : null}
-                </View>
-                <Text style={styles.rowMeta} numberOfLines={1}>
-                  {when(note.updatedAt)}
-                  {notePreview(note) ? `  ${notePreview(note)}` : ''}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <View style={styles.grid}>{visible.map((note) => card(note))}</View>
         )}
 
         {notes.length > 0 ? (
-          <Body muted>Notes are saved to your account and follow you across devices.</Body>
+          <Text style={styles.footnote}>Notes are saved to your account and follow you across devices.</Text>
         ) : null}
       </ScrollView>
 
@@ -402,11 +526,38 @@ export default function Notes() {
   );
 }
 
+function Tool({
+  icon,
+  label,
+  onPress,
+  off,
+}: {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+  label: string;
+  onPress: () => void;
+  off?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!off }}
+      disabled={off}
+      hitSlop={6}
+      onPress={onPress}
+      style={styles.tool}
+    >
+      <MaterialCommunityIcons name={icon} size={23} color={off ? '#B8C0D0' : '#44506A'} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, paddingBottom: spacing.xl },
-  listHead: { marginBottom: spacing.md },
-  pageSubtitle: { ...type.small, color: colors.textMuted, marginTop: 2 },
+  listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
+  sync: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  pageSubtitle: { ...type.small, color: colors.textMuted },
   saved: { ...type.small, color: colors.successText, marginBottom: spacing.sm },
   search: {
     backgroundColor: colors.surfaceRaised,
@@ -417,34 +568,39 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     ...type.body,
   },
-  list: { backgroundColor: colors.surface, borderRadius: radius.lg, ...edge, overflow: 'hidden' },
-  row: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSoft,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    gap: 2,
-  },
-  rowPressed: { backgroundColor: colors.surfaceRaised },
   grid: { gap: spacing.md, marginBottom: spacing.md },
   gridRow: { flexDirection: 'row', gap: spacing.md },
-  noteCard: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 112,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    ...edge,
-    padding: spacing.lg,
-    gap: 2,
+  gridCell: { flex: 1, minWidth: 0 },
+  noteCard: { flexGrow: 1, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: '#DCE2EE' },
+  cardBody: { padding: spacing.lg, gap: 6 },
+  cardTitle: { fontSize: 17, color: '#0F1A33', paddingRight: 34 },
+  cardPin: { position: 'absolute', top: spacing.lg, right: spacing.lg },
+  cardPreview: { ...type.small, color: '#3D4A63', lineHeight: 20, marginTop: 4 },
+  chip: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: '#DCE2EE',
+    backgroundColor: '#F6F8FC',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    marginTop: 4,
   },
-  // Same padding and border as a card, so the two halves of the row measure
-  // alike and a lone card is exactly as wide as the ones above it.
-  gridFiller: { flex: 1, minWidth: 0, padding: spacing.lg, borderWidth: 1, borderColor: 'transparent' },
-  cardPreview: { ...type.small, color: colors.textMuted, marginTop: spacing.xs },
+  chipText: { fontSize: 12.5, color: '#3D4A63' },
+  footnote: { ...type.small, color: colors.textMuted },
+  metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginBottom: spacing.md },
+  toolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+    borderTopWidth: 1,
+    borderTopColor: colors.borderSoft,
+    backgroundColor: '#F6F8FC',
+    paddingVertical: spacing.sm,
+  },
+  tool: { padding: spacing.xs },
+  toolDivider: { width: 1, height: 22, backgroundColor: '#D5DBE8' },
   rowTitle: { ...type.body, color: colors.text, fontWeight: '700' },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  titleRowText: { flexShrink: 1 },
   rowMeta: { ...type.small, color: colors.textMuted },
   editorTopBar: {
     flexDirection: 'row',
@@ -460,7 +616,7 @@ const styles = StyleSheet.create({
   editorTopAction: { paddingVertical: spacing.xs, paddingHorizontal: spacing.xs },
   editorTopActionText: { ...type.body, color: colors.blue500, fontWeight: '600' },
   actionDanger: { color: colors.danger },
-  editorMeta: { ...type.small, color: colors.textMuted, marginBottom: spacing.md },
+  editorMeta: { ...type.small, color: colors.textMuted, flexShrink: 1 },
   titleInput: {
     color: colors.text,
     paddingVertical: spacing.xs,
