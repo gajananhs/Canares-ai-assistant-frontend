@@ -5,7 +5,8 @@ import { ApiError } from '../../src/api/client';
 import { connectGoogleCalendar } from '../../src/auth/useGoogleCalendarConnect';
 import { calendar as calendarApi } from '../../src/api/endpoints';
 import { entityId, type CalendarConnection, type CalendarEvent } from '../../src/api/types';
-import { Button, Dialog, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import { Button, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import { Chips, FieldBox, FormCard } from '../../src/components/FormCard';
 import { MonthBanner } from '../../src/components/MonthBanner';
 import {
   addDays,
@@ -22,6 +23,9 @@ import { parseLocalDateTime } from '../../src/lib/timeParse';
 import { useApi } from '../../src/lib/useApi';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
+
+/** One-tap times on the New event card, all understood by parseLocalDateTime. */
+const WHEN_CHOICES = ['Today', 'Tomorrow', 'Tomorrow at 10am', 'Tomorrow at 3pm'];
 
 /** One occurrence of a calendar event, ready to render. */
 interface Occurrence {
@@ -407,28 +411,22 @@ export default function Events() {
         <PlusIcon size={22} color={colors.blue500} />
       </Pressable>
 
-      <Dialog
+      <FormCard
         visible={newOpen}
-        onClose={closeNew}
+        icon="calendar"
         title="New event"
-        actions={
-          <>
-            <Pressable onPress={closeNew} style={styles.action} disabled={newBusy}>
-              <Text style={styles.actionText}>Cancel</Text>
-            </Pressable>
-            <Button title="Save" onPress={createNew} loading={newBusy} size="small" />
-          </>
-        }
+        subtitle="It is added to your calendar"
+        onClose={closeNew}
+        onSubmit={createNew}
+        submitLabel={newBusy ? 'Saving…' : 'Save'}
+        submitIcon="check"
+        disabled={newBusy || !newTitle.trim()}
+        error={newError}
       >
-        <Field label="Title" value={newTitle} onChangeText={setNewTitle} placeholder="Team sync" />
-        <Field
-          label="When (leave blank for today, all day)"
-          value={newWhen}
-          onChangeText={setNewWhen}
-          placeholder="tomorrow at 3pm"
-        />
-        <ErrorNote message={newError} />
-      </Dialog>
+        <FieldBox label="Title" voice value={newTitle} onChangeText={setNewTitle} placeholder="Team sync" maxLength={200} />
+        <FieldBox label="When" voice value={newWhen} onChangeText={setNewWhen} placeholder="Today, all day" maxLength={100} />
+        <Chips items={WHEN_CHOICES} selected={newWhen} onPick={setNewWhen} spread />
+      </FormCard>
     </View>
   );
 }
