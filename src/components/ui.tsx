@@ -449,7 +449,7 @@ export function AssistantIcon({
         strokeWidth={filled ? 1.7 : line}
         strokeLinecap="round"
         strokeLinejoin="round"
-        d="M6.500 16 9.900 7.500l3.400 8.500M7.900 13h4M16.900 7.500v8.500"
+        d="M6.500 16 9.900 7.500l3.400 8.500M16.900 7.500v8.500"
       />
     </Svg>
   );
