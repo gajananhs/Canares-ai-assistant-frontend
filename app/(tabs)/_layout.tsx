@@ -110,11 +110,15 @@ function AppHeader({
   );
 }
 
+const ICON_BLACK = '#000000';
+
 /** A bottom-bar or rail icon: the outline when the tab is idle, the filled
  *  form when it is the open one. Which drawing goes with which glyph lives
  *  in NavIcon (src/components/ui.tsx), shared with the More screen. */
 function TabIcon({ glyph, color, focused }: { glyph: string; color: ColorValue; focused?: boolean }) {
-  return <NavIcon glyph={glyph} size={21} color={color as string} filled={focused} />;
+  // Pure black whether or not the tab is open; the open one is told apart by
+  // its filled shape.
+  return <NavIcon glyph={glyph} size={21} color={ICON_BLACK} filled={focused} />;
 }
 
 /**
@@ -188,7 +192,7 @@ function DesktopSidebarNav() {
                   },
                 ]}
               >
-                <NavIcon glyph={item.glyph} size={16} color={active ? colors.text : colors.textMuted} filled={active} />
+                <NavIcon glyph={item.glyph} size={16} color={ICON_BLACK} filled={active} />
                 <Text style={{ fontSize: 14, fontWeight: '600', color: active ? colors.text : colors.textMuted }}>
                   {item.title}
                 </Text>
