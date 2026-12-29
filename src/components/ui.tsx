@@ -12,7 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Text, TextInput } from './Text';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, edge, radius, shadow, spacing, type } from '../theme';
 
@@ -424,7 +424,7 @@ export function GearIcon({
   );
 }
 
-/** The assistant glyph: "AI" in a speech bubble, drawn for this app. Outline
+/** The assistant glyph: "AI" in a circle, drawn for this app. Outline
  *  when the tab is idle, solid with the letters cut in white when it is open.
  *  The thin line is the same weight on screen as the Reminders outline. */
 export function AssistantIcon({
@@ -439,17 +439,9 @@ export function AssistantIcon({
   thin?: boolean;
 }) {
   const line = thin ? 1.2 : 1.6;
-  const bubble =
-    'M7 3h10a4.5 4.5 0 0 1 4.5 4.5v6.5a4.5 4.5 0 0 1-4.5 4.5h-6L6 22v-3.7a4.5 4.5 0 0 1-3.500-4.400V7.500A4.500 4.500 0 0 1 7 3z';
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path
-        fill={filled ? color : 'none'}
-        stroke={color}
-        strokeWidth={line}
-        strokeLinejoin="round"
-        d={bubble}
-      />
+      <Circle cx={12} cy={12} r={9.75} fill={filled ? color : 'none'} stroke={color} strokeWidth={line} />
       {/* A with its crossbar, then I. */}
       <Path
         fill="none"
@@ -457,7 +449,7 @@ export function AssistantIcon({
         strokeWidth={filled ? 1.7 : line}
         strokeLinecap="round"
         strokeLinejoin="round"
-        d="M7 14.5 10 7l3 7.500M8.200 11.900h3.600M16.200 7v7.500"
+        d="M7 15.750 10 8.250l3 7.500M8.200 13.150h3.600M16.200 8.250v7.500"
       />
     </Svg>
   );
