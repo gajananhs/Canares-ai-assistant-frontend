@@ -168,6 +168,9 @@ export function IconTile({
   );
 }
 
+/** Thins an outline that is drawn as a filled shape, by painting over its edges. */
+const trim = (on: boolean, width: number) => (on ? { stroke: colors.surface, strokeWidth: width } : null);
+
 /** The phone-handset glyph, Font Awesome's solid "phone" mark. Font Awesome's
  *  Free tier doesn't include a "regular" (outline) style for this glyph (only
  *  Pro does), so the inactive tab draws the same path as an outline instead.
@@ -183,10 +186,12 @@ export function PhoneIcon({
   size = 22,
   color = colors.textOnDark,
   filled = true,
+  thin = false,
 }: {
   size?: number;
   color?: string;
   filled?: boolean;
+  thin?: boolean;
 }) {
   const d =
     'M160.2 25C152.3 6.1 131.7-3.9 112.1 1.4l-5.5 1.5c-64.6 17.6-119.8 80.2-103.7 156.4 37.1 175 174.8 312.7 349.8 349.8 76.3 16.2 138.8-39.1 156.4-103.7l1.5-5.5c5.4-19.7-4.7-40.3-23.5-48.1l-97.3-40.5c-16.5-6.9-35.6-2.1-47 11.8l-38.6 47.2C233.9 335.4 177.3 277 144.8 205.3L189 169.3c13.9-11.3 18.6-30.4 11.8-47L160.2 25z';
@@ -195,7 +200,7 @@ export function PhoneIcon({
       <Path
         fill={filled ? color : 'none'}
         stroke={filled ? 'none' : color}
-        strokeWidth={filled ? 0 : 44}
+        strokeWidth={filled ? 0 : thin ? 34 : 44}
         strokeLinejoin="round"
         d={d}
       />
@@ -217,11 +222,13 @@ export function WhatsAppIcon({
   color = colors.textOnDark,
   cutoutColor = colors.surface,
   filled = true,
+  thin = false,
 }: {
   size?: number;
   color?: string;
   cutoutColor?: string;
   filled?: boolean;
+  thin?: boolean;
 }) {
   if (filled) {
     const outerCircle =
@@ -239,7 +246,7 @@ export function WhatsAppIcon({
     'M380.9 97.1c-41.9-42-97.7-65.1-157-65.1-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480 117.7 449.1c32.4 17.7 68.9 27 106.1 27l.1 0c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3 18.6-68.1-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1s56.2 81.2 56.1 130.5c0 101.8-84.9 184.6-186.6 184.6zM325.1 300.5c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8s-14.3 18-17.6 21.8c-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7 .9-6.9-.5-9.7s-12.5-30.1-17.1-41.2c-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2s-9.7 1.4-14.8 6.9c-5.1 5.6-19.4 19-19.4 46.3s19.9 53.7 22.6 57.4c2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4s4.6-24.1 3.2-26.4c-1.3-2.5-5-3.9-10.5-6.6z';
   return (
     <Svg width={size} height={size} viewBox="0 0 448 512">
-      <Path fill={color} d={d} />
+      <Path fill={color} d={d} {...trim(thin, 9)} />
     </Svg>
   );
 }
@@ -252,17 +259,19 @@ export function RemindersIcon({
   size = 22,
   color = colors.textOnDark,
   filled = true,
+  thin = false,
 }: {
   size?: number;
   color?: string;
   filled?: boolean;
+  thin?: boolean;
 }) {
   const d = filled
     ? 'M504.4 132.5c-4.5 10.5-18.4 9.8-24.9 .4-27.8-40-66.1-72.2-111-92.6-10.4-4.7-13.7-18.3-4.1-24.6 15-9.9 33-15.7 52.3-15.7 52.6 0 95.2 42.6 95.2 95.2 0 13.2-2.7 25.8-7.6 37.3zm-471.9 .4c-6.5 9.4-20.5 10.1-24.9-.4-4.9-11.5-7.6-24.1-7.6-37.3 0-52.6 42.6-95.2 95.2-95.2 19.3 0 37.3 5.8 52.3 15.7 9.6 6.3 6.3 19.9-4.1 24.6-44.8 20.4-83.1 52.6-111 92.6zM390.2 467.4C352.8 495.4 306.3 512 256 512s-96.8-16.6-134.1-44.6L86.6 502.6c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l35.2-35.2C48.6 384.8 32 338.3 32 288 32 164.3 132.3 64 256 64S480 164.3 480 288c0 50.3-16.6 96.8-44.6 134.2l35.2 35.2c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0l-35.2-35.2zM280 184c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 104c0 6.4 2.5 12.5 7 17l56 56c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-49-49 0-94.1z'
     : 'M402.6 50.2c-5.4 1.7-11.3 1.8-16.2-.9-5.8-3.2-11.8-6.2-17.8-8.9-10.4-4.7-13.7-18.3-4.1-24.6 15-9.9 33-15.7 52.3-15.7 52.6 0 95.2 42.6 95.2 95.2 0 13.2-2.7 25.8-7.6 37.3-4.5 10.5-18.4 9.8-24.9 .4-3.8-5.5-7.8-10.8-12-16-3.5-4.4-4.5-10.2-3.8-15.8 .2-1.9 .4-3.9 .4-5.9 0-26.1-21.2-47.2-47.2-47.2-4.9 0-9.7 .8-14.2 2.2zM32.5 132.9c-6.5 9.4-20.5 10.1-24.9-.4-4.9-11.5-7.6-24.1-7.6-37.3 0-52.6 42.6-95.2 95.2-95.2 19.3 0 37.3 5.8 52.3 15.7 9.6 6.3 6.3 19.9-4.1 24.6-6.1 2.8-12 5.7-17.8 8.9-4.9 2.7-10.9 2.6-16.2 .9-4.5-1.4-9.2-2.2-14.2-2.2-26.1 0-47.2 21.2-47.2 47.2 0 2 .1 4 .4 5.9 .7 5.6-.3 11.4-3.8 15.8-4.2 5.2-8.2 10.5-12 16zM432 288a176 176 0 1 0 -352 0 176 176 0 1 0 352 0zM396.5 462.5C358.1 493.4 309.2 512 256 512s-102.1-18.6-140.5-49.5L73 505c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l42.5-42.5C50.6 390.1 32 341.2 32 288 32 164.3 132.3 64 256 64S480 164.3 480 288c0 53.2-18.6 102.1-49.5 140.5L473 471c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-42.5-42.5zM280 184l0 94.1 41 41c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-48-48c-4.5-4.5-7-10.6-7-17l0-104c0-13.3 10.7-24 24-24s24 10.7 24 24z';
   return (
     <Svg width={size} height={size} viewBox="0 0 512 512">
-      <Path fill={color} d={d} />
+      <Path fill={color} d={d} {...trim(thin && !filled, 14)} />
     </Svg>
   );
 }
@@ -279,10 +288,12 @@ export function TasksIcon({
   size = 22,
   color = colors.textOnDark,
   filled = true,
+  thin = false,
 }: {
   size?: number;
   color?: string;
   filled?: boolean;
+  thin?: boolean;
 }) {
   const board =
     'M148 96H364A76 76 0 0 1 440 172V412A76 76 0 0 1 364 488H148A76 76 0 0 1 72 412V172A76 76 0 0 1 148 96Z';
@@ -297,7 +308,7 @@ export function TasksIcon({
       {filled ? (
         <Path fill={color} fillRule="evenodd" d={board + notch} />
       ) : (
-        <Path fill="none" stroke={color} strokeWidth={40} strokeLinejoin="round" d={board} />
+        <Path fill="none" stroke={color} strokeWidth={thin ? 30 : 40} strokeLinejoin="round" d={board} />
       )}
       <Path fill={color} fillRule="evenodd" d={clip + clipHole} />
     </Svg>
@@ -312,17 +323,19 @@ export function NotesIcon({
   size = 22,
   color = colors.textOnDark,
   filled = true,
+  thin = false,
 }: {
   size?: number;
   color?: string;
   filled?: boolean;
+  thin?: boolean;
 }) {
   const d = filled
     ? 'M64 480c-35.3 0-64-28.7-64-64L0 96C0 60.7 28.7 32 64 32l320 0c35.3 0 64 28.7 64 64l0 213.5c0 17-6.7 33.3-18.7 45.3L322.7 461.3c-12 12-28.3 18.7-45.3 18.7L64 480zM389.5 304L296 304c-13.3 0-24 10.7-24 24l0 93.5 117.5-117.5z'
     : 'M240 432L64 432c-8.8 0-16-7.2-16-16L48 96c0-8.8 7.2-16 16-16l320 0c8.8 0 16 7.2 16 16l0 176-88 0c-39.8 0-72 32.2-72 72l0 88zM380.1 320L288 412.1 288 344c0-13.3 10.7-24 24-24l68.1 0zM0 416c0 35.3 28.7 64 64 64l197.5 0c17 0 33.3-6.7 45.3-18.7L429.3 338.7c12-12 18.7-28.3 18.7-45.3L448 96c0-35.3-28.7-64-64-64L64 32C28.7 32 0 60.7 0 96L0 416z';
   return (
     <Svg width={size} height={size} viewBox="0 0 448 512">
-      <Path fill={color} d={d} />
+      <Path fill={color} d={d} {...trim(thin && !filled, 14)} />
     </Svg>
   );
 }
@@ -335,17 +348,19 @@ export function EventsIcon({
   size = 22,
   color = colors.textOnDark,
   filled = true,
+  thin = false,
 }: {
   size?: number;
   color?: string;
   filled?: boolean;
+  thin?: boolean;
 }) {
   const d = filled
     ? 'M128 0C110.3 0 96 14.3 96 32l0 32-32 0C28.7 64 0 92.7 0 128l0 48 448 0 0-48c0-35.3-28.7-64-64-64l-32 0 0-32c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 32-128 0 0-32c0-17.7-14.3-32-32-32zM0 224L0 416c0 35.3 28.7 64 64 64l320 0c35.3 0 64-28.7 64-64l0-192-448 0z'
     : 'M120 0c13.3 0 24 10.7 24 24l0 40 160 0 0-40c0-13.3 10.7-24 24-24s24 10.7 24 24l0 40 32 0c35.3 0 64 28.7 64 64l0 288c0 35.3-28.7 64-64 64L64 480c-35.3 0-64-28.7-64-64L0 128C0 92.7 28.7 64 64 64l32 0 0-40c0-13.3 10.7-24 24-24zm0 112l-56 0c-8.8 0-16 7.2-16 16l0 48 352 0 0-48c0-8.8-7.2-16-16-16l-264 0zM48 224l0 192c0 8.8 7.2 16 16 16l320 0c8.8 0 16-7.2 16-16l0-192-352 0z';
   return (
     <Svg width={size} height={size} viewBox="0 0 448 512">
-      <Path fill={color} d={d} />
+      <Path fill={color} d={d} {...trim(thin && !filled, 14)} />
     </Svg>
   );
 }
@@ -358,17 +373,19 @@ export function DocumentsIcon({
   size = 22,
   color = colors.textOnDark,
   filled = true,
+  thin = false,
 }: {
   size?: number;
   color?: string;
   filled?: boolean;
+  thin?: boolean;
 }) {
   const d = filled
     ? 'M64 448l384 0c35.3 0 64-28.7 64-64l0-240c0-35.3-28.7-64-64-64L298.7 80c-6.9 0-13.7-2.2-19.2-6.4L241.1 44.8C230 36.5 216.5 32 202.7 32L64 32C28.7 32 0 60.7 0 96L0 384c0 35.3 28.7 64 64 64z'
     : 'M64 400l384 0c8.8 0 16-7.2 16-16l0-240c0-8.8-7.2-16-16-16l-149.3 0c-17.3 0-34.2-5.6-48-16L212.3 83.2c-2.8-2.1-6.1-3.2-9.6-3.2L64 80c-8.8 0-16 7.2-16 16l0 288c0 8.8 7.2 16 16 16zm384 48L64 448c-35.3 0-64-28.7-64-64L0 96C0 60.7 28.7 32 64 32l138.7 0c13.8 0 27.3 4.5 38.4 12.8l38.4 28.8c5.5 4.2 12.3 6.4 19.2 6.4L448 80c35.3 0 64 28.7 64 64l0 240c0 35.3-28.7 64-64 64z';
   return (
     <Svg width={size} height={size} viewBox="0 0 512 512">
-      <Path fill={color} d={d} />
+      <Path fill={color} d={d} {...trim(thin && !filled, 14)} />
     </Svg>
   );
 }
@@ -383,10 +400,12 @@ export function GearIcon({
   size = 22,
   color = colors.textOnDark,
   filled = true,
+  thin = false,
 }: {
   size?: number;
   color?: string;
   filled?: boolean;
+  thin?: boolean;
 }) {
   const d =
     'M195.1 9.5C198.1-5.3 211.2-16 226.4-16l59.8 0c15.2 0 28.3 10.7 31.3 25.5L332 79.5c14.1 6 27.3 13.7 39.3 22.8l67.8-22.5c14.4-4.8 30.2 1.2 37.8 14.4l29.9 51.8c7.6 13.2 4.9 29.8-6.5 39.9L447 233.3c.9 7.4 1.3 15 1.3 22.7s-.5 15.3-1.3 22.7l53.4 47.5c11.4 10.1 14 26.8 6.5 39.9l-29.9 51.8c-7.6 13.1-23.4 19.2-37.8 14.4l-67.8-22.5c-12.1 9.1-25.3 16.7-39.3 22.8l-14.4 69.9c-3.1 14.9-16.2 25.5-31.3 25.5l-59.8 0c-15.2 0-28.3-10.7-31.3-25.5l-14.4-69.9c-14.1-6-27.2-13.7-39.3-22.8L73.5 432.3c-14.4 4.8-30.2-1.2-37.8-14.4L5.8 366.1c-7.6-13.2-4.9-29.8 6.5-39.9l53.4-47.5c-.9-7.4-1.3-15-1.3-22.7s.5-15.3 1.3-22.7L12.3 185.8c-11.4-10.1-14-26.8-6.5-39.9L35.7 94.1c7.6-13.2 23.4-19.2 37.8-14.4l67.8 22.5c12.1-9.1 25.3-16.7 39.3-22.8L195.1 9.5zM256.3 336a80 80 0 1 0 -.6-160 80 80 0 1 0 .6 160z';
@@ -397,7 +416,7 @@ export function GearIcon({
       <Path
         fill={filled ? color : 'none'}
         stroke={filled ? 'none' : color}
-        strokeWidth={filled ? 0 : 40}
+        strokeWidth={filled ? 0 : thin ? 30 : 40}
         strokeLinejoin="round"
         d={d}
       />
@@ -413,10 +432,12 @@ export function AssistantIcon({
   size = 22,
   color = colors.textOnDark,
   filled = true,
+  thin = false,
 }: {
   size?: number;
   color?: string;
   filled?: boolean;
+  thin?: boolean;
 }) {
   const d =
     'M352 64C352 46.3 337.7 32 320 32C302.3 32 288 46.3 288 64L288 128L192 128C139 128 96 171 96 224L96 448C96 501 139 544 192 544L448 544C501 544 544 501 544 448L544 224C544 171 501 128 448 128L352 128L352 64zM160 432C160 418.7 170.7 408 184 408L216 408C229.3 408 240 418.7 240 432C240 445.3 229.3 456 216 456L184 456C170.7 456 160 445.3 160 432zM280 432C280 418.7 290.7 408 304 408L336 408C349.3 408 360 418.7 360 432C360 445.3 349.3 456 336 456L304 456C290.7 456 280 445.3 280 432zM400 432C400 418.7 410.7 408 424 408L456 408C469.3 408 480 418.7 480 432C480 445.3 469.3 456 456 456L424 456C410.7 456 400 445.3 400 432zM224 240C250.5 240 272 261.5 272 288C272 314.5 250.5 336 224 336C197.5 336 176 314.5 176 288C176 261.5 197.5 240 224 240zM368 288C368 261.5 389.5 240 416 240C442.5 240 464 261.5 464 288C464 314.5 442.5 336 416 336C389.5 336 368 314.5 368 288zM64 288C64 270.3 49.7 256 32 256C14.3 256 0 270.3 0 288L0 384C0 401.7 14.3 416 32 416C49.7 416 64 401.7 64 384L64 288zM608 256C590.3 256 576 270.3 576 288L576 384C576 401.7 590.3 416 608 416C625.7 416 640 401.7 640 384L640 288C640 270.3 625.7 256 608 256z';
@@ -425,7 +446,7 @@ export function AssistantIcon({
       <Path
         fill={filled ? color : 'none'}
         stroke={filled ? 'none' : color}
-        strokeWidth={filled ? 0 : 34}
+        strokeWidth={filled ? 0 : thin ? 26 : 34}
         strokeLinejoin="round"
         d={d}
       />
@@ -440,17 +461,19 @@ export function BillingIcon({
   size = 22,
   color = colors.textOnDark,
   filled = true,
+  thin = false,
 }: {
   size?: number;
   color?: string;
   filled?: boolean;
+  thin?: boolean;
 }) {
   const d = filled
     ? 'M0 128l0 32 512 0 0-32c0-35.3-28.7-64-64-64L64 64C28.7 64 0 92.7 0 128zm0 80L0 384c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-176-512 0zM64 360c0-13.3 10.7-24 24-24l48 0c13.3 0 24 10.7 24 24s-10.7 24-24 24l-48 0c-13.3 0-24-10.7-24-24zm144 0c0-13.3 10.7-24 24-24l64 0c13.3 0 24 10.7 24 24s-10.7 24-24 24l-64 0c-13.3 0-24-10.7-24-24z'
     : 'M448 112c8.8 0 16 7.2 16 16l0 32-416 0 0-32c0-8.8 7.2-16 16-16l384 0zm16 112l0 160c0 8.8-7.2 16-16 16L64 400c-8.8 0-16-7.2-16-16l0-160 416 0zM64 64C28.7 64 0 92.7 0 128L0 384c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-256c0-35.3-28.7-64-64-64L64 64zM80 344c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-48 0c-13.3 0-24 10.7-24 24zm144 0c0 13.3 10.7 24 24 24l64 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-64 0c-13.3 0-24 10.7-24 24z';
   return (
     <Svg width={size} height={size} viewBox="0 0 512 512">
-      <Path fill={color} d={d} />
+      <Path fill={color} d={d} {...trim(thin && !filled, 14)} />
     </Svg>
   );
 }
@@ -468,35 +491,38 @@ export function NavIcon({
   size = 21,
   color = colors.text,
   filled = false,
+  thin = false,
 }: {
   glyph: string;
   size?: number;
   color?: string;
   filled?: boolean;
+  /** Lighter outlines, for the navigation buttons. */
+  thin?: boolean;
 }) {
   switch (glyph) {
     case '☎':
-      return <PhoneIcon size={size} color={color} filled={filled} />;
+      return <PhoneIcon size={size} color={color} filled={filled} thin={thin} />;
     case '✆':
-      return <WhatsAppIcon size={size} color={color} filled={filled} />;
+      return <WhatsAppIcon size={size} color={color} filled={filled} thin={thin} />;
     case '◷':
-      return <RemindersIcon size={size} color={color} filled={filled} />;
+      return <RemindersIcon size={size} color={color} filled={filled} thin={thin} />;
     case '☑':
-      return <TasksIcon size={size} color={color} filled={filled} />;
+      return <TasksIcon size={size} color={color} filled={filled} thin={thin} />;
     case '✎':
-      return <NotesIcon size={size} color={color} filled={filled} />;
+      return <NotesIcon size={size} color={color} filled={filled} thin={thin} />;
     case '▦':
-      return <EventsIcon size={size} color={color} filled={filled} />;
+      return <EventsIcon size={size} color={color} filled={filled} thin={thin} />;
     case '▤':
-      return <DocumentsIcon size={size} color={color} filled={filled} />;
+      return <DocumentsIcon size={size} color={color} filled={filled} thin={thin} />;
     case '⚙':
-      return <GearIcon size={size} color={color} filled={filled} />;
+      return <GearIcon size={size} color={color} filled={filled} thin={thin} />;
     case '◈':
-      return <BillingIcon size={size} color={color} filled={filled} />;
+      return <BillingIcon size={size} color={color} filled={filled} thin={thin} />;
     case '✦':
-      return <AssistantIcon size={size} color={color} filled={filled} />;
+      return <AssistantIcon size={size} color={color} filled={filled} thin={thin} />;
     case '◎':
-      return <CircleIcon size={size} color={color} filled={filled} />;
+      return <CircleIcon size={size} color={color} filled={filled} thin={thin} />;
     case '⋯':
       return <MoreIcon size={size} color={color} />;
     default:
@@ -505,13 +531,14 @@ export function NavIcon({
 }
 
 /** Two people, for the Circle tab. */
-function CircleIcon({ size = 21, color = colors.text, filled = false }: { size?: number; color?: string; filled?: boolean }) {
-  const paint = filled ? { fill: color } : { fill: 'none', stroke: color, strokeWidth: 1.8 };
+function CircleIcon({ size = 21, color = colors.text, filled = false, thin = false }: { size?: number; color?: string; filled?: boolean; thin?: boolean }) {
+  const line = thin ? 1.4 : 1.8;
+  const paint = filled ? { fill: color } : { fill: 'none', stroke: color, strokeWidth: line };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path {...paint} d="M9 11.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5z" />
       <Path {...paint} d="M2.5 20c0-3.6 2.9-5.750 6.5-5.750s6.5 2.150 6.5 5.750z" />
-      <Path fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" d="M15.5 4.6a3.4 3.4 0 0 1 0 6.3M18 14.700c2.1.8 3.5 2.6 3.5 5.3" />
+      <Path fill="none" stroke={color} strokeWidth={line} strokeLinecap="round" d="M15.5 4.6a3.4 3.4 0 0 1 0 6.3M18 14.700c2.1.8 3.5 2.6 3.5 5.3" />
     </Svg>
   );
 }
