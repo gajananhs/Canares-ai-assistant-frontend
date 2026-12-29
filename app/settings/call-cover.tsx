@@ -440,17 +440,22 @@ export default function CallCoverSettings() {
               declined calls are kept; the others just cancel a call-back that is no longer needed. It never listens
               to or records a call.
             </Body>
-            <View style={styles.statusRow}>
-              <Text style={styles.statusLabel}>Phone and call log access</Text>
-              <StatusPill
-                text={permissionsGranted ? 'Allowed' : permissionBlocked ? 'Blocked' : 'Not allowed'}
-                tone={permissionsGranted ? 'good' : permissionBlocked ? 'bad' : 'warn'}
-              />
-            </View>
-            <View style={styles.statusRow}>
-              <Text style={styles.statusLabel}>Reporting calls</Text>
-              <StatusPill text={reporting ? 'On' : 'Off'} tone={reporting ? 'good' : 'warn'} />
-            </View>
+            <SettingsToggle
+              icon={icon('history')}
+              label="Phone and call log access"
+              value={reporting}
+              onValueChange={(on) => {
+                if (!on) void stopThisPhone();
+                else if (permissionBlocked) void openPermissionSettings();
+                else void setUpThisPhone();
+              }}
+              // Switching off is always allowed; switching on needs cover on.
+              disabled={busy !== null || (!reporting && (!confirmed || !enabled))}
+              isLast
+            />
+            {permissionBlocked && !reporting ? (
+              <Body muted>Android has blocked this. The switch opens Settings, where you can allow it.</Body>
+            ) : null}
             <View style={styles.statusRow}>
               <Text style={styles.statusLabel}>Runs in the background</Text>
               <StatusPill
@@ -461,21 +466,6 @@ export default function CallCoverSettings() {
             {describeLastResult(phone) ? <Body muted>{describeLastResult(phone)}</Body> : null}
 
             <View style={styles.inline}>
-              {!reporting ? (
-                permissionBlocked ? (
-                  <Button title="Open Settings" variant="secondary" size="small" onPress={() => void openPermissionSettings()} />
-                ) : (
-                  <Button
-                    title="Set up this phone"
-                    size="small"
-                    loading={busy === 'phone'}
-                    disabled={!confirmed || !enabled}
-                    onPress={() => void setUpThisPhone()}
-                  />
-                )
-              ) : (
-                <Button title="Stop on this phone" variant="secondary" size="small" loading={busy === 'phone'} onPress={() => void stopThisPhone()} />
-              )}
               {!phone.batteryUnrestricted ? (
                 <Button
                   title="Allow background activity"
