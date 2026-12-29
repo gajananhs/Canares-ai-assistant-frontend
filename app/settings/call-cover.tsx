@@ -105,16 +105,16 @@ function describeEvent(event: PersonalCallEvent): string {
 
 /**
  * The network codes that forward a call, for an Indian assistant number: when
- * the person declines it ("busy"), or lets it ring out ("no reply").
+ * the person declines it ("busy"), or lets it ring out ("no reply"). The same
+ * codes serve every operator. Jio rejected its *405* form for this number as
+ * invalid and accepted these.
  */
 function divertCodes(assistantNumber: string | null) {
   const digits = (assistantNumber ?? '').replace(/[^0-9]/g, '');
   if (!assistantNumber?.startsWith('+91') || digits.length !== 12) return null;
-  // With the leading 0, which a landline (080, 022) number needs and a mobile accepts.
-  const national = `0${digits.slice(2)}`;
   return {
-    declined: { standard: `**67*${national}#`, jio: `*405*${national}`, off: '##67#  (Jio: *406)' },
-    missed: { standard: `**61*${national}#`, jio: `*403*${national}`, off: '##61#  (Jio: *404)' },
+    declined: { on: `**67*+${digits}#`, off: '##67#' },
+    missed: { on: `**61*+${digits}#`, off: '##61#' },
   };
 }
 
@@ -126,45 +126,41 @@ const dial = (code: string) => void dialForwardingCode(code).catch(() => undefin
  * the person to say they have seen the first.
  */
 function offerForwarding(codes: NonNullable<ReturnType<typeof divertCodes>>, turnOn: boolean) {
-  const run = (network: 'standard' | 'jio') => {
-    const first = turnOn ? codes.declined[network] : network === 'jio' ? '*406' : '##67#';
-    const second = turnOn ? codes.missed[network] : network === 'jio' ? '*404' : '##61#';
-    void dialForwardingCode(first)
+  const key = turnOn ? 'on' : 'off';
+  const run = () => {
+    void dialForwardingCode(codes.declined[key])
       .then(() => {
         Alert.alert(
           'One more step',
           `After your network confirms, tap Continue to ${turnOn ? 'forward' : 'stop forwarding'} unanswered calls.`,
-          [{ text: 'Continue', onPress: () => dial(second) }]
+          [{ text: 'Continue', onPress: () => dial(codes.missed[key]) }]
         );
       })
       .catch(() => undefined);
   };
   Alert.alert(
     turnOn ? 'Forward calls to your assistant?' : 'Stop forwarding calls?',
-    'Choose the network of the SIM that receives your calls. Your operator may charge for forwarded calls.',
+    'Use the SIM that receives your calls. Your operator may charge for forwarded calls.',
     [
       { text: 'Not now', style: 'cancel' },
-      { text: 'Jio', onPress: () => run('jio') },
-      { text: 'Airtel / Vi / BSNL', onPress: () => run('standard') },
+      { text: turnOn ? 'Turn on' : 'Turn off', onPress: run },
     ]
   );
 }
 
 /** "Or answer on the same call": the codes for one kind of forwarding. */
-function ForwardCodes({ codes, when }: { codes: { standard: string; jio: string; off: string }; when: string }) {
+function ForwardCodes({ codes, when }: { codes: { on: string; off: string }; when: string }) {
   return (
     <>
       <Body muted>
-        Your mobile network can pass {when} straight to your assistant, so the caller never hangs up. Send the code for
-        your network once from the phone with your SIM. A call that reaches the assistant this way is not rung back.
+        Your mobile network can pass {when} straight to your assistant, so the caller never hangs up. Send this code once
+        from the phone with your SIM. A call that reaches the assistant this way is not rung back.
       </Body>
-      <Row label="Airtel, Vi, BSNL" value={codes.standard} />
-      <Row label="Jio" value={codes.jio} />
+      <Row label="To turn it on" value={codes.on} />
       <Row label="To turn it off" value={codes.off} />
       {Platform.OS !== 'web' ? (
         <View style={styles.inline}>
-          <Button title="Turn on for Airtel / Vi / BSNL" variant="secondary" size="small" onPress={() => dial(codes.standard)} />
-          <Button title="Turn on for Jio" variant="secondary" size="small" onPress={() => dial(codes.jio)} />
+          <Button title="Turn on" variant="secondary" size="small" onPress={() => dial(codes.on)} />
         </View>
       ) : null}
     </>
