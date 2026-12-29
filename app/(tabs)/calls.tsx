@@ -21,8 +21,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../src/auth/AuthContext';
 import { CallMessageCard } from '../../src/components/CallMessageCard';
 import { ApiError } from '../../src/api/client';
-import { calls as callsApi, circle, sms as smsApi } from '../../src/api/endpoints';
-import { entityId, type Call, type CircleOverview, type Contact } from '../../src/api/types';
+import { calls as callsApi, circle, personalCalls, sms as smsApi } from '../../src/api/endpoints';
+import { entityId, type Call, type CircleOverview, type Contact, type PersonalCallStatus } from '../../src/api/types';
 import {
   Button,
   Dialog,
@@ -40,6 +40,7 @@ import { CallsMessages, messageStyles, RoundButton } from '../../src/components/
 import { CircleGroups } from '../../src/components/CircleGroups';
 import { CallDetailCard, CallExtras } from '../../src/components/CallDetailCard';
 import { useApi } from '../../src/lib/useApi';
+import { describeEvent, timeOf } from '../../src/lib/phoneCallEvents';
 import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../../src/lib/contactLook';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
 import { FAVOURITE_CONTACTS_KEY, storage, userScopedKey } from '../../src/lib/storage';
@@ -270,7 +271,7 @@ export default function Calls() {
   // Desktop rows are tighter than the phone's touch-sized ones.
   const compact = useBreakpoint() !== 'phone';
   const [tab, setTab] = useState<'calls' | 'messages' | 'contacts' | 'groups'>('calls');
-  const [filter, setFilter] = useState<'all' | 'missed'>('all');
+  const [filter, setFilter] = useState<'all' | 'missed' | 'declined'>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -279,6 +280,11 @@ export default function Calls() {
   const [chatOpen, setChatOpen] = useState(false);
 
   const navigation = useNavigation();
+  // Calls this phone reported as declined or missed, loaded when asked for.
+  const phoneCalls = useApi<PersonalCallStatus | null>(
+    async () => (filter === 'declined' ? personalCalls.status() : null),
+    [filter]
+  );
   // The Groups tab: the Circle's groups, loaded when the tab is first shown.
   const circleData = useApi<CircleOverview | null>(async () => (tab === 'groups' ? circle.overview() : null), [tab]);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
@@ -705,6 +711,11 @@ export default function Calls() {
     return matches(number, contactNameFor(number, contacts));
   });
   const visibleContacts = contacts.filter((contact) => matches(contact.name, contact.phoneNumber));
+  const phoneEvents = (phoneCalls.data?.recentEvents ?? []).filter((event) => {
+    if (event.type !== 'declined' && event.type !== 'missed') return false;
+    const number = event.phoneNumber ?? '';
+    return matches(number, contactNameFor(number, contacts));
+  });
   // Sorted and grouped by first letter, A-Z-app style, so the index rail
   // beside the list and the section headers above each run of names agree
   // on exactly where every contact sits.
@@ -737,7 +748,10 @@ export default function Calls() {
           style={styles.root}
           contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
           keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}
+          refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => {
+            void data.reload({ silent: true });
+            void phoneCalls.reload({ silent: true });
+          }} />}
         >
           {/* The same title row as the Message tab. */}
           <View style={[messageStyles().titleRow, styles.titleRow]}>
@@ -766,7 +780,44 @@ export default function Calls() {
           ) : null}
           <ErrorNote message={data.error} />
 
-          {tab === 'calls' ? (
+          {tab === 'calls' && filter === 'declined' ? (
+            <>
+              <View style={styles.filterNote}>
+                <Text style={styles.filterNoteText}>Showing declined and missed calls</Text>
+                <Pressable accessibilityRole="button" onPress={() => setFilter('all')} hitSlop={8}>
+                  <Text style={styles.filterNoteLink}>Show all</Text>
+                </Pressable>
+              </View>
+              <ErrorNote message={phoneCalls.error} />
+              {phoneEvents.map((event, i) => {
+                const number = event.phoneNumber;
+                const name = number ? contactNameFor(number, contacts) : 'Hidden number';
+                const note = describeEvent(event);
+                return (
+                  <View key={event.id} style={styles.callRow}>
+                    <View style={[styles.callArrow, compact && styles.callArrowSmall]} />
+                    <View style={[styles.callMain, compact && styles.callMainSmall, i < phoneEvents.length - 1 && styles.rowDivider]}>
+                      <View style={[styles.callText, compact && styles.callTextSmall]}>
+                        <Text style={[styles.callName, compact && styles.callNameSmall, styles.callNameMissed]} numberOfLines={1}>
+                          {name}
+                        </Text>
+                        <Text style={[styles.callSub, compact && styles.callSubSmall]}>
+                          {event.type === 'missed' ? 'Missed' : 'Declined'}
+                          {number && name !== number ? ` · ${number}` : ''}
+                          {note ? ` — ${note}` : ''}
+                        </Text>
+                      </View>
+                      <Text style={[styles.callTime, compact && styles.callTimeSmall]}>{timeOf(event.occurredAt)}</Text>
+                    </View>
+                  </View>
+                );
+              })}
+              {phoneCalls.loading && !phoneCalls.data ? <Loading /> : null}
+              {phoneEvents.length === 0 && phoneCalls.data ? (
+                <Text style={styles.emptyLog}>{query.trim() ? 'No matching calls.' : 'No declined or missed calls.'}</Text>
+              ) : null}
+            </>
+          ) : tab === 'calls' ? (
             <>
               {/* The missed-only view is switched on from the ⋮ menu, so say
                   it is on and give the way back right here. */}
@@ -919,6 +970,7 @@ export default function Calls() {
           <Pressable accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => setMenuOpen(false)} />
           <View style={[styles.menu, { top: insets.top + 116 }]}>
             {tab === 'calls' ? (
+              <>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
@@ -929,6 +981,17 @@ export default function Calls() {
               >
                 <Text style={styles.menuText}>{filter === 'missed' ? 'Show all calls' : 'Show missed calls only'}</Text>
               </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setMenuOpen(false);
+                  setFilter((f) => (f === 'declined' ? 'all' : 'declined'));
+                }}
+                style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+              >
+                <Text style={styles.menuText}>{filter === 'declined' ? 'Show all calls' : 'Declined calls'}</Text>
+              </Pressable>
+              </>
             ) : null}
             {tab === 'contacts' && Platform.OS !== 'web' ? (
               <Pressable

@@ -4,12 +4,13 @@ import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import { personalCalls } from '../../src/api/endpoints';
-import type { PersonalCallEvent, PersonalCallSettings, PersonalCallStatus } from '../../src/api/types';
+import type { PersonalCallSettings, PersonalCallStatus } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
 import { Text } from '../../src/components/Text';
 import { Body, Button, ErrorNote, H2, Loading, SegmentedToggle } from '../../src/components/ui';
 import { dialForwardingCode } from '../../src/lib/callForwarding';
 import { storage } from '../../src/lib/storage';
+import { timeOf } from '../../src/lib/phoneCallEvents';
 import {
   describeLastResult,
   disableCallMonitor,
@@ -51,51 +52,6 @@ const AUDIENCE_OPTIONS: { value: PersonalCallSettings['callbackAudience']; label
 const icon = (name: string) => <FontAwesome5 name={name} solid size={16} color={colors.text} />;
 
 /** Why a call was not rung back, in words. Keys are the backend's reasons. */
-const REASONS: Record<string, string> = {
-  backup_off: 'cover was off',
-  backup_turned_off: 'cover was switched off',
-  missed_callback_off: 'call-backs for unanswered calls are off',
-  declined_callback_off: 'call-backs for declined calls are off',
-  no_caller_id: 'the caller hid their number',
-  reported_late: 'the phone reported it too late',
-  declined_forwarded: 'declined calls are forwarded to your assistant',
-  calling_not_configured: 'the assistant has no number to call from',
-  own_number: 'it was your own number',
-  blocked_contact: 'the contact is blocked',
-  not_a_contact: 'not a saved contact',
-  international_number: 'an unknown caller from another country',
-  callback_already_pending: 'a call-back to them was already waiting',
-  recently_called_back: 'they were called back minutes earlier',
-  daily_limit: "today's call-back limit was reached",
-  user_called_back: 'you called them yourself',
-  user_answered_later: 'you spoke to them yourself',
-  answered_by_assistant: 'your assistant had already answered them',
-  already_called: 'they had already been called',
-  call_not_placed: 'the call could not be placed',
-  server_was_down: 'the server was restarting',
-};
-
-function timeOf(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-}
-
-function describeEvent(event: PersonalCallEvent): string {
-  switch (event.callbackStatus) {
-    case 'placed':
-      return 'Called back';
-    case 'scheduled':
-      return event.callbackDueAt ? `Calling back at ${timeOf(event.callbackDueAt).split(', ').pop()}` : 'Calling back shortly';
-    case 'failed':
-      return `Not called back: ${REASONS[event.callbackReason ?? ''] ?? 'the call could not be placed'}`;
-    case 'skipped':
-    case 'cancelled':
-      return `Not called back: ${REASONS[event.callbackReason ?? ''] ?? 'not needed'}`;
-    default:
-      return '';
-  }
-}
 
 /**
  * The network codes that forward a call, for an Indian assistant number: when
@@ -497,26 +453,6 @@ export default function CallCoverSettings() {
           />
         ) : null}
       </SettingsCard>
-
-      {status && status.recentEvents.length > 0 ? (
-        <SettingsCard>
-          <H2>Recent calls</H2>
-          {status.recentEvents
-            .filter((event) => event.type === 'missed' || event.type === 'declined')
-            .slice(0, 8)
-            .map((event) => (
-              <View key={event.id} style={styles.event}>
-                <Text style={styles.eventTitle}>
-                  {event.type === 'missed' ? 'Missed' : 'Declined'} · {event.phoneNumber ?? 'Hidden number'}
-                </Text>
-                <Text style={styles.eventMeta}>
-                  {timeOf(event.occurredAt)}
-                  {describeEvent(event) ? ` — ${describeEvent(event)}` : ''}
-                </Text>
-              </View>
-            ))}
-        </SettingsCard>
-      ) : null}
     </SettingsPage>
   );
 }
@@ -535,7 +471,4 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
   },
   statusLabel: { ...type.small, color: colors.text, flexShrink: 1 },
-  event: { paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-  eventTitle: { ...type.small, color: colors.text, fontWeight: '600' },
-  eventMeta: { ...type.small, color: colors.textMuted, marginTop: 2 },
 });
