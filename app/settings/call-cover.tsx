@@ -42,13 +42,6 @@ import { colors, spacing, type } from '../../src/theme';
  * call-back.
  */
 
-const DELAY_OPTIONS = [
-  { value: '60', label: '1 min' },
-  { value: '120', label: '2 min' },
-  { value: '300', label: '5 min' },
-  { value: '600', label: '10 min' },
-];
-
 const AUDIENCE_OPTIONS: { value: PersonalCallSettings['callbackAudience']; label: string }[] = [
   { value: 'everyone', label: 'Everyone' },
   { value: 'contacts_only', label: 'Saved contacts' },
@@ -154,7 +147,7 @@ function ForwardCodes({ codes, when }: { codes: { on: string; off: string }; whe
     <>
       <Body muted>
         Your mobile network can pass {when} straight to your assistant, so the caller never hangs up. Send this code once
-        from the phone with your SIM. A call that reaches the assistant this way is not rung back.
+        from the phone with your SIM.
       </Body>
       <Row label="To turn it on" value={codes.on} />
       <Row label="To turn it off" value={codes.off} />
@@ -256,7 +249,8 @@ export default function CallCoverSettings() {
       router.push({ pathname: '/verify-phone', params: { from: 'settings' } });
       return;
     }
-    if (!(await save({ personalCallBackupEnabled: next }, 'cover'))) return;
+    // Unanswered calls are forwarded, never rung back.
+    if (!(await save({ personalCallBackupEnabled: next, missedCallbackEnabled: false }, 'cover'))) return;
     // Switching it on from the phone itself sets the phone up in the same
     // step; switching it off stops the phone reporting too.
     if (next && phone.supported && !reporting) await setUpThisPhone();
@@ -309,40 +303,17 @@ export default function CallCoverSettings() {
               TWILIO_PHONE_NUMBER). Until then missed calls are recorded here but nobody is called back.
             </Body>
           </View>
-        ) : status?.callbackNumber ? (
+        ) : status?.callbackNumber && !(status.declinedForwarded && codes) ? (
           <Row label="Assistant calls back from" value={status.callbackNumber} />
         ) : null}
       </SettingsCard>
 
-      <SettingsCard>
-        <H2>When you don&rsquo;t answer</H2>
-        <SettingsToggle
-          icon={icon('history')}
-          label="Call the person back"
-          value={settings?.missedCallbackEnabled !== false}
-          onValueChange={(v) => void save({ missedCallbackEnabled: v }, 'missed')}
-          disabled={busy !== null || !enabled}
-          isLast
-        />
-        <Text style={styles.fieldLabel}>Wait before calling back</Text>
-        <SegmentedToggle
-          options={DELAY_OPTIONS}
-          value={String(settings?.missedCallbackDelaySeconds ?? 120)}
-          onChange={(v) => void save({ missedCallbackDelaySeconds: Number(v) }, 'delay')}
-        />
-        <View style={styles.afterControl} />
-        <Body muted>
-          Gives you time to ring them back yourself. If you do, or you answer when they try again, the assistant
-          doesn&rsquo;t call.
-        </Body>
-        {codes ? (
-          <>
-            <View style={styles.divider} />
-            <Text style={styles.subheading}>Or answer on the same call</Text>
-            <ForwardCodes codes={codes.missed} when="an unanswered call" />
-          </>
-        ) : null}
-      </SettingsCard>
+      {codes ? (
+        <SettingsCard>
+          <H2>When you don&rsquo;t answer</H2>
+          <ForwardCodes codes={codes.missed} when="an unanswered call" />
+        </SettingsCard>
+      ) : null}
 
       <SettingsCard>
         <H2>When you decline</H2>
@@ -386,20 +357,22 @@ export default function CallCoverSettings() {
         )}
       </SettingsCard>
 
-      <SettingsCard>
-        <H2>Who gets a call back</H2>
-        <SegmentedToggle
-          options={AUDIENCE_OPTIONS}
-          value={settings?.callbackAudience ?? 'everyone'}
-          onChange={(v) => void save({ callbackAudience: v }, 'audience')}
-        />
-        <View style={styles.afterControl} />
-        <Body muted>
-          Saved contacts are the ones on the Calls tab. Never called back: a contact you have blocked, a caller who
-          hides their number, and a caller from another country unless they are a saved contact (returning a missed
-          call from abroad is a common scam). One caller is rung back at most once every ten minutes.
-        </Body>
-      </SettingsCard>
+      {status?.declinedForwarded && codes ? null : (
+        <SettingsCard>
+          <H2>Who gets a call back</H2>
+          <SegmentedToggle
+            options={AUDIENCE_OPTIONS}
+            value={settings?.callbackAudience ?? 'everyone'}
+            onChange={(v) => void save({ callbackAudience: v }, 'audience')}
+          />
+          <View style={styles.afterControl} />
+          <Body muted>
+            Saved contacts are the ones on the Calls tab. Never called back: a contact you have blocked, a caller who
+            hides their number, and a caller from another country unless they are a saved contact (returning a missed
+            call from abroad is a common scam). One caller is rung back at most once every ten minutes.
+          </Body>
+        </SettingsCard>
+      )}
 
       <SettingsCard>
         <H2>This phone</H2>
@@ -513,7 +486,6 @@ const styles = StyleSheet.create({
   inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.sm },
   afterControl: { height: spacing.sm },
   divider: { height: 1, backgroundColor: colors.borderSoft, marginVertical: spacing.md },
-  fieldLabel: { ...type.small, color: colors.textMuted, marginTop: spacing.sm, marginBottom: spacing.xs },
   subheading: { ...type.body, color: colors.text, fontWeight: '600', marginBottom: spacing.xs },
   statusRow: {
     flexDirection: 'row',
