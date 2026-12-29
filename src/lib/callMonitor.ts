@@ -40,14 +40,14 @@ interface CallMonitorNativeModule {
 const native: CallMonitorNativeModule | null =
   Platform.OS === 'android' ? requireOptionalNativeModule<CallMonitorNativeModule>('CanaresCallMonitor') : null;
 
-/** Places a forwarding code from the phone itself. False if this build or phone cannot. */
-export function placeCallCode(code: string): boolean {
-  if (!native?.dialCode) return false;
+/** Places a forwarding code from the phone itself. Returns why not, or null once sent. */
+export function placeCallCode(code: string): string | null {
+  if (!native?.dialCode) return 'This version of the app cannot send it. Install the latest build.';
   try {
     native.dialCode(code);
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch (err) {
+    return `The phone refused: ${err instanceof Error ? err.message : String(err)}`;
   }
 }
 
