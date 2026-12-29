@@ -169,7 +169,9 @@ export default {
           web: true,
         },
       },
-      // eas.projectId is added once `eas init` creates the project under this owner.
+      eas: {
+        projectId: 'c873598d-86d5-4542-aaf5-cbb9a59ae69b',
+      },
     },
   },
 };
