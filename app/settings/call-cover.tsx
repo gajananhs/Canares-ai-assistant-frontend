@@ -81,14 +81,15 @@ const FORWARDING_KEY = 'canaresai.callForwarding';
 function offerForwarding(
   codes: NonNullable<ReturnType<typeof divertCodes>>,
   turnOn: boolean,
-  send: (pair: ForwardCodePair, on: boolean) => Promise<void>
+  send: (pair: ForwardCodePair, on: boolean) => Promise<boolean>
 ) {
   const run = () => {
     void send(codes.declined, turnOn)
-      .then(() => {
+      .then((opened) => {
+        if (!opened) return;
         Alert.alert(
           'One more step',
-          `Press call in the dialler. When your network confirms, come back and tap Continue to ${turnOn ? 'forward' : 'stop forwarding'} unanswered calls.`,
+          `When your network confirms, come back and tap Continue to ${turnOn ? 'forward' : 'stop forwarding'} unanswered calls.`,
           [{ text: 'Continue', onPress: () => void send(codes.missed, turnOn).catch(() => undefined) }]
         );
       })
@@ -130,7 +131,7 @@ function ForwardSwitch({
       <Body muted>
         Your mobile network can pass {when} straight to your assistant, so the caller never hangs up.{' '}
         {Platform.OS !== 'web'
-          ? 'The switch opens your dialler with the code filled in: press call.'
+          ? 'The switch copies the code and opens your dialler: paste it and press call.'
           : 'Send this code once from the phone with your SIM.'}
       </Body>
       <Row label="To turn it on" value={codes.on} />
@@ -158,14 +159,15 @@ export default function CallCoverSettings() {
     });
   }, []);
 
-  /** Opens the dialler with the code, then remembers the switch position. */
+  /** Copies the code, opens the dialler, then remembers the switch position. */
   async function sendForwarding(pair: ForwardCodePair, on: boolean) {
-    await dialForwardingCode(on ? pair.on : pair.off);
+    if (!(await dialForwardingCode(on ? pair.on : pair.off))) return false;
     setForwarded((current) => {
       const next = { ...current, [pair.on]: on };
       void storage.set(FORWARDING_KEY, JSON.stringify(next));
       return next;
     });
+    return true;
   }
 
   const forwardSwitch = (pair: ForwardCodePair, label: string, when: string) => (
