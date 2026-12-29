@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Platform, StyleSheet, View } from 'react-native';
-import * as Linking from 'expo-linking';
+import { Alert, AppState, Platform, StyleSheet, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
@@ -9,6 +8,7 @@ import type { PersonalCallEvent, PersonalCallSettings, PersonalCallStatus } from
 import { useAuth } from '../../src/auth/AuthContext';
 import { Text } from '../../src/components/Text';
 import { Body, Button, ErrorNote, H2, Loading, SegmentedToggle } from '../../src/components/ui';
+import { dialForwardingCode } from '../../src/lib/callForwarding';
 import {
   describeLastResult,
   disableCallMonitor,
@@ -118,14 +118,44 @@ function divertCodes(assistantNumber: string | null) {
   };
 }
 
-const dial = (code: string) => Linking.openURL(`tel:${encodeURIComponent(code)}`);
+const dial = (code: string) => void dialForwardingCode(code).catch(() => undefined);
+
+/**
+ * Turns forwarding on (or off) for declined and then unanswered calls. The
+ * network answers each code with its own message, so the second one waits for
+ * the person to say they have seen the first.
+ */
+function offerForwarding(codes: NonNullable<ReturnType<typeof divertCodes>>, turnOn: boolean) {
+  const run = (network: 'standard' | 'jio') => {
+    const first = turnOn ? codes.declined[network] : network === 'jio' ? '*406' : '##67#';
+    const second = turnOn ? codes.missed[network] : network === 'jio' ? '*404' : '##61#';
+    void dialForwardingCode(first)
+      .then(() => {
+        Alert.alert(
+          'One more step',
+          `After your network confirms, tap Continue to ${turnOn ? 'forward' : 'stop forwarding'} unanswered calls.`,
+          [{ text: 'Continue', onPress: () => dial(second) }]
+        );
+      })
+      .catch(() => undefined);
+  };
+  Alert.alert(
+    turnOn ? 'Forward calls to your assistant?' : 'Stop forwarding calls?',
+    'Choose the network of the SIM that receives your calls. Your operator may charge for forwarded calls.',
+    [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'Jio', onPress: () => run('jio') },
+      { text: 'Airtel / Vi / BSNL', onPress: () => run('standard') },
+    ]
+  );
+}
 
 /** "Or answer on the same call": the codes for one kind of forwarding. */
 function ForwardCodes({ codes, when }: { codes: { standard: string; jio: string; off: string }; when: string }) {
   return (
     <>
       <Body muted>
-        Your mobile network can pass {when} straight to your assistant, so the caller never hangs up. Dial the code for
+        Your mobile network can pass {when} straight to your assistant, so the caller never hangs up. Send the code for
         your network once from the phone with your SIM. A call that reaches the assistant this way is not rung back.
       </Body>
       <Row label="Airtel, Vi, BSNL" value={codes.standard} />
@@ -133,8 +163,8 @@ function ForwardCodes({ codes, when }: { codes: { standard: string; jio: string;
       <Row label="To turn it off" value={codes.off} />
       {Platform.OS !== 'web' ? (
         <View style={styles.inline}>
-          <Button title="Dial Airtel / Vi / BSNL code" variant="secondary" size="small" onPress={() => void dial(codes.standard)} />
-          <Button title="Dial Jio code" variant="secondary" size="small" onPress={() => void dial(codes.jio)} />
+          <Button title="Turn on for Airtel / Vi / BSNL" variant="secondary" size="small" onPress={() => dial(codes.standard)} />
+          <Button title="Turn on for Jio" variant="secondary" size="small" onPress={() => dial(codes.jio)} />
         </View>
       ) : null}
     </>
@@ -235,6 +265,7 @@ export default function CallCoverSettings() {
     // step; switching it off stops the phone reporting too.
     if (next && phone.supported && !reporting) await setUpThisPhone();
     if (!next && phone.supported && phone.enabled) await stopThisPhone();
+    if (Platform.OS === 'android' && codes) offerForwarding(codes, next);
     void refreshUser().catch(() => undefined);
   }
 
@@ -323,7 +354,7 @@ export default function CallCoverSettings() {
           <>
             <Row label="Forwarded to your assistant at" value={status.assistantNumber ?? ''} />
             <ForwardCodes codes={codes.declined} when="a declined call" />
-            <StatusPill text="Dial the code before relying on this" tone="warn" />
+            <StatusPill text="Turn forwarding on before relying on this" tone="warn" />
             <Body muted>
               Declined callers are not rung back. Until forwarding is on, they hear nothing from your assistant. To
               test it, call yourself from another phone and decline.

@@ -19,11 +19,9 @@
  *    phone's SIM that was missed or declined, so the assistant can ring the
  *    caller back. See src/lib/callMonitor.ts, which owns the details.
  *
- * Deliberately NOT here: CALL_PHONE. Outbound calling in this app goes
- * through the backend's Twilio integration (POST /calls/outbound) — the
- * phone never places a native call itself, so that permission would do
- * nothing. If the app ever adds a native dial-from-the-phone feature, add a
- * 'callPhone' kind here then.
+ * CALL_PHONE is not here either: it is asked for only at the moment the app
+ * sends a call forwarding code (src/lib/callForwarding.ts). Outbound calls to
+ * people still go through the backend.
  *
  * `PermissionKind` is deliberately a closed union: per the Phase 1/2 audit,
  * nothing else this app does (document picking, storage, camera — there is

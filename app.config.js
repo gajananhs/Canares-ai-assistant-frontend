@@ -52,6 +52,8 @@ export default {
         'com.android.alarm.permission.SET_ALARM',
         'android.permission.READ_PHONE_STATE',
         'android.permission.READ_CALL_LOG',
+        // Sends the call forwarding codes (src/lib/callForwarding.ts).
+        'android.permission.CALL_PHONE',
         'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
       ],
       // "pan" shifts the whole screen up so the focused field stays above
