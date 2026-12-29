@@ -118,7 +118,7 @@ const ICON_BLACK = '#000000';
 function TabIcon({ glyph, color, focused }: { glyph: string; color: ColorValue; focused?: boolean }) {
   // Pure black whether or not the tab is open; the open one is told apart by
   // its filled shape.
-  return <NavIcon glyph={glyph} size={21} color={ICON_BLACK} filled={focused} thin />;
+  return <NavIcon glyph={glyph} size={25} color={ICON_BLACK} filled={focused} thin />;
 }
 
 /**
