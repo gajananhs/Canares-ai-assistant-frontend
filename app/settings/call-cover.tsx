@@ -9,6 +9,7 @@ import { useAuth } from '../../src/auth/AuthContext';
 import { Text } from '../../src/components/Text';
 import { Body, Button, ErrorNote, H2, Loading, SegmentedToggle } from '../../src/components/ui';
 import { dialForwardingCode } from '../../src/lib/callForwarding';
+import { storage } from '../../src/lib/storage';
 import {
   describeLastResult,
   disableCallMonitor,
@@ -111,22 +112,28 @@ function divertCodes(assistantNumber: string | null) {
   };
 }
 
-const dial = (code: string) => void dialForwardingCode(code).catch(() => undefined);
+type ForwardCodePair = { on: string; off: string };
+
+/** Which forwarding switches are on, by their "on" code. */
+const FORWARDING_KEY = 'canaresai.callForwarding';
 
 /**
  * Turns forwarding on (or off) for declined and then unanswered calls. The
  * network answers each code with its own message, so the second one waits for
  * the person to say they have seen the first.
  */
-function offerForwarding(codes: NonNullable<ReturnType<typeof divertCodes>>, turnOn: boolean) {
-  const key = turnOn ? 'on' : 'off';
+function offerForwarding(
+  codes: NonNullable<ReturnType<typeof divertCodes>>,
+  turnOn: boolean,
+  send: (pair: ForwardCodePair, on: boolean) => Promise<void>
+) {
   const run = () => {
-    void dialForwardingCode(codes.declined[key])
+    void send(codes.declined, turnOn)
       .then(() => {
         Alert.alert(
           'One more step',
           `Press call in the dialler. When your network confirms, come back and tap Continue to ${turnOn ? 'forward' : 'stop forwarding'} unanswered calls.`,
-          [{ text: 'Continue', onPress: () => dial(codes.missed[key]) }]
+          [{ text: 'Continue', onPress: () => void send(codes.missed, turnOn).catch(() => undefined) }]
         );
       })
       .catch(() => undefined);
@@ -141,21 +148,37 @@ function offerForwarding(codes: NonNullable<ReturnType<typeof divertCodes>>, tur
   );
 }
 
-/** "Or answer on the same call": the codes for one kind of forwarding. */
-function ForwardCodes({ codes, when }: { codes: { on: string; off: string }; when: string }) {
+/**
+ * The switch for one kind of forwarding. The mobile network holds the real
+ * setting and the app cannot read it, so the switch shows what was last chosen
+ * here.
+ */
+function ForwardSwitch({
+  label,
+  when,
+  codes,
+  value,
+  onChange,
+}: {
+  label: string;
+  when: string;
+  codes: ForwardCodePair;
+  value: boolean;
+  onChange: (on: boolean) => void;
+}) {
   return (
     <>
+      {Platform.OS !== 'web' ? (
+        <SettingsToggle icon={icon('phone-alt')} label={label} value={value} onValueChange={onChange} isLast />
+      ) : null}
       <Body muted>
-        Your mobile network can pass {when} straight to your assistant, so the caller never hangs up. Send this code once
-        from the phone with your SIM.
+        Your mobile network can pass {when} straight to your assistant, so the caller never hangs up.{' '}
+        {Platform.OS !== 'web'
+          ? 'The switch opens your dialler with the code filled in: press call.'
+          : 'Send this code once from the phone with your SIM.'}
       </Body>
       <Row label="To turn it on" value={codes.on} />
       <Row label="To turn it off" value={codes.off} />
-      {Platform.OS !== 'web' ? (
-        <View style={styles.inline}>
-          <Button title="Turn on" variant="secondary" size="small" onPress={() => dial(codes.on)} />
-        </View>
-      ) : null}
     </>
   );
 }
@@ -171,6 +194,33 @@ export default function CallCoverSettings() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [permissionBlocked, setPermissionBlocked] = useState(false);
+
+  const [forwarded, setForwarded] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    void storage.get(FORWARDING_KEY).then((saved) => {
+      if (saved) setForwarded(JSON.parse(saved) as Record<string, boolean>);
+    });
+  }, []);
+
+  /** Opens the dialler with the code, then remembers the switch position. */
+  async function sendForwarding(pair: ForwardCodePair, on: boolean) {
+    await dialForwardingCode(on ? pair.on : pair.off);
+    setForwarded((current) => {
+      const next = { ...current, [pair.on]: on };
+      void storage.set(FORWARDING_KEY, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  const forwardSwitch = (pair: ForwardCodePair, label: string, when: string) => (
+    <ForwardSwitch
+      label={label}
+      when={when}
+      codes={pair}
+      value={forwarded[pair.on] === true}
+      onChange={(on) => void sendForwarding(pair, on).catch(() => setError('Could not open the dialler.'))}
+    />
+  );
 
   const refreshPhone = useCallback(() => setPhone(getCallMonitorStatus()), []);
   const reload = data.reload;
@@ -255,7 +305,7 @@ export default function CallCoverSettings() {
     // step; switching it off stops the phone reporting too.
     if (next && phone.supported && !reporting) await setUpThisPhone();
     if (!next && phone.supported && phone.enabled) await stopThisPhone();
-    if (Platform.OS === 'android' && codes) offerForwarding(codes, next);
+    if (Platform.OS === 'android' && codes) offerForwarding(codes, next, sendForwarding);
     void refreshUser().catch(() => undefined);
   }
 
@@ -311,7 +361,7 @@ export default function CallCoverSettings() {
       {codes ? (
         <SettingsCard>
           <H2>When you don&rsquo;t answer</H2>
-          <ForwardCodes codes={codes.missed} when="an unanswered call" />
+          {forwardSwitch(codes.missed, 'Forward unanswered calls', 'an unanswered call')}
         </SettingsCard>
       ) : null}
 
@@ -320,7 +370,7 @@ export default function CallCoverSettings() {
         {status?.declinedForwarded && codes ? (
           <>
             <Row label="Forwarded to your assistant at" value={status.assistantNumber ?? ''} />
-            <ForwardCodes codes={codes.declined} when="a declined call" />
+            {forwardSwitch(codes.declined, 'Forward declined calls', 'a declined call')}
             <StatusPill text="Turn forwarding on before relying on this" tone="warn" />
             <Body muted>
               Declined callers are not rung back. Until forwarding is on, they hear nothing from your assistant. To
@@ -344,7 +394,7 @@ export default function CallCoverSettings() {
             <View style={styles.divider} />
             <Text style={styles.subheading}>Or answer on the same call</Text>
             {codes ? (
-              <ForwardCodes codes={codes.declined} when="a declined call" />
+              forwardSwitch(codes.declined, 'Forward declined calls', 'a declined call')
             ) : (
               <Body muted>
                 Mobile networks in India divert calls to a 10-digit Indian number.{' '}
