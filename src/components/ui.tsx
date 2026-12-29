@@ -200,7 +200,7 @@ export function PhoneIcon({
       <Path
         fill={filled ? color : 'none'}
         stroke={filled ? 'none' : color}
-        strokeWidth={filled ? 0 : thin ? 30 : 44}
+        strokeWidth={filled ? 0 : thin ? 25 : 44}
         strokeLinejoin="round"
         d={d}
       />
@@ -246,7 +246,7 @@ export function WhatsAppIcon({
     'M380.9 97.1c-41.9-42-97.7-65.1-157-65.1-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480 117.7 449.1c32.4 17.7 68.9 27 106.1 27l.1 0c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3 18.6-68.1-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1s56.2 81.2 56.1 130.5c0 101.8-84.9 184.6-186.6 184.6zM325.1 300.5c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8s-14.3 18-17.6 21.8c-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7 .9-6.9-.5-9.7s-12.5-30.1-17.1-41.2c-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2s-9.7 1.4-14.8 6.9c-5.1 5.6-19.4 19-19.4 46.3s19.9 53.7 22.6 57.4c2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4s4.6-24.1 3.2-26.4c-1.3-2.5-5-3.9-10.5-6.6z';
   return (
     <Svg width={size} height={size} viewBox="0 0 448 512">
-      <Path fill={color} d={d} {...trim(thin, 12)} />
+      <Path fill={color} d={d} {...trim(thin, 14)} />
     </Svg>
   );
 }
@@ -271,7 +271,7 @@ export function RemindersIcon({
     : 'M402.6 50.2c-5.4 1.7-11.3 1.8-16.2-.9-5.8-3.2-11.8-6.2-17.8-8.9-10.4-4.7-13.7-18.3-4.1-24.6 15-9.9 33-15.7 52.3-15.7 52.6 0 95.2 42.6 95.2 95.2 0 13.2-2.7 25.8-7.6 37.3-4.5 10.5-18.4 9.8-24.9 .4-3.8-5.5-7.8-10.8-12-16-3.5-4.4-4.5-10.2-3.8-15.8 .2-1.9 .4-3.9 .4-5.9 0-26.1-21.2-47.2-47.2-47.2-4.9 0-9.7 .8-14.2 2.2zM32.5 132.9c-6.5 9.4-20.5 10.1-24.9-.4-4.9-11.5-7.6-24.1-7.6-37.3 0-52.6 42.6-95.2 95.2-95.2 19.3 0 37.3 5.8 52.3 15.7 9.6 6.3 6.3 19.9-4.1 24.6-6.1 2.8-12 5.7-17.8 8.9-4.9 2.7-10.9 2.6-16.2 .9-4.5-1.4-9.2-2.2-14.2-2.2-26.1 0-47.2 21.2-47.2 47.2 0 2 .1 4 .4 5.9 .7 5.6-.3 11.4-3.8 15.8-4.2 5.2-8.2 10.5-12 16zM432 288a176 176 0 1 0 -352 0 176 176 0 1 0 352 0zM396.5 462.5C358.1 493.4 309.2 512 256 512s-102.1-18.6-140.5-49.5L73 505c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l42.5-42.5C50.6 390.1 32 341.2 32 288 32 164.3 132.3 64 256 64S480 164.3 480 288c0 53.2-18.6 102.1-49.5 140.5L473 471c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-42.5-42.5zM280 184l0 94.1 41 41c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-48-48c-4.5-4.5-7-10.6-7-17l0-104c0-13.3 10.7-24 24-24s24 10.7 24 24z';
   return (
     <Svg width={size} height={size} viewBox="0 0 512 512">
-      <Path fill={color} d={d} {...trim(thin && !filled, 18)} />
+      <Path fill={color} d={d} {...trim(thin && !filled, 23)} />
     </Svg>
   );
 }
@@ -308,7 +308,7 @@ export function TasksIcon({
       {filled ? (
         <Path fill={color} fillRule="evenodd" d={board + notch} />
       ) : (
-        <Path fill="none" stroke={color} strokeWidth={thin ? 26 : 40} strokeLinejoin="round" d={board} />
+        <Path fill="none" stroke={color} strokeWidth={thin ? 22 : 40} strokeLinejoin="round" d={board} />
       )}
       <Path fill={color} fillRule="evenodd" d={clip + clipHole} />
     </Svg>
@@ -335,7 +335,7 @@ export function NotesIcon({
     : 'M240 432L64 432c-8.8 0-16-7.2-16-16L48 96c0-8.8 7.2-16 16-16l320 0c8.8 0 16 7.2 16 16l0 176-88 0c-39.8 0-72 32.2-72 72l0 88zM380.1 320L288 412.1 288 344c0-13.3 10.7-24 24-24l68.1 0zM0 416c0 35.3 28.7 64 64 64l197.5 0c17 0 33.3-6.7 45.3-18.7L429.3 338.7c12-12 18.7-28.3 18.7-45.3L448 96c0-35.3-28.7-64-64-64L64 32C28.7 32 0 60.7 0 96L0 416z';
   return (
     <Svg width={size} height={size} viewBox="0 0 448 512">
-      <Path fill={color} d={d} {...trim(thin && !filled, 18)} />
+      <Path fill={color} d={d} {...trim(thin && !filled, 23)} />
     </Svg>
   );
 }
@@ -360,7 +360,7 @@ export function EventsIcon({
     : 'M120 0c13.3 0 24 10.7 24 24l0 40 160 0 0-40c0-13.3 10.7-24 24-24s24 10.7 24 24l0 40 32 0c35.3 0 64 28.7 64 64l0 288c0 35.3-28.7 64-64 64L64 480c-35.3 0-64-28.7-64-64L0 128C0 92.7 28.7 64 64 64l32 0 0-40c0-13.3 10.7-24 24-24zm0 112l-56 0c-8.8 0-16 7.2-16 16l0 48 352 0 0-48c0-8.8-7.2-16-16-16l-264 0zM48 224l0 192c0 8.8 7.2 16 16 16l320 0c8.8 0 16-7.2 16-16l0-192-352 0z';
   return (
     <Svg width={size} height={size} viewBox="0 0 448 512">
-      <Path fill={color} d={d} {...trim(thin && !filled, 18)} />
+      <Path fill={color} d={d} {...trim(thin && !filled, 23)} />
     </Svg>
   );
 }
@@ -385,7 +385,7 @@ export function DocumentsIcon({
     : 'M64 400l384 0c8.8 0 16-7.2 16-16l0-240c0-8.8-7.2-16-16-16l-149.3 0c-17.3 0-34.2-5.6-48-16L212.3 83.2c-2.8-2.1-6.1-3.2-9.6-3.2L64 80c-8.8 0-16 7.2-16 16l0 288c0 8.8 7.2 16 16 16zm384 48L64 448c-35.3 0-64-28.7-64-64L0 96C0 60.7 28.7 32 64 32l138.7 0c13.8 0 27.3 4.5 38.4 12.8l38.4 28.8c5.5 4.2 12.3 6.4 19.2 6.4L448 80c35.3 0 64 28.7 64 64l0 240c0 35.3-28.7 64-64 64z';
   return (
     <Svg width={size} height={size} viewBox="0 0 512 512">
-      <Path fill={color} d={d} {...trim(thin && !filled, 18)} />
+      <Path fill={color} d={d} {...trim(thin && !filled, 23)} />
     </Svg>
   );
 }
@@ -416,7 +416,7 @@ export function GearIcon({
       <Path
         fill={filled ? color : 'none'}
         stroke={filled ? 'none' : color}
-        strokeWidth={filled ? 0 : thin ? 26 : 40}
+        strokeWidth={filled ? 0 : thin ? 22 : 40}
         strokeLinejoin="round"
         d={d}
       />
@@ -446,7 +446,7 @@ export function AssistantIcon({
       <Path
         fill={filled ? color : 'none'}
         stroke={filled ? 'none' : color}
-        strokeWidth={filled ? 0 : thin ? 22 : 34}
+        strokeWidth={filled ? 0 : thin ? 19 : 34}
         strokeLinejoin="round"
         d={d}
       />
@@ -473,7 +473,7 @@ export function BillingIcon({
     : 'M448 112c8.8 0 16 7.2 16 16l0 32-416 0 0-32c0-8.8 7.2-16 16-16l384 0zm16 112l0 160c0 8.8-7.2 16-16 16L64 400c-8.8 0-16-7.2-16-16l0-160 416 0zM64 64C28.7 64 0 92.7 0 128L0 384c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-256c0-35.3-28.7-64-64-64L64 64zM80 344c0 13.3 10.7 24 24 24l48 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-48 0c-13.3 0-24 10.7-24 24zm144 0c0 13.3 10.7 24 24 24l64 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-64 0c-13.3 0-24 10.7-24 24z';
   return (
     <Svg width={size} height={size} viewBox="0 0 512 512">
-      <Path fill={color} d={d} {...trim(thin && !filled, 18)} />
+      <Path fill={color} d={d} {...trim(thin && !filled, 23)} />
     </Svg>
   );
 }
@@ -532,7 +532,7 @@ export function NavIcon({
 
 /** Two people, for the Circle tab. */
 function CircleIcon({ size = 21, color = colors.text, filled = false, thin = false }: { size?: number; color?: string; filled?: boolean; thin?: boolean }) {
-  const line = thin ? 1.2 : 1.8;
+  const line = thin ? 1.05 : 1.8;
   const paint = filled ? { fill: color } : { fill: 'none', stroke: color, strokeWidth: line };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
