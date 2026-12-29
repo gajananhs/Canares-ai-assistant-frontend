@@ -29,7 +29,7 @@ export default function More() {
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       {groups.map((group) => (
         <View key={group.label}>
-          <SidebarSectionLabel>{group.label}</SidebarSectionLabel>
+          <SidebarSectionLabel large>{group.label}</SidebarSectionLabel>
           {group.items.map((item) => (
             <Pressable
               key={item.name}
@@ -59,10 +59,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   rowPressed: { backgroundColor: colors.surfaceRaised },
-  rowTitle: { ...type.body, color: colors.text, fontWeight: '600', flex: 1 },
+  rowTitle: { ...type.body, fontSize: 15, lineHeight: 21, color: colors.text, fontWeight: '600', flex: 1 },
   chevron: { ...type.h2, color: colors.textMuted },
 });

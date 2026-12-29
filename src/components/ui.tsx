@@ -915,8 +915,8 @@ export function PageHeader({
 }
 
 /** A small heading above a related group of sidebar nav items, e.g. "Communication" over Calls/WhatsApp. */
-export function SidebarSectionLabel({ children }: { children: React.ReactNode }) {
-  return <Text style={styles.sidebarSectionLabel}>{children}</Text>;
+export function SidebarSectionLabel({ children, large }: { children: React.ReactNode; large?: boolean }) {
+  return <Text style={[styles.sidebarSectionLabel, large && styles.sidebarSectionLabelLarge]}>{children}</Text>;
 }
 
 const styles = StyleSheet.create({
@@ -1098,4 +1098,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
     marginLeft: spacing.sm,
   },
+  // Section headings on the More and Settings screens.
+  sidebarSectionLabelLarge: { fontSize: 14, lineHeight: 19 },
 });
