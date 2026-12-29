@@ -424,10 +424,9 @@ export function GearIcon({
   );
 }
 
-/** The assistant glyph, Font Awesome's "robot" mark (v7.3.1, viewBox
- *  0 0 640 640), used in place of the ✦ "black four pointed star" glyph.
- *  Free tier has no `far` robot either, so this uses the same solid-fill
- *  (active) / stroked-outline (inactive) fallback as Phone and Settings. */
+/** The assistant glyph: "AI" in a speech bubble, drawn for this app. Outline
+ *  when the tab is idle, solid with the letters cut in white when it is open.
+ *  The thin line is the same weight on screen as the Reminders outline. */
 export function AssistantIcon({
   size = 22,
   color = colors.textOnDark,
@@ -439,16 +438,26 @@ export function AssistantIcon({
   filled?: boolean;
   thin?: boolean;
 }) {
-  const d =
-    'M352 64C352 46.3 337.7 32 320 32C302.3 32 288 46.3 288 64L288 128L192 128C139 128 96 171 96 224L96 448C96 501 139 544 192 544L448 544C501 544 544 501 544 448L544 224C544 171 501 128 448 128L352 128L352 64zM160 432C160 418.7 170.7 408 184 408L216 408C229.3 408 240 418.7 240 432C240 445.3 229.3 456 216 456L184 456C170.7 456 160 445.3 160 432zM280 432C280 418.7 290.7 408 304 408L336 408C349.3 408 360 418.7 360 432C360 445.3 349.3 456 336 456L304 456C290.7 456 280 445.3 280 432zM400 432C400 418.7 410.7 408 424 408L456 408C469.3 408 480 418.7 480 432C480 445.3 469.3 456 456 456L424 456C410.7 456 400 445.3 400 432zM224 240C250.5 240 272 261.5 272 288C272 314.5 250.5 336 224 336C197.5 336 176 314.5 176 288C176 261.5 197.5 240 224 240zM368 288C368 261.5 389.5 240 416 240C442.5 240 464 261.5 464 288C464 314.5 442.5 336 416 336C389.5 336 368 314.5 368 288zM64 288C64 270.3 49.7 256 32 256C14.3 256 0 270.3 0 288L0 384C0 401.7 14.3 416 32 416C49.7 416 64 401.7 64 384L64 288zM608 256C590.3 256 576 270.3 576 288L576 384C576 401.7 590.3 416 608 416C625.7 416 640 401.7 640 384L640 288C640 270.3 625.7 256 608 256z';
+  const line = thin ? 1.2 : 1.6;
+  const bubble =
+    'M7 3h10a4.5 4.5 0 0 1 4.5 4.5v6.5a4.5 4.5 0 0 1-4.5 4.5h-6L6 22v-3.7a4.5 4.5 0 0 1-3.500-4.400V7.500A4.500 4.500 0 0 1 7 3z';
   return (
-    <Svg width={size} height={size} viewBox="-20 -20 680 680">
+    <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path
         fill={filled ? color : 'none'}
-        stroke={filled ? 'none' : color}
-        strokeWidth={filled ? 0 : thin ? 19 : 34}
+        stroke={color}
+        strokeWidth={line}
         strokeLinejoin="round"
-        d={d}
+        d={bubble}
+      />
+      {/* A with its crossbar, then I. */}
+      <Path
+        fill="none"
+        stroke={filled ? colors.surface : color}
+        strokeWidth={filled ? 1.7 : line}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M7 14.5 10 7l3 7.500M8.200 11.900h3.600M16.200 7v7.500"
       />
     </Svg>
   );
