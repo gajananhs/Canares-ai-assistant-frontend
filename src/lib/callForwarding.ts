@@ -28,7 +28,7 @@ export async function dialForwardingCode(code: string): Promise<boolean> {
   return new Promise((resolve, reject) => {
     Alert.alert(
       'Code copied',
-      `${problem}\n\nOr use the dialler: paste the code, check it reads ${code} and press call. If the + is missing, put the cursor before 91 and hold 0.`,
+      `${problem}\n\nOr use the dialler: paste the code, check it reads ${code} and press call.`,
       [
         { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
         { text: 'Open dialler', onPress: () => void Linking.openURL('tel:').then(() => resolve(true), reject) },

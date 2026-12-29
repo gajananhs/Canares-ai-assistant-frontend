@@ -58,13 +58,17 @@ const icon = (name: string) => <FontAwesome5 name={name} solid size={16} color={
  * the person declines it ("busy"), or lets it ring out ("no reply"). The same
  * codes serve every operator. Jio rejected its *405* form for this number as
  * invalid and accepted these.
+ *
+ * The number is written the national way (0 then ten digits), not with +91:
+ * diallers drop the "+" from a pasted or prefilled code.
  */
 function divertCodes(assistantNumber: string | null) {
   const digits = (assistantNumber ?? '').replace(/[^0-9]/g, '');
   if (!assistantNumber?.startsWith('+91') || digits.length !== 12) return null;
+  const national = `0${digits.slice(2)}`;
   return {
-    declined: { on: `**67*+${digits}#`, off: '##67#' },
-    missed: { on: `**61*+${digits}#`, off: '##61#' },
+    declined: { on: `**67*${national}#`, off: '##67#' },
+    missed: { on: `**61*${national}#`, off: '##61#' },
   };
 }
 
