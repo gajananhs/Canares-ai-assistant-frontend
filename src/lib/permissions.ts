@@ -19,7 +19,7 @@
  *    phone's SIM that was missed or declined, so the assistant can ring the
  *    caller back. See src/lib/callMonitor.ts, which owns the details.
  *
- * CALL_PHONE is not requested: call forwarding codes open in the dialler
+ * CALL_PHONE is not here either: it is asked for only when a call forwarding code is sent
  * (src/lib/callForwarding.ts). Outbound calls to
  * people still go through the backend.
  *

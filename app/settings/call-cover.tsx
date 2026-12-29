@@ -131,7 +131,7 @@ function ForwardSwitch({
       <Body muted>
         Your mobile network can pass {when} straight to your assistant, so the caller never hangs up.{' '}
         {Platform.OS !== 'web'
-          ? 'The switch copies the code and opens your dialler: paste it and press call.'
+          ? 'The switch sends the code from this phone. Allow phone calls when asked.'
           : 'Send this code once from the phone with your SIM.'}
       </Body>
       <Row label="To turn it on" value={codes.on} />
@@ -159,7 +159,7 @@ export default function CallCoverSettings() {
     });
   }, []);
 
-  /** Copies the code, opens the dialler, then remembers the switch position. */
+  /** Sends the code, then remembers the switch position. */
   async function sendForwarding(pair: ForwardCodePair, on: boolean) {
     if (!(await dialForwardingCode(on ? pair.on : pair.off))) return false;
     setForwarded((current) => {
@@ -176,7 +176,7 @@ export default function CallCoverSettings() {
       when={when}
       codes={pair}
       value={forwarded[pair.on] === true}
-      onChange={(on) => void sendForwarding(pair, on).catch(() => setError('Could not open the dialler.'))}
+      onChange={(on) => void sendForwarding(pair, on).catch(() => setError('Could not send the code.'))}
     />
   );
 

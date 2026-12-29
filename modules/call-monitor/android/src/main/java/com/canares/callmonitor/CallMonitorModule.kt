@@ -1,6 +1,9 @@
 package com.canares.callmonitor
 
 import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.telecom.TelecomManager
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -24,6 +27,14 @@ class CallMonitorModule : Module() {
 
     Function("disable") {
       CallMonitorStore(context).disable(null)
+    }
+
+    // Places a call forwarding code. Uri.fromParts keeps "+", "*" and "#" exactly
+    // as given, with no tel: link to encode or parse. Needs CALL_PHONE, which
+    // JavaScript asks for first.
+    Function("dialCode") { code: String ->
+      val telecom = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+      telecom.placeCall(Uri.fromParts("tel", code, null), Bundle())
     }
 
     Function("getStatus") {

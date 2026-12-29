@@ -6,6 +6,8 @@
        Since Android 9 the number is only handed to apps holding this. -->
   <uses-permission android:name="android.permission.READ_CALL_LOG" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Places the call forwarding codes. -->
+  <uses-permission android:name="android.permission.CALL_PHONE" />
   <!-- Lets the app show Android's "run unrestricted" prompt, so a report is
        not held back when the app has not been opened for a while. -->
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />

@@ -33,10 +33,23 @@ interface CallMonitorNativeModule {
   configure(reportUrl: string, deviceToken: string): void;
   disable(): void;
   getStatus(): NativeStatus;
+  /** Missing from builds made before it was added. */
+  dialCode?(code: string): void;
 }
 
 const native: CallMonitorNativeModule | null =
   Platform.OS === 'android' ? requireOptionalNativeModule<CallMonitorNativeModule>('CanaresCallMonitor') : null;
+
+/** Places a forwarding code from the phone itself. False if this build or phone cannot. */
+export function placeCallCode(code: string): boolean {
+  if (!native?.dialCode) return false;
+  try {
+    native.dialCode(code);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface CallMonitorStatus extends NativeStatus {
   /** False wherever the native module is not built in (web, iOS, Expo Go, an old APK). */

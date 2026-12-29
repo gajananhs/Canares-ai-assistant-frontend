@@ -53,6 +53,7 @@ export default {
         'android.permission.READ_PHONE_STATE',
         'android.permission.READ_CALL_LOG',
         'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+        'android.permission.CALL_PHONE',
       ],
       // "pan" shifts the whole screen up so the focused field stays above
       // the keyboard, instead of resizing the window. SDK 58's edge-to-edge
