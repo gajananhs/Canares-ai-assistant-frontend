@@ -240,6 +240,25 @@ export default function Reminders() {
     return items.sort((a, b) => a.at.getTime() - b.at.getTime());
   }, [data.data?.reminders, data.data?.events]);
 
+  // "All" is what is still to come, so it needs to know the time: looked at again
+  // every 15 seconds, and a row leaves the list once its time has passed.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  const upcoming = useMemo(
+    () =>
+      timeline.filter((i) => {
+        if (i.kind === 'reminder') return i.reminder.status === 'scheduled' && i.at.getTime() > now;
+        // An event that is still running stays until it ends.
+        // An all-day event with no end lasts the day.
+        const until = i.end?.getTime() ?? i.at.getTime() + (i.allDay ? 86_400_000 : 0);
+        return until > now;
+      }),
+    [timeline, now]
+  );
+
   const reminderCount = useMemo(() => timeline.filter((i) => i.kind === 'reminder').length, [timeline]);
   const eventCount = useMemo(() => timeline.filter((i) => i.kind === 'event').length, [timeline]);
   /** EMI / insurance / utility reminders — segregated from everyday ("general") ones. */
@@ -248,7 +267,7 @@ export default function Reminders() {
     [timeline]
   );
   const filteredTimeline = useMemo(() => {
-    if (filter === 'all') return timeline;
+    if (filter === 'all') return upcoming;
     if (filter === 'events') return timeline.filter((i) => i.kind === 'event');
     if (filter === 'bills') {
       return timeline.filter(
@@ -257,7 +276,7 @@ export default function Reminders() {
       );
     }
     return timeline.filter((i) => i.kind === 'reminder');
-  }, [timeline, filter]);
+  }, [timeline, upcoming, filter]);
 
   /**
    * Long-press multi-select, same as a phone's own alarm list: long-press a
@@ -465,7 +484,7 @@ export default function Reminders() {
         <View style={[styles.filterToggleBar, { maxWidth: contentWidth }]}>
           <SegmentedToggle
             options={[
-              { value: 'all', label: 'All', count: reminderCount + eventCount, icon: 'list' },
+              { value: 'all', label: 'All', count: upcoming.length, icon: 'list' },
               { value: 'reminders', label: 'Reminders', count: reminderCount, icon: 'bell' },
               { value: 'bills', label: 'Bills', count: billCount, icon: 'file-invoice-dollar' },
               { value: 'events', label: 'Events', count: eventCount, icon: 'calendar-alt' },
