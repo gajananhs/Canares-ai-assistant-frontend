@@ -305,12 +305,12 @@ export default function CallCoverSettings() {
           <View style={styles.gap}>
             <StatusPill text="Assistant has no phone number yet" tone="warn" />
             <Body muted>
-              Calling people back needs a Plivo number on the server (PLIVO_AUTH_ID, PLIVO_AUTH_TOKEN and
-              PLIVO_PHONE_NUMBER) or a Twilio one. Until then missed calls are recorded here but nobody is called.
+              Calling people back needs a Twilio number on the server (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and
+              TWILIO_PHONE_NUMBER). Until then missed calls are recorded here but nobody is called back.
             </Body>
           </View>
-        ) : status?.callbackNumber ?? status?.assistantNumber ? (
-          <Row label="Assistant calls back from" value={status.callbackNumber ?? status.assistantNumber ?? ''} />
+        ) : status?.callbackNumber ? (
+          <Row label="Assistant calls back from" value={status.callbackNumber} />
         ) : null}
       </SettingsCard>
 
