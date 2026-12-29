@@ -132,7 +132,7 @@ function offerForwarding(codes: NonNullable<ReturnType<typeof divertCodes>>, tur
       .then(() => {
         Alert.alert(
           'One more step',
-          `After your network confirms, tap Continue to ${turnOn ? 'forward' : 'stop forwarding'} unanswered calls.`,
+          `Press call in the dialler. When your network confirms, come back and tap Continue to ${turnOn ? 'forward' : 'stop forwarding'} unanswered calls.`,
           [{ text: 'Continue', onPress: () => dial(codes.missed[key]) }]
         );
       })

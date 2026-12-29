@@ -19,8 +19,8 @@
  *    phone's SIM that was missed or declined, so the assistant can ring the
  *    caller back. See src/lib/callMonitor.ts, which owns the details.
  *
- * CALL_PHONE is not here either: it is asked for only at the moment the app
- * sends a call forwarding code (src/lib/callForwarding.ts). Outbound calls to
+ * CALL_PHONE is not requested: call forwarding codes open in the dialler
+ * (src/lib/callForwarding.ts). Outbound calls to
  * people still go through the backend.
  *
  * `PermissionKind` is deliberately a closed union: per the Phase 1/2 audit,
