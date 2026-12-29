@@ -162,19 +162,14 @@ export default {
       typedRoutes: true,
     },
     icon: './assets/icon.png',
-    owner: 'hitman3753',
+    owner: 'losthope',
     extra: {
       router: {
         asyncRoutes: {
           web: true,
         },
       },
-      // Previously linked to the "jacksonmongbam121" EAS account/project,
-      // whose free-tier Android build quota was exhausted; this is the
-      // fresh project `eas init` created under the "hitman3753" account.
-      eas: {
-        projectId: '48401bbb-fe97-4d5f-b7c8-2ef5195e90b1',
-      },
+      // eas.projectId is added once `eas init` creates the project under this owner.
     },
   },
 };
