@@ -30,6 +30,7 @@ interface NativeStatus {
 }
 
 interface CallMonitorNativeModule {
+  playTone?(tone: number): void;
   configure(reportUrl: string, deviceToken: string): void;
   disable(): void;
   getStatus(): NativeStatus;
@@ -169,4 +170,15 @@ export function describeLastResult(status: CallMonitorStatus): string | null {
   if (result === 'signed_out') return 'This phone was signed out of call reporting. Set it up again below.';
   if (result.startsWith('server_error')) return 'The last report did not get through. It will be retried.';
   return null;
+}
+
+/** The tone a phone makes for a keypad key. Android only; silent elsewhere. */
+export function playDialTone(key: string): void {
+  // Long-pressing 0 types "+", which sounds like the 0 key.
+  const tone = key === '*' ? 10 : key === '#' ? 11 : key === '+' ? 0 : Number(key);
+  try {
+    native?.playTone?.(tone);
+  } catch {
+    // A silent keypad still dials.
+  }
 }

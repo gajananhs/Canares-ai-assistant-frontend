@@ -62,7 +62,7 @@ export function FormCard({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior="padding"
-        style={[styles.backdrop, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}
+        style={[styles.backdrop, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 }]}
       >
         <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.card}>

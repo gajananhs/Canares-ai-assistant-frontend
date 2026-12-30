@@ -47,7 +47,7 @@ import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
 import { FAVOURITE_CONTACTS_KEY, storage, userScopedKey } from '../../src/lib/storage';
 import { needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
-import { playDialTone } from '../../src/lib/dialTone';
+import { playDialTone } from '../../src/lib/callMonitor';
 
 /** Opens the number in the device's own WhatsApp app (not this app's own
  *  WhatsApp tab, which talks to the backend's Business API integration
@@ -75,7 +75,7 @@ const DIAL_KEYS: { digit: string; letters?: string }[] = [
 /** Tactile numeric keypad for the Calls tab. Taps append to the dialled
  *  number; long-pressing 0 inserts '+'. Native only — a touch keypad has no
  *  purpose on web, where the Field above is typed into directly. */
-function Dialpad({ onKeyPress }: { onKeyPress: (key: string) => void }) {
+function Dialpad({ onKeyPress, onPlus }: { onKeyPress: (key: string) => void; onPlus: () => void }) {
   return (
     <View style={dialpadStyles.grid}>
       {DIAL_KEYS.map(({ digit, letters }) => (
@@ -83,10 +83,10 @@ function Dialpad({ onKeyPress }: { onKeyPress: (key: string) => void }) {
           key={digit}
           accessibilityRole="button"
           accessibilityLabel={`Dial ${digit}`}
-          onPress={() => onKeyPress(digit)}
-          onLongPress={() => {
-            if (digit === '0') onKeyPress('+');
-          }}
+          // On touch, not on release, so the digit and its tone come at once.
+          onPressIn={() => onKeyPress(digit)}
+          onLongPress={digit === '0' ? onPlus : undefined}
+          delayLongPress={400}
           // A plain circle, visible only once pressed — a phone's own
           // keypad has no key-shaped boxes sitting on the sheet at rest.
           style={({ pressed }) => [dialpadStyles.key, pressed && dialpadStyles.keyPressed]}
@@ -234,6 +234,135 @@ function callsWith(phoneNumber: string, log: Call[]): Call[] {
   return log.filter((call) => tail(otherPartyNumber(call)) === tail(phoneNumber));
 }
 
+/** A bottom sheet like a phone's own dialler. It keeps the dialled number
+ *  itself, so a key press redraws the sheet and not the whole Calls screen. */
+function DialSheet({
+  visible,
+  resetKey,
+  error,
+  placingCall,
+  onClose,
+  onTyped,
+  onCall,
+  onContacts,
+}: {
+  visible: boolean;
+  resetKey: number;
+  error: string | null;
+  placingCall: string | null;
+  onClose: () => void;
+  onTyped: () => void;
+  onCall: (number: string) => void;
+  onContacts: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [dialNumber, setDialNumber] = useState('');
+  const [seenReset, setSeenReset] = useState(resetKey);
+  if (seenReset !== resetKey) {
+    setSeenReset(resetKey);
+    setDialNumber('');
+  }
+
+  function press(key: string) {
+    playDialTone(key);
+    setDialNumber((current) => current + key);
+    if (error) onTyped();
+  }
+
+  /** Holding 0: the 0 typed on touch becomes "+". */
+  function plus() {
+    setDialNumber((current) => current.replace(/0$/, '') + '+');
+  }
+
+  function backspace() {
+    setDialNumber((current) => current.slice(0, -1));
+    if (error) onTyped();
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.dialSheetBackdrop}>
+        <Pressable accessibilityLabel="Close dialler" style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={[styles.dialSheet, { paddingBottom: insets.bottom + spacing.lg }]}>
+          <View style={styles.dialSheetHandle} />
+          <ErrorNote message={error} />
+          {Platform.OS === 'web' ? (
+            <View style={styles.phoneRow}>
+              <TextInput
+                value={dialNumber}
+                onChangeText={setDialNumber}
+                placeholder="+919876543210"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="phone-pad"
+                inputMode="tel"
+                style={styles.phoneInput}
+                autoFocus
+              />
+              {dialNumber.length > 0 && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Backspace" onPress={backspace} hitSlop={8}>
+                  <BackspaceGlyph />
+                </Pressable>
+              )}
+            </View>
+          ) : (
+            <>
+              <View style={styles.dialDisplay}>
+                <Text style={styles.dialDisplayText} numberOfLines={1} adjustsFontSizeToFit>
+                  {dialNumber || ' '}
+                </Text>
+              </View>
+              <Dialpad onKeyPress={press} onPlus={plus} />
+            </>
+          )}
+          <View style={styles.dialActionsRow}>
+            {Platform.OS !== 'web' ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open contacts"
+                onPress={onContacts}
+                style={({ pressed }) => [styles.dialSideButton, pressed && styles.dialSideButtonPressed]}
+              >
+                <PersonGlyph />
+              </Pressable>
+            ) : (
+              <View style={styles.dialSideButton} />
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Call now"
+              disabled={!dialNumber.trim() || (placingCall === dialNumber && dialNumber.length > 0)}
+              onPress={() => onCall(dialNumber)}
+              style={({ pressed }) => [
+                styles.bigCallButton,
+                !dialNumber.trim() && styles.callButtonDisabled,
+                pressed && dialNumber.trim() && styles.callButtonPressed,
+              ]}
+            >
+              {placingCall === dialNumber && dialNumber.length > 0 ? (
+                <ActivityIndicator size="small" color={colors.textOnDark} />
+              ) : (
+                <PhoneIcon size={28} />
+              )}
+            </Pressable>
+            {Platform.OS !== 'web' && dialNumber.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Backspace"
+                onPress={backspace}
+                style={({ pressed }) => [styles.dialSideButton, pressed && styles.dialSideButtonPressed]}
+              >
+                <BackspaceGlyph />
+              </Pressable>
+            ) : (
+              <View style={styles.dialSideButton} />
+            )}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 export default function Calls() {
   const router = useRouter();
   const contentWidth = useContentWidth();
@@ -259,7 +388,8 @@ export default function Calls() {
   const [simResult, setSimResult] = useState<string | null>(null);
 
   const [dialOpen, setDialOpen] = useState(false);
-  const [dialNumber, setDialNumber] = useState('');
+  /** Raised once a dialled call is placed, to clear the dialler. */
+  const [dialReset, setDialReset] = useState(0);
   const [placingCall, setPlacingCall] = useState<string | null>(null); // number currently being dialled, or null
   const [callError, setCallError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -350,7 +480,7 @@ export default function Calls() {
     setPlacingCall(to);
     try {
       await callsApi.placeCall(contactId ? { contactId, message } : { phoneNumber: to.trim(), message });
-      if (!contactId) setDialNumber('');
+      if (!contactId) setDialReset((n) => n + 1);
       setCallDraft(null);
       await data.reload({ silent: true });
     } catch (err) {
@@ -368,17 +498,6 @@ export default function Calls() {
   function goToContactsFromDial() {
     closeDial();
     setTab('contacts');
-  }
-
-  function pressDialKey(key: string) {
-    playDialTone(key);
-    setCallError(null);
-    setDialNumber((current) => current + key);
-  }
-
-  function backspaceDialNumber() {
-    setCallError(null);
-    setDialNumber((current) => current.slice(0, -1));
   }
 
   const [smsOpen, setSmsOpen] = useState(false);
@@ -1378,90 +1497,16 @@ export default function Calls() {
         ) : null}
       </Dialog>
 
-      {/* A bottom sheet, not the standing centred Dialog: a phone's own
-          dialler slides up from the bottom over the call list, with a drag
-          handle instead of a title bar, and no boxed keys — see
-          Dialpad/dialpadStyles above. */}
-      <Modal visible={dialOpen} transparent animationType="slide" onRequestClose={closeDial}>
-        <View style={styles.dialSheetBackdrop}>
-          <Pressable accessibilityLabel="Close dialler" style={StyleSheet.absoluteFill} onPress={closeDial} />
-          <View style={[styles.dialSheet, { paddingBottom: insets.bottom + spacing.lg }]}>
-            <View style={styles.dialSheetHandle} />
-            <ErrorNote message={callError} />
-            {Platform.OS === 'web' ? (
-              <View style={styles.phoneRow}>
-                <TextInput
-                  value={dialNumber}
-                  onChangeText={setDialNumber}
-                  placeholder="+919876543210"
-                  placeholderTextColor={colors.textMuted}
-                  keyboardType="phone-pad"
-                  inputMode="tel"
-                  style={styles.phoneInput}
-                  autoFocus
-                />
-                {dialNumber.length > 0 && (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Backspace" onPress={backspaceDialNumber} hitSlop={8}>
-                    <BackspaceGlyph />
-                  </Pressable>
-                )}
-              </View>
-            ) : (
-              <>
-                <View style={styles.dialDisplay}>
-                  <Text style={styles.dialDisplayText} numberOfLines={1} adjustsFontSizeToFit>
-                    {dialNumber || ' '}
-                  </Text>
-                </View>
-                <Dialpad onKeyPress={pressDialKey} />
-              </>
-            )}
-            <View style={styles.dialActionsRow}>
-              {Platform.OS !== 'web' ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Open contacts"
-                  onPress={goToContactsFromDial}
-                  style={({ pressed }) => [styles.dialSideButton, pressed && styles.dialSideButtonPressed]}
-                >
-                  <PersonGlyph />
-                </Pressable>
-              ) : (
-                <View style={styles.dialSideButton} />
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Call now"
-                disabled={!dialNumber.trim() || (placingCall === dialNumber && dialNumber.length > 0)}
-                onPress={() => placeCall(dialNumber)}
-                style={({ pressed }) => [
-                  styles.bigCallButton,
-                  !dialNumber.trim() && styles.callButtonDisabled,
-                  pressed && dialNumber.trim() && styles.callButtonPressed,
-                ]}
-              >
-                {placingCall === dialNumber && dialNumber.length > 0 ? (
-                  <ActivityIndicator size="small" color={colors.textOnDark} />
-                ) : (
-                  <PhoneIcon size={28} />
-                )}
-              </Pressable>
-              {Platform.OS !== 'web' && dialNumber.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Backspace"
-                  onPress={backspaceDialNumber}
-                  style={({ pressed }) => [styles.dialSideButton, pressed && styles.dialSideButtonPressed]}
-                >
-                  <BackspaceGlyph />
-                </Pressable>
-              ) : (
-                <View style={styles.dialSideButton} />
-              )}
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <DialSheet
+        visible={dialOpen}
+        resetKey={dialReset}
+        error={callError}
+        placingCall={placingCall}
+        onClose={closeDial}
+        onTyped={() => setCallError(null)}
+        onCall={(number) => placeCall(number)}
+        onContacts={goToContactsFromDial}
+      />
 
       <CallDetailCard
         call={detailCall}
