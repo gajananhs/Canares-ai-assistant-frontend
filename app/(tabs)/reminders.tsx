@@ -31,6 +31,7 @@ import {
   SegmentedToggle,
   useFabBottomOffset,
 } from '../../src/components/ui';
+import { DatePickerCalendar } from '../../src/components/DatePickerCalendar';
 import { CardNote, Chips, FieldBox, FormCard } from '../../src/components/FormCard';
 import { ensureNativeAlarm } from '../../src/lib/nativeAlarm';
 import { cardDateLabel, isAllDay, splitTime, timeLabel } from '../../src/lib/datetime';
@@ -132,6 +133,11 @@ function composeTimeToday(hour12: number, minute: number, meridiemIndex: number)
   return target;
 }
 
+/** The same clock time on a chosen day. */
+function onDay(day: Date, time: Date): Date {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), time.getHours(), time.getMinutes(), 0, 0);
+}
+
 /** "Next reminder in 20 minutes" / "...in 3 hours" / "...in 2 days", matching a native alarm screen's style. */
 function describeNext(target: Date): string {
   const diffMin = Math.max(1, Math.round((target.getTime() - Date.now()) / 60000));
@@ -183,6 +189,8 @@ export default function Reminders() {
   const [pickerHour, setPickerHour] = useState(7); // index into HOURS — 0 = "1"
   const [pickerMinute, setPickerMinute] = useState(0);
   const [pickerMeridiem, setPickerMeridiem] = useState(0); // 0 = AM, 1 = PM
+  /** The day picked on the calendar; until then it is today, or tomorrow once the time has passed. */
+  const [pickerDay, setPickerDay] = useState<Date | null>(null);
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -407,7 +415,12 @@ export default function Reminders() {
     setFormError(null);
     setSubmitting(true);
     try {
-      const target = composeTimeToday(Number(HOURS[pickerHour]), pickerMinute, pickerMeridiem);
+      const nextTime = composeTimeToday(Number(HOURS[pickerHour]), pickerMinute, pickerMeridiem);
+      const target = pickerDay ? onDay(pickerDay, nextTime) : nextTime;
+      if (target.getTime() <= Date.now()) {
+        setFormError('That time has already passed. Choose a later time or day.');
+        return;
+      }
       const created = await remindersApi.create({
         title: trimmedTitle,
         scheduledAtUtc: target.toISOString(),
@@ -467,13 +480,15 @@ export default function Reminders() {
     setNewTitle('');
     setNewRecurrence('none');
     setNewCategory('general');
+    setPickerDay(null);
     setText('');
     setNewMode('clock');
     setFormError(null);
     setNewOpen(true);
   }
 
-  const pickedTarget = composeTimeToday(Number(HOURS[pickerHour]), pickerMinute, pickerMeridiem);
+  const nextTime = composeTimeToday(Number(HOURS[pickerHour]), pickerMinute, pickerMeridiem);
+  const pickedTarget = pickerDay ? onDay(pickerDay, nextTime) : nextTime;
 
   return (
     <View style={styles.root}>
@@ -575,7 +590,13 @@ export default function Reminders() {
         visible={newOpen}
         icon="bell"
         title="New reminder"
-        subtitle={newMode === 'clock' ? describeNext(pickedTarget) : 'Say or type when and what'}
+        subtitle={
+          newMode !== 'clock'
+            ? 'Say or type when and what'
+            : pickedTarget.getTime() > Date.now()
+              ? describeNext(pickedTarget)
+              : 'That time has already passed'
+        }
         onClose={closeNew}
         onSubmit={newMode === 'clock' ? createFromClock : createFromNaturalText}
         submitLabel={submitting ? 'Adding…' : 'Add reminder'}
@@ -592,6 +613,7 @@ export default function Reminders() {
       >
         {newMode === 'clock' ? (
           <>
+            <DatePickerCalendar value={pickedTarget} onChange={setPickerDay} />
             <View style={styles.wheelRow}>
               <WheelColumn data={HOURS} index={pickerHour} onChange={setPickerHour} width={64} />
               <WheelColumn data={MINUTES} index={pickerMinute} onChange={setPickerMinute} width={64} />
@@ -748,6 +770,7 @@ function ReminderRow({
   const [editHour, setEditHour] = useState(0);
   const [editMinute, setEditMinute] = useState(0);
   const [editMeridiem, setEditMeridiem] = useState(0);
+  const [editDay, setEditDay] = useState(at);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -759,6 +782,7 @@ function ReminderRow({
     setEditHour(hour12 - 1);
     setEditMinute(at.getMinutes());
     setEditMeridiem(at.getHours() >= 12 ? 1 : 0);
+    setEditDay(at);
     setEditTitle(reminder.title);
     setEditRecurrence(reminder.recurrenceRule ?? 'none');
     setEditCategory(reminder.category ?? 'general');
@@ -773,11 +797,10 @@ function ReminderRow({
       setError('Give the reminder a name.');
       return;
     }
-    // Same date the reminder already has — the wheels only change the time
-    // of day, same as "New reminder" never asks for a date either.
+    // The day from the calendar, the time from the wheels.
     let hour24 = Number(HOURS[editHour]) % 12;
     if (editMeridiem === 1) hour24 += 12;
-    const target = new Date(at.getFullYear(), at.getMonth(), at.getDate(), hour24, editMinute, 0, 0);
+    const target = new Date(editDay.getFullYear(), editDay.getMonth(), editDay.getDate(), hour24, editMinute, 0, 0);
 
     const patch: Partial<Reminder> = {};
     if (trimmedTitle !== reminder.title) patch.title = trimmedTitle;
@@ -810,7 +833,7 @@ function ReminderRow({
       visible={editing}
       icon="edit-2"
       title="Edit reminder"
-      subtitle="Change the time, repeat or name"
+      subtitle="Change the date, time, repeat or name"
       onClose={() => setEditing(false)}
       onSubmit={save}
       submitLabel={busy ? 'Saving…' : 'Save'}
@@ -818,6 +841,7 @@ function ReminderRow({
       disabled={busy}
       error={error}
     >
+      <DatePickerCalendar value={editDay} onChange={setEditDay} />
       <View style={styles.wheelRow}>
         <WheelColumn data={HOURS} index={editHour} onChange={setEditHour} width={64} />
         <WheelColumn data={MINUTES} index={editMinute} onChange={setEditMinute} width={64} />

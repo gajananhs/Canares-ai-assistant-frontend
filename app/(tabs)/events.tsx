@@ -6,6 +6,7 @@ import { connectGoogleCalendar } from '../../src/auth/useGoogleCalendarConnect';
 import { calendar as calendarApi } from '../../src/api/endpoints';
 import { entityId, type CalendarConnection, type CalendarEvent } from '../../src/api/types';
 import { Button, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
+import { DatePickerCalendar } from '../../src/components/DatePickerCalendar';
 import { Chips, FieldBox, FormCard } from '../../src/components/FormCard';
 import { MonthBanner } from '../../src/components/MonthBanner';
 import {
@@ -26,6 +27,8 @@ import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /** One-tap times on the New event card, all understood by parseLocalDateTime. */
 const WHEN_CHOICES = ['Today', 'Tomorrow', 'Tomorrow at 10am', 'Tomorrow at 3pm'];
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** One occurrence of a calendar event, ready to render. */
 interface Occurrence {
@@ -296,6 +299,16 @@ export default function Events() {
     setNewError(null);
   }
 
+  const whenDay = parseLocalDateTime(newWhen.trim() || 'today');
+
+  /** Puts the tapped day in "When", keeping any time already there. */
+  function pickDay(day: Date) {
+    const time = whenDay?.hasExplicitTime
+      ? ` at ${String(whenDay.date.getHours()).padStart(2, '0')}:${String(whenDay.date.getMinutes()).padStart(2, '0')}`
+      : '';
+    setNewWhen(`${day.getDate()} ${MONTH_NAMES[day.getMonth()]} ${day.getFullYear()}${time}`);
+  }
+
   async function createNew() {
     const trimmedTitle = newTitle.trim();
     if (!trimmedTitle) {
@@ -415,7 +428,7 @@ export default function Events() {
         visible={newOpen}
         icon="calendar"
         title="New event"
-        subtitle="It is added to your calendar"
+        subtitle="Add a time to get a call before it starts"
         onClose={closeNew}
         onSubmit={createNew}
         submitLabel={newBusy ? 'Saving…' : 'Save'}
@@ -424,6 +437,7 @@ export default function Events() {
         error={newError}
       >
         <FieldBox label="Title" voice value={newTitle} onChangeText={setNewTitle} placeholder="Team sync" maxLength={200} />
+        <DatePickerCalendar value={whenDay?.date ?? new Date()} onChange={pickDay} />
         <FieldBox label="When" voice value={newWhen} onChangeText={setNewWhen} placeholder="Today, all day" maxLength={100} />
         <Chips items={WHEN_CHOICES} selected={newWhen} onPick={setNewWhen} spread />
       </FormCard>
