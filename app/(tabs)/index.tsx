@@ -53,7 +53,7 @@ import {
   SegmentedToggle,
 } from '../../src/components/ui';
 import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
-import { TaskHistory } from '../../src/components/TaskHistory';
+import { RecentChats } from '../../src/components/RecentChats';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { useAuth } from '../../src/auth/AuthContext';
 import { friendlyError, isTransient } from '../../src/lib/errors';
@@ -1576,6 +1576,19 @@ export default function Assistant() {
     }
   }
 
+  /** Puts an earlier conversation back in the Chat tab, so it can be carried on. */
+  async function openConversation(id: string) {
+    try {
+      const detail = await agentApi.getThread(id);
+      startNewConversation();
+      setThreadId(id);
+      setMessages(detail.messages);
+      void storage.set(threadKey, id);
+    } catch (err) {
+      setSendError(friendlyError(err, 'Could not load that conversation.'));
+    }
+  }
+
   // The Chat / Task history switch lives in the shared header, centred, where
   // a page title would otherwise be (see AppHeader in _layout.tsx); "start a
   // new conversation" sits at the header's right edge and is always there,
@@ -1982,109 +1995,17 @@ export default function Assistant() {
           </>
         )
       ) : (
-        <HistoryPanel
-          runCache={runCache}
-          setRunCache={setRunCache}
-          onCancel={async (id) => {
-            try {
-              await agentApi.cancelRun(id);
-            } catch (err) {
-              setSendError(friendlyError(err, 'Could not cancel that task.'));
-            }
-          }}
-          onRetry={async (id) => {
-            try {
-              await agentApi.retryRun(id);
-            } catch (err) {
-              setSendError(friendlyError(err, 'Could not retry that task.'));
-            }
+        <RecentChats
+          currentId={threadId}
+          onOpen={openConversation}
+          onDeleted={(id) => {
+            if (id !== threadId) return;
+            startNewConversation();
+            setMode('history');
           }}
         />
       )}
     </KeyboardAvoidingView>
-  );
-}
-
-/** Completed-task history, failure detail, and per-run execution detail. */
-function HistoryPanel({
-  runCache,
-  setRunCache,
-  onCancel,
-  onRetry,
-}: {
-  runCache: Record<string, { run: AgentRun; steps: AgentStep[] }>;
-  setRunCache: React.Dispatch<React.SetStateAction<Record<string, { run: AgentRun; steps: AgentStep[] }>>>;
-  onCancel: (runId: string) => Promise<void>;
-  onRetry: (runId: string) => Promise<void>;
-}) {
-  const data = useApi(() => agentApi.listRuns({ limit: 100 }), []);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [rowBusy, setRowBusy] = useState<string | null>(null);
-
-  async function toggle(run: AgentRun) {
-    const id = entityId(run);
-    if (openId === id) {
-      setOpenId(null);
-      return;
-    }
-    setOpenId(id);
-    if (!runCache[id]) {
-      try {
-        const steps = await agentApi.getRunSteps(id);
-        setRunCache((prev) => ({ ...prev, [id]: { run, steps } }));
-      } catch {
-        /* row still expands; steps just stay empty until a retry succeeds */
-      }
-    }
-  }
-
-  async function retry(run: AgentRun) {
-    const id = entityId(run);
-    setRowBusy(id);
-    await onRetry(id);
-    setRowBusy(null);
-    void data.reload({ silent: true });
-  }
-
-  async function cancel(run: AgentRun) {
-    const id = entityId(run);
-    setRowBusy(id);
-    await onCancel(id);
-    setRowBusy(null);
-    setRunCache((prev) => {
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
-    void data.reload({ silent: true });
-  }
-
-  if (data.loading) return <Loading label="Loading task history…" />;
-
-  return (
-    <TaskHistory
-      runs={data.data ?? []}
-      error={data.error}
-      refreshing={data.refreshing}
-      onRefresh={() => data.reload({ silent: true })}
-      openId={openId}
-      onToggle={toggle}
-      onRetry={retry}
-      retryingId={rowBusy}
-      renderDetails={(run) => {
-        const id = entityId(run);
-        const cached = runCache[id];
-        return (
-          <RunCard
-            run={cached?.run ?? run}
-            steps={cached?.steps ?? []}
-            onCancel={isActiveStatus(run.status) ? () => void cancel(run) : undefined}
-            busy={rowBusy === id}
-            reconnecting={false}
-          />
-        );
-      }}
-    />
   );
 }
 
