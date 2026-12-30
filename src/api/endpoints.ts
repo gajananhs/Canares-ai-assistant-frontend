@@ -443,6 +443,8 @@ export const whatsappEmbeddedSignup = {
 };
 
 export const agent = {
+  /** Audio for a short piece of text, in the voice used on calls. */
+  speech: (text: string) => api.post<{ path: string }>('/agent/speech', { text }),
   tools: () => api.get<unknown>('/agent/tools').then((d) => unwrapList<AgentTool>(d, 'tools')),
   /**
    * 202 on a genuinely new run, 200 when `clientKey` matched an existing one

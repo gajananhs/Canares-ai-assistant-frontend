@@ -65,21 +65,18 @@ import {
   loadVoices,
   VOICE_TONE,
   pickFemaleVoice,
-  speak,
-  stopSpeaking,
   type Listener,
 } from '../../src/lib/speech';
 import {
   createNativeListener,
   isPermissionBlockedError,
   nativeListenErrorText,
-  nativeSpeak,
-  nativeStopSpeaking,
 } from '../../src/lib/nativeVoice';
 import { openPermissionSettings } from '../../src/lib/permissions';
 import { usePoll } from '../../src/lib/usePoll';
 import { useApi } from '../../src/lib/useApi';
 import { colors, edge, fontFamily, radius, spacing, type } from '../../src/theme';
+import { speakReply, stopReplyVoice } from '../../src/lib/replyVoice';
 
 // Old-architecture Android needs this opt-in before LayoutAnimation (used
 // below to animate the composer's rest↔open transition) does anything; a
@@ -231,10 +228,9 @@ function estimateWrappedLines(text: string, maxWidth: number): number {
  */
 const RUN_POLL_MS = 2000;
 
-/** Cancels whichever of the two speech engines might be mid-utterance — each is a no-op on the other platform, so calling both is always safe. */
+/** Stops a reply being read, whichever voice is reading it. */
 function stopAllSpeaking(): void {
-  stopSpeaking();
-  nativeStopSpeaking();
+  stopReplyVoice();
 }
 
 function newClientKey(): string {
@@ -1495,11 +1491,7 @@ export default function Assistant() {
         startListeningRef.current();
       }
     };
-    if (Platform.OS === 'web') {
-      speak(last.content, { lang: VOICE_LANG, voice: voiceRef.current, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate, onEnd });
-    } else {
-      nativeSpeak(last.content, { lang: VOICE_LANG, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate, onEnd });
-    }
+    speakReply(last.content, { lang: VOICE_LANG, voice: voiceRef.current, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate, onEnd });
   }, [messages, voiceOn, canSpeak]);
 
   /** The explicit per-message "read aloud" button — works on any assistant
@@ -1518,11 +1510,7 @@ export default function Assistant() {
       handsFreeRef.current = false;
       setManualSpeakingId(id);
       const onEnd = () => setManualSpeakingId((cur) => (cur === id ? null : cur));
-      if (Platform.OS === 'web') {
-        speak(content, { lang: VOICE_LANG, voice: voiceRef.current, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate, onEnd });
-      } else {
-        nativeSpeak(content, { lang: VOICE_LANG, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate, onEnd });
-      }
+      speakReply(content, { lang: VOICE_LANG, voice: voiceRef.current, pitch: VOICE_TONE.pitch, rate: VOICE_TONE.rate, onEnd });
     },
     [manualSpeakingId]
   );

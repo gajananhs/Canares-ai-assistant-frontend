@@ -106,12 +106,8 @@ export function speakableText(text: string): string {
     .trim();
 }
 
-/**
- * One consistent voice for everything the app speaks — chat replies and
- * notifications alike. High pitch (near the Web Speech API's 0-2 ceiling)
- * reads as a small child's voice; rate above 1 keeps the cadence quick.
- */
-export const VOICE_TONE = { pitch: 1.9, rate: 1.2 } as const;
+/** Normal pitch and speed for the device's own voice, used when the server voice is unavailable. */
+export const VOICE_TONE = { pitch: 1, rate: 1 } as const;
 
 /**
  * Name substrings that, across the voice catalogs shipped by browsers,
