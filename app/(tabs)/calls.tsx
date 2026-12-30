@@ -47,6 +47,7 @@ import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
 import { FAVOURITE_CONTACTS_KEY, storage, userScopedKey } from '../../src/lib/storage';
 import { needsSettings, openPermissionSettings, requestPermission } from '../../src/lib/permissions';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
+import { playDialTone } from '../../src/lib/dialTone';
 
 /** Opens the number in the device's own WhatsApp app (not this app's own
  *  WhatsApp tab, which talks to the backend's Business API integration
@@ -370,6 +371,7 @@ export default function Calls() {
   }
 
   function pressDialKey(key: string) {
+    playDialTone(key);
     setCallError(null);
     setDialNumber((current) => current + key);
   }
