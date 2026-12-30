@@ -427,6 +427,7 @@ export default function Events() {
       </Pressable>
 
       <FormCard
+        pinned={<CallBackRow value={newCall} onChange={setNewCall} hint="Rings 10 minutes before. Needs a time." />}
         compact
         visible={newOpen}
         icon="calendar"
@@ -443,7 +444,6 @@ export default function Events() {
         <DatePickerCalendar value={whenDay?.date ?? new Date()} onChange={pickDay} />
         <FieldBox label="When" voice value={newWhen} onChangeText={setNewWhen} placeholder="Today, all day" maxLength={100} />
         <Chips items={WHEN_CHOICES} selected={newWhen} onPick={setNewWhen} spread />
-        <CallBackRow value={newCall} onChange={setNewCall} hint="Rings 10 minutes before. Needs a time." />
       </FormCard>
     </View>
   );

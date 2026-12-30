@@ -598,6 +598,7 @@ export default function Reminders() {
 
       {/* "Get a call back" starts on, matching the server's default. */}
       <FormCard
+        pinned={<CallBackRow value={newCall} onChange={setNewCall} hint="Rings your phone at the reminder time" />}
         compact
         visible={newOpen}
         icon="bell"
@@ -651,7 +652,6 @@ export default function Reminders() {
           </>
         )}
         <Choices options={CATEGORIES} value={newCategory} onPick={setNewCategory} />
-        <CallBackRow value={newCall} onChange={setNewCall} hint="Rings your phone at the reminder time" />
       </FormCard>
     </View>
   );
@@ -841,7 +841,9 @@ function ReminderRow({
   // than the card expanding into an inline form; applies to every category
   // (General included), not just bills/EMI/insurance/utility.
   const editDialog = (
-    <FormCard compact
+    <FormCard
+        pinned={<CallBackRow value={editCallEscalation} onChange={setEditCallEscalation} hint="Rings your phone at the reminder time" />}
+        compact
       visible={editing}
       icon="edit-2"
       title="Edit reminder"
@@ -864,7 +866,6 @@ function ReminderRow({
       <Choices options={REPEATS} value={editRecurrence} onPick={setEditRecurrence} />
       <FieldBox label="Reminder name" voice value={editTitle} onChangeText={setEditTitle} placeholder="Call Ramji" />
       <Choices options={CATEGORIES} value={editCategory} onPick={setEditCategory} />
-      <CallBackRow value={editCallEscalation} onChange={setEditCallEscalation} hint="Rings your phone at the reminder time" />
     </FormCard>
   );
 

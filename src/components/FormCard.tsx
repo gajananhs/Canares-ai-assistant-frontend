@@ -39,6 +39,7 @@ export function FormCard({
   disabled,
   error,
   footer,
+  pinned,
   compact,
   children,
 }: {
@@ -56,6 +57,8 @@ export function FormCard({
   error?: string | null;
   /** Anything that sits under the buttons, such as a delete link. */
   footer?: React.ReactNode;
+  /** Stays above the buttons, so it is seen without scrolling. */
+  pinned?: React.ReactNode;
   children: React.ReactNode;
 }) {
   // The dialog covers the whole screen on Android, so keep clear of the system bars.
@@ -89,6 +92,7 @@ export function FormCard({
           </ScrollView>
 
           <View style={[styles.foot, compact && styles.footCompact]}>
+            {pinned}
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
             <View style={styles.actions}>
