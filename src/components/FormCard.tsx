@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import Feather from '@expo/vector-icons/Feather';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, TextInput } from './Text';
 import { createNativeListener, nativeListenErrorText } from '../lib/nativeVoice';
 import { createListener, type Listener } from '../lib/speech';
@@ -36,8 +37,11 @@ export function FormCard({
   disabled,
   error,
   footer,
+  compact,
   children,
 }: {
+  /** Tighter spacing, for a card tall enough to need it (calendar and time wheel). */
+  compact?: boolean;
   visible: boolean;
   icon: Icon;
   title: string;
@@ -52,13 +56,18 @@ export function FormCard({
   footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  // The dialog covers the whole screen on Android, so keep clear of the system bars.
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={[styles.backdrop, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }]}
+      >
         <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.card}>
-          <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-            <View style={styles.head}>
+          <ScrollView style={styles.scroll} contentContainerStyle={[styles.body, compact && styles.bodyCompact]} keyboardShouldPersistTaps="handled">
+            <View style={[styles.head, compact && styles.headCompact]}>
               <View style={styles.bubble}>
                 <Feather name={icon} size={20} color={INK} />
               </View>
@@ -72,7 +81,7 @@ export function FormCard({
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            <View style={styles.actions}>
+            <View style={[styles.actions, compact && styles.actionsCompact]}>
               <Pressable accessibilityRole="button" onPress={onClose} style={[styles.button, styles.cancel]}>
                 <Text style={styles.cancelText}>Cancel</Text>
               </Pressable>
@@ -216,9 +225,12 @@ export function CardNote({ children }: { children: React.ReactNode }) {
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(17,28,51,0.34)', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  card: { width: '100%', maxWidth: 400, maxHeight: '92%', backgroundColor: '#FFFFFF', borderRadius: 18, overflow: 'hidden' },
+  card: { width: '100%', maxWidth: 400, maxHeight: '100%', backgroundColor: '#FFFFFF', borderRadius: 18, overflow: 'hidden' },
   scroll: { flexGrow: 0 },
   body: { paddingHorizontal: 16, paddingVertical: 20, gap: 12 },
+  bodyCompact: { paddingVertical: 14, gap: 8 },
+  headCompact: { marginBottom: 0 },
+  actionsCompact: { marginTop: 2 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
   bubble: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#F1F4F8', alignItems: 'center', justifyContent: 'center' },
   headText: { flex: 1, gap: 2 },

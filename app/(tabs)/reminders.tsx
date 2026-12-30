@@ -117,7 +117,7 @@ function deviceTimezone(): string {
 }
 
 /** Columns for the clock-style time picker in "New reminder". */
-const WHEEL_ITEM_HEIGHT = 44;
+const WHEEL_ITEM_HEIGHT = 34;
 const WHEEL_VISIBLE_ROWS = 3;
 const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
@@ -186,6 +186,7 @@ export default function Reminders() {
   const [newTitle, setNewTitle] = useState('');
   const [newRecurrence, setNewRecurrence] = useState<RecurrenceRule>('none');
   const [newCategory, setNewCategory] = useState<ReminderCategory>('general');
+  const [newCall, setNewCall] = useState(true);
   const [pickerHour, setPickerHour] = useState(7); // index into HOURS — 0 = "1"
   const [pickerMinute, setPickerMinute] = useState(0);
   const [pickerMeridiem, setPickerMeridiem] = useState(0); // 0 = AM, 1 = PM
@@ -401,6 +402,7 @@ export default function Reminders() {
         // (e.g. "pay the SBI EMI" -> emi).
         category: newCategory !== 'general' ? newCategory : parsed.category ?? 'general',
         rawNaturalText: phrase,
+        callEscalationEnabled: newCall,
       });
       setPhoneAlarm(created);
       setText('');
@@ -434,6 +436,7 @@ export default function Reminders() {
         timezone: deviceTimezone(),
         recurrenceRule: newRecurrence,
         category: newCategory,
+        callEscalationEnabled: newCall,
       });
       setPhoneAlarm(created);
       closeNew();
@@ -487,6 +490,7 @@ export default function Reminders() {
     setNewTitle('');
     setNewRecurrence('none');
     setNewCategory('general');
+    setNewCall(true);
     setPickerDay(null);
     setText('');
     setNewMode('clock');
@@ -591,9 +595,9 @@ export default function Reminders() {
         </Pressable>
       )}
 
-      {/* The card is only the time, how often, and a name. "Call me" is on by
-          default and can be switched off from the Edit card. */}
+      {/* "Get a call back" starts on, matching the server's default. */}
       <FormCard
+        compact
         visible={newOpen}
         icon="bell"
         title="New reminder"
@@ -630,7 +634,6 @@ export default function Reminders() {
             </View>
             <Choices options={REPEATS} value={newRecurrence} onPick={setNewRecurrence} />
             <FieldBox label="Reminder name" voice value={newTitle} onChangeText={setNewTitle} placeholder="Call Ramji" />
-            <CardNote>Category</CardNote>
           </>
         ) : (
           <>
@@ -647,7 +650,27 @@ export default function Reminders() {
           </>
         )}
         <Choices options={CATEGORIES} value={newCategory} onPick={setNewCategory} />
+        <CallMeRow value={newCall} onChange={setNewCall} />
       </FormCard>
+    </View>
+  );
+}
+
+/** The "call me back" switch: the phone rings when the reminder falls due. */
+function CallMeRow({ value, onChange }: { value: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <View style={styles.escalationRow}>
+      <View style={styles.escalationLabelBlock}>
+        <Text style={styles.escalationLabel}>Get a call back</Text>
+        <Text style={styles.escalationHint}>Rings your phone at the reminder time</Text>
+      </View>
+      <Switch
+        accessibilityLabel="Get a call back"
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ false: colors.surfaceRaised, true: colors.success }}
+        thumbColor={colors.surface}
+      />
     </View>
   );
 }
@@ -836,7 +859,7 @@ function ReminderRow({
   // than the card expanding into an inline form; applies to every category
   // (General included), not just bills/EMI/insurance/utility.
   const editDialog = (
-    <FormCard
+    <FormCard compact
       visible={editing}
       icon="edit-2"
       title="Edit reminder"
@@ -858,20 +881,8 @@ function ReminderRow({
       </View>
       <Choices options={REPEATS} value={editRecurrence} onPick={setEditRecurrence} />
       <FieldBox label="Reminder name" voice value={editTitle} onChangeText={setEditTitle} placeholder="Call Ramji" />
-      <CardNote>Category</CardNote>
       <Choices options={CATEGORIES} value={editCategory} onPick={setEditCategory} />
-      <View style={styles.escalationRow}>
-        <View style={styles.escalationLabelBlock}>
-          <Text style={styles.escalationLabel}>Call me</Text>
-          <Text style={styles.escalationHint}>Rings your phone at the reminder time</Text>
-        </View>
-        <Switch
-          value={editCallEscalation}
-          onValueChange={setEditCallEscalation}
-          trackColor={{ false: colors.surfaceRaised, true: colors.success }}
-          thumbColor={colors.surface}
-        />
-      </View>
+      <CallMeRow value={editCallEscalation} onChange={setEditCallEscalation} />
     </FormCard>
   );
 
@@ -1013,18 +1024,11 @@ const styles = StyleSheet.create({
   wheelItem: { height: WHEEL_ITEM_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   // Roboto at its regular weight, like a clock face — size, not boldness,
   // marks the chosen value.
-  wheelItemActive: { fontSize: 30, lineHeight: 36, fontWeight: '400', color: colors.text },
-  wheelItemInactive: { fontSize: 18, lineHeight: 24, fontWeight: '400', color: colors.textMuted },
+  wheelItemActive: { fontSize: 23, lineHeight: 28, fontWeight: '400', color: colors.text },
+  wheelItemInactive: { fontSize: 15, lineHeight: 20, fontWeight: '400', color: colors.textMuted },
   wheelRule: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: colors.border },
-  switchModeLink: { ...type.small, color: colors.blue500, fontWeight: '600', textAlign: 'center', marginTop: spacing.sm },
-  escalationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.sm,
-  },
+  switchModeLink: { ...type.small, color: colors.blue500, fontWeight: '600', textAlign: 'center' },
+  escalationRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   escalationLabelBlock: { flex: 1 },
   escalationLabel: { ...type.small, fontWeight: '700', color: colors.text },
   escalationHint: { ...type.small, color: colors.textMuted, marginTop: 2 },
