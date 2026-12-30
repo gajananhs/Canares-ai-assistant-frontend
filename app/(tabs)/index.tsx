@@ -53,6 +53,7 @@ import {
   SegmentedToggle,
 } from '../../src/components/ui';
 import { buildUploadForm, humanSize, pickDocument, sizeLimitError } from '../../src/lib/documentUpload';
+import { TaskHistory } from '../../src/components/TaskHistory';
 import { useContentWidth } from '../../src/lib/useBreakpoint';
 import { useAuth } from '../../src/auth/AuthContext';
 import { friendlyError, isTransient } from '../../src/lib/errors';
@@ -1984,7 +1985,6 @@ export default function Assistant() {
         <HistoryPanel
           runCache={runCache}
           setRunCache={setRunCache}
-          activeRunId={activeRunId}
           onCancel={async (id) => {
             try {
               await agentApi.cancelRun(id);
@@ -2009,18 +2009,15 @@ export default function Assistant() {
 function HistoryPanel({
   runCache,
   setRunCache,
-  activeRunId,
   onCancel,
   onRetry,
 }: {
   runCache: Record<string, { run: AgentRun; steps: AgentStep[] }>;
   setRunCache: React.Dispatch<React.SetStateAction<Record<string, { run: AgentRun; steps: AgentStep[] }>>>;
-  activeRunId: string | null;
   onCancel: (runId: string) => Promise<void>;
   onRetry: (runId: string) => Promise<void>;
 }) {
-  const data = useApi(() => agentApi.listRuns({ limit: 50 }), []);
-  const contentWidth = useContentWidth();
+  const data = useApi(() => agentApi.listRuns({ limit: 100 }), []);
   const [openId, setOpenId] = useState<string | null>(null);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
 
@@ -2041,66 +2038,50 @@ function HistoryPanel({
     }
   }
 
+  async function retry(run: AgentRun) {
+    const id = entityId(run);
+    setRowBusy(id);
+    await onRetry(id);
+    setRowBusy(null);
+    void data.reload({ silent: true });
+  }
+
+  async function cancel(run: AgentRun) {
+    const id = entityId(run);
+    setRowBusy(id);
+    await onCancel(id);
+    setRowBusy(null);
+    setRunCache((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    void data.reload({ silent: true });
+  }
+
   if (data.loading) return <Loading label="Loading task history…" />;
 
   return (
-    <FlatList
-      style={styles.root}
-      contentContainerStyle={[styles.historyContent, { maxWidth: contentWidth }]}
-      data={data.data ?? []}
-      keyExtractor={(item) => entityId(item)}
-      refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => data.reload({ silent: true })} />}
-      ListEmptyComponent={<Empty title="No tasks yet" hint="Send the assistant a goal from the chat tab." />}
-      ListHeaderComponent={<ErrorNote message={data.error} />}
-      renderItem={({ item }) => {
-        const id = entityId(item);
-        const open = openId === id;
+    <TaskHistory
+      runs={data.data ?? []}
+      error={data.error}
+      refreshing={data.refreshing}
+      onRefresh={() => data.reload({ silent: true })}
+      openId={openId}
+      onToggle={toggle}
+      onRetry={retry}
+      retryingId={rowBusy}
+      renderDetails={(run) => {
+        const id = entityId(run);
         const cached = runCache[id];
-        const isLive = id === activeRunId;
         return (
-          <Card>
-            <Pressable onPress={() => toggle(item)} accessibilityRole="button">
-              <View style={styles.pillRow}>
-                <Pill text={runStatusLabel(item.status)} tone={runStatusTone(item.status)} />
-                {isLive ? <Pill text="live" tone="good" /> : null}
-              </View>
-              <Text style={styles.historyGoal} numberOfLines={open ? undefined : 2}>
-                {item.goal}
-              </Text>
-              <Body muted>{when(item.createdAt)}</Body>
-            </Pressable>
-
-            {open ? (
-              <RunCard
-                run={cached?.run ?? item}
-                steps={cached?.steps ?? []}
-                onCancel={
-                  isActiveStatus(item.status)
-                    ? async () => {
-                        setRowBusy(id);
-                        await onCancel(id);
-                        setRowBusy(null);
-                        setRunCache((prev) => {
-                          const next = { ...prev };
-                          delete next[id];
-                          return next;
-                        });
-                      }
-                    : undefined
-                }
-                onRetry={
-                  item.status === 'failed'
-                    ? async () => {
-                        setRowBusy(id);
-                        await onRetry(id);
-                        setRowBusy(null);
-                      }
-                    : undefined
-                }
-                busy={rowBusy === id}
-              />
-            ) : null}
-          </Card>
+          <RunCard
+            run={cached?.run ?? run}
+            steps={cached?.steps ?? []}
+            onCancel={isActiveStatus(run.status) ? () => void cancel(run) : undefined}
+            busy={rowBusy === id}
+            reconnecting={false}
+          />
         );
       }}
     />
@@ -2479,6 +2460,4 @@ const styles = StyleSheet.create({
   },
   micStem: { width: 2, height: 4, backgroundColor: colors.text },
 
-  historyContent: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  historyGoal: { ...type.body, color: colors.text, fontWeight: '600', marginBottom: 2 },
 });
