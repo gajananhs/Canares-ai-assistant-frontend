@@ -60,12 +60,17 @@ export function FormCard({
 }) {
   // The dialog covers the whole screen on Android, so keep clear of the system bars.
   const insets = useSafeAreaInsets();
+  // Some Android dialogs report no inset for a three-button bar: allow for one.
+  const bottomBar = Platform.OS === 'android' ? 48 : 0;
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior="padding"
-        style={[styles.backdrop, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40 }]}
-      >
+      {/* The padding sits on an inner View: KeyboardAvoidingView replaces its
+          own paddingBottom with the keyboard's height, which let the card run
+          under the phone's bottom bar. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+        <View
+          style={[styles.backdrop, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, bottomBar) + 16 }]}
+        >
         <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.card}>
           <ScrollView style={styles.scroll} contentContainerStyle={[styles.body, compact && styles.bodyCompact]} keyboardShouldPersistTaps="handled">
@@ -81,9 +86,12 @@ export function FormCard({
 
             {children}
 
+          </ScrollView>
+
+          <View style={[styles.foot, compact && styles.footCompact]}>
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            <View style={[styles.actions, compact && styles.actionsCompact]}>
+            <View style={styles.actions}>
               <Pressable accessibilityRole="button" onPress={onClose} style={[styles.button, styles.cancel]}>
                 <Text style={styles.cancelText}>Cancel</Text>
               </Pressable>
@@ -108,7 +116,8 @@ export function FormCard({
               </Pressable>
             </View>
             {footer}
-          </ScrollView>
+          </View>
+        </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -245,13 +254,15 @@ export function CardNote({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   backdrop: { flex: 1, backgroundColor: 'rgba(17,28,51,0.34)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { width: '100%', maxWidth: 400, maxHeight: '100%', backgroundColor: '#FFFFFF', borderRadius: 18, overflow: 'hidden' },
   scroll: { flexGrow: 0 },
-  body: { paddingHorizontal: 16, paddingVertical: 20, gap: 12 },
-  bodyCompact: { paddingVertical: 14, gap: 8 },
+  body: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 8, gap: 12 },
+  bodyCompact: { paddingTop: 14, paddingBottom: 6, gap: 8 },
   headCompact: { marginBottom: 0 },
-  actionsCompact: { marginTop: 2 },
+  foot: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 18, gap: 12 },
+  footCompact: { paddingBottom: 12, gap: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
   bubble: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#F1F4F8', alignItems: 'center', justifyContent: 'center' },
   headText: { flex: 1, gap: 2 },
@@ -278,7 +289,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 11.5, color: '#3D4A63' },
   chipTextOn: { color: '#0B6B45', fontWeight: '700' },
   error: { fontSize: 12.5, color: RED },
-  actions: { flexDirection: 'row', gap: 12, marginTop: 10 },
+  actions: { flexDirection: 'row', gap: 12 },
   button: { flex: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, overflow: 'hidden' },
   cancel: { borderWidth: 1, borderColor: LINE },
   cancelText: { fontSize: 14, fontWeight: '600', color: INK },
