@@ -20,6 +20,7 @@ import { friendlyError } from '../lib/errors';
 import { useBreakpoint } from '../lib/useBreakpoint';
 import { colors } from '../theme';
 import { Avatar, GREY, Icon, INK, messageStyles, PURPLE, RoundButton } from './CallsMessages';
+import { DeleteBar, SelectBox, SelectionHeader, useSelection } from './Selection';
 import { ContactsSend } from './ContactsSend';
 import { Text, TextInput } from './Text';
 
@@ -115,6 +116,34 @@ export function CircleGroups({
   const friends = overview?.friends ?? [];
   const open = groups.find((g) => g.id === openId) ?? null;
 
+  // Long-press picks groups to delete, the same as on the Reminders tab.
+  const picks = useSelection({
+    ids: groups
+      .filter((g) => `${g.name} ${g.members.map((m) => m.name).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase()))
+      .map((g) => g.id),
+    remove: (id) => circle.deleteGroup(id),
+    reload: () => circle.overview().then(onChange),
+    onError: setError,
+  });
+  const press = (id: string) => (picks.active ? picks.toggle(id) : onOpen(id));
+  function startPicking(id: string) {
+    setEditing(null);
+    setError(null);
+    picks.start(id);
+  }
+
+  // Android's back button leaves the selection, not the screen.
+  const cancelPicking = useRef(picks.cancel);
+  cancelPicking.current = picks.cancel;
+  useEffect(() => {
+    if (!picks.active) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      cancelPicking.current();
+      return true;
+    });
+    return () => back.remove();
+  }, [picks.active]);
+
   useEffect(() => {
     if (!openId) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -190,6 +219,8 @@ export function CircleGroups({
   }
 
   return (
+    <View style={styles.root}>
+    {picks.active ? <SelectionHeader selection={picks} /> : null}
     <ScrollView style={styles.root} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { maxWidth }]}>
       {header}
       <View style={styles.titleRow}>
@@ -218,7 +249,14 @@ export function CircleGroups({
           <Text style={styles.circleName}>New</Text>
         </Pressable>
         {groups.map((g) => (
-          <Pressable key={g.id} accessibilityRole="button" onPress={() => onOpen(g.id)} style={[styles.circle, compact && styles.circleSmall]}>
+          <Pressable
+            key={g.id}
+            accessibilityRole="button"
+            onPress={() => press(g.id)}
+            onLongPress={() => startPicking(g.id)}
+            delayLongPress={350}
+            style={[styles.circle, compact && styles.circleSmall, picks.active && !picks.has(g.id) && local.unpicked]}
+          >
             <View style={[styles.ring, compact && styles.ringSmall]}>
               <Avatar name={g.name} size={compact ? 42 : 60} />
             </View>
@@ -260,7 +298,15 @@ export function CircleGroups({
       <Text style={[styles.heading, compact && styles.headingSmall]}>Chats</Text>
       {!rows.length ? <Text style={styles.preview}>{query ? 'Nothing matches.' : 'No groups yet. Tap New to make one.'}</Text> : null}
       {rows.map(({ group, last }) => (
-        <Pressable key={group.id} accessibilityRole="button" onPress={() => onOpen(group.id)} style={[styles.row, compact && styles.rowSmall]}>
+        <Pressable
+          key={group.id}
+          accessibilityRole="button"
+          onPress={() => press(group.id)}
+          onLongPress={() => startPicking(group.id)}
+          delayLongPress={350}
+          style={[styles.row, compact && styles.rowSmall]}
+        >
+          {picks.active ? <SelectBox on={picks.has(group.id)} /> : null}
           <Avatar name={group.name} size={compact ? 40 : 56} />
           <View style={styles.grow}>
             <Text style={styles.name} numberOfLines={1}>
@@ -285,6 +331,8 @@ export function CircleGroups({
       </Pressable>
       <ContactsSend visible={sendingContacts} onClose={() => setSendingContacts(false)} />
     </ScrollView>
+    {picks.active ? <DeleteBar selection={picks} /> : null}
+    </View>
   );
 }
 
@@ -485,6 +533,7 @@ function GroupChat({
 }
 
 const local = StyleSheet.create({
+  unpicked: { opacity: 0.4 },
   editor: { gap: 4, marginBottom: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   chip: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#ECEDF3' },
