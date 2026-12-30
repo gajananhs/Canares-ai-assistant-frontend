@@ -11,7 +11,6 @@ import {
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
-  Switch,
   View,
 } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
@@ -33,7 +32,7 @@ import {
   useFabBottomOffset,
 } from '../../src/components/ui';
 import { DatePickerCalendar } from '../../src/components/DatePickerCalendar';
-import { CardNote, Chips, FieldBox, FormCard } from '../../src/components/FormCard';
+import { CallBackRow, CardNote, Chips, FieldBox, FormCard } from '../../src/components/FormCard';
 import { ensureNativeAlarm } from '../../src/lib/nativeAlarm';
 import { cardDateLabel, isAllDay, splitTime, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
@@ -652,27 +651,8 @@ export default function Reminders() {
           </>
         )}
         <Choices options={CATEGORIES} value={newCategory} onPick={setNewCategory} />
-        <CallMeRow value={newCall} onChange={setNewCall} />
+        <CallBackRow value={newCall} onChange={setNewCall} hint="Rings your phone at the reminder time" />
       </FormCard>
-    </View>
-  );
-}
-
-/** The "call me back" switch: the phone rings when the reminder falls due. */
-function CallMeRow({ value, onChange }: { value: boolean; onChange: (next: boolean) => void }) {
-  return (
-    <View style={styles.escalationRow}>
-      <View style={styles.escalationLabelBlock}>
-        <Text style={styles.escalationLabel}>Get a call back</Text>
-        <Text style={styles.escalationHint}>Rings your phone at the reminder time</Text>
-      </View>
-      <Switch
-        accessibilityLabel="Get a call back"
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ false: colors.surfaceRaised, true: colors.success }}
-        thumbColor={colors.surface}
-      />
     </View>
   );
 }
@@ -884,7 +864,7 @@ function ReminderRow({
       <Choices options={REPEATS} value={editRecurrence} onPick={setEditRecurrence} />
       <FieldBox label="Reminder name" voice value={editTitle} onChangeText={setEditTitle} placeholder="Call Ramji" />
       <Choices options={CATEGORIES} value={editCategory} onPick={setEditCategory} />
-      <CallMeRow value={editCallEscalation} onChange={setEditCallEscalation} />
+      <CallBackRow value={editCallEscalation} onChange={setEditCallEscalation} hint="Rings your phone at the reminder time" />
     </FormCard>
   );
 
@@ -1030,10 +1010,6 @@ const styles = StyleSheet.create({
   wheelItemInactive: { fontSize: 15, lineHeight: 20, fontWeight: '400', color: colors.textMuted },
   wheelRule: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: colors.border },
   switchModeLink: { ...type.small, color: colors.blue500, fontWeight: '600', textAlign: 'center' },
-  escalationRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  escalationLabelBlock: { flex: 1 },
-  escalationLabel: { ...type.small, fontWeight: '700', color: colors.text },
-  escalationHint: { ...type.small, color: colors.textMuted, marginTop: 2 },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.sm },
   callBadge: {
     alignSelf: 'flex-start',

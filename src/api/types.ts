@@ -224,6 +224,8 @@ export interface CalendarEvent {
   exceptions?: string[];
   status?: 'confirmed' | 'cancelled';
   conflicts?: CalendarEventConflict[];
+  /** False when the user switched off the call before the event. */
+  callEscalationEnabled?: boolean;
 }
 
 export interface CalendarConnection {

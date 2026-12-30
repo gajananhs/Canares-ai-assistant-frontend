@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   TextInput as RNTextInput,
   View,
   type TextInputProps,
@@ -16,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, TextInput } from './Text';
 import { createNativeListener, nativeListenErrorText } from '../lib/nativeVoice';
 import { createListener, type Listener } from '../lib/speech';
+import { colors } from '../theme';
 
 const INK = '#111C33';
 const MUTED = '#6B7A90';
@@ -219,6 +221,25 @@ export function Chips({
   );
 }
 
+/** The "Get a call back" switch under a reminder or event. */
+export function CallBackRow({ value, onChange, hint }: { value: boolean; onChange: (next: boolean) => void; hint: string }) {
+  return (
+    <View style={styles.callRow}>
+      <View style={styles.boxText}>
+        <Text style={styles.callLabel}>Get a call back</Text>
+        <Text style={styles.sub}>{hint}</Text>
+      </View>
+      <Switch
+        accessibilityLabel="Get a call back"
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ false: colors.surfaceRaised, true: colors.success }}
+        thumbColor={colors.surface}
+      />
+    </View>
+  );
+}
+
 export function CardNote({ children }: { children: React.ReactNode }) {
   return <Text style={styles.sub}>{children}</Text>;
 }
@@ -248,6 +269,8 @@ const styles = StyleSheet.create({
     maxHeight: 88,
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
   },
+  callRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  callLabel: { fontSize: 13, fontWeight: '700', color: INK },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chipsSpread: { justifyContent: 'space-between', gap: 5 },
   chip: { borderWidth: 1, borderColor: LINE, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 5, minWidth: 56, alignItems: 'center' },

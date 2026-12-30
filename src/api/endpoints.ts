@@ -307,6 +307,7 @@ export const calendar = {
     endAt: string;
     description?: string;
     timezone?: string;
+    callEscalationEnabled?: boolean;
   }) => api.post<CreateEventResult>('/calendar/events', input),
   updateEvent: (id: string, input: Partial<CalendarEvent>) =>
     api.put<CalendarEvent>(`/calendar/events/${id}`, input),

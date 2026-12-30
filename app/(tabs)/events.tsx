@@ -7,7 +7,7 @@ import { calendar as calendarApi } from '../../src/api/endpoints';
 import { entityId, type CalendarConnection, type CalendarEvent } from '../../src/api/types';
 import { Button, ErrorNote, Field, Loading, PlusIcon, useFabBottomOffset } from '../../src/components/ui';
 import { DatePickerCalendar } from '../../src/components/DatePickerCalendar';
-import { Chips, FieldBox, FormCard } from '../../src/components/FormCard';
+import { CallBackRow, Chips, FieldBox, FormCard } from '../../src/components/FormCard';
 import { MonthBanner } from '../../src/components/MonthBanner';
 import {
   addDays,
@@ -177,6 +177,7 @@ export default function Events() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [newWhen, setNewWhen] = useState('');
+  const [newCall, setNewCall] = useState(true);
   const [newError, setNewError] = useState<string | null>(null);
   const [newBusy, setNewBusy] = useState(false);
 
@@ -296,6 +297,7 @@ export default function Events() {
     setNewOpen(false);
     setNewTitle('');
     setNewWhen('');
+    setNewCall(true);
     setNewError(null);
   }
 
@@ -335,7 +337,7 @@ export default function Events() {
         startAt = new Date(dayStart).toISOString();
         endAt = new Date(dayStart + 86_400_000).toISOString();
       }
-      await calendarApi.createEvent({ title: trimmedTitle, startAt, endAt });
+      await calendarApi.createEvent({ title: trimmedTitle, startAt, endAt, callEscalationEnabled: newCall });
       closeNew();
       await data.reload({ silent: true });
     } catch (err) {
@@ -425,6 +427,7 @@ export default function Events() {
       </Pressable>
 
       <FormCard
+        compact
         visible={newOpen}
         icon="calendar"
         title="New event"
@@ -440,6 +443,7 @@ export default function Events() {
         <DatePickerCalendar value={whenDay?.date ?? new Date()} onChange={pickDay} />
         <FieldBox label="When" voice value={newWhen} onChangeText={setNewWhen} placeholder="Today, all day" maxLength={100} />
         <Chips items={WHEN_CHOICES} selected={newWhen} onPick={setNewWhen} spread />
+        <CallBackRow value={newCall} onChange={setNewCall} hint="Rings 10 minutes before. Needs a time." />
       </FormCard>
     </View>
   );
@@ -505,12 +509,14 @@ function EventPill({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(event.title);
   const [when, setWhen] = useState('');
+  const [call, setCall] = useState(event.callEscalationEnabled !== false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function startEdit() {
     setTitle(event.title);
     setWhen('');
+    setCall(event.callEscalationEnabled !== false);
     setError(null);
     setEditing(true);
   }
@@ -523,6 +529,7 @@ function EventPill({
     }
     const patch: Partial<CalendarEvent> = {};
     if (trimmedTitle !== event.title) patch.title = trimmedTitle;
+    if (call !== (event.callEscalationEnabled !== false)) patch.callEscalationEnabled = call;
     if (when.trim()) {
       const parsed = parseLocalDateTime(when.trim());
       if (!parsed) {
@@ -588,6 +595,7 @@ function EventPill({
               placeholder="tomorrow at 3pm"
             />
             <Text style={styles.detailMeta}>Currently {describeWhen(at, end, allDay)}</Text>
+            <CallBackRow value={call} onChange={setCall} hint="Rings 10 minutes before the start" />
             <ErrorNote message={error} />
             <View style={styles.editActions}>
               <Pressable onPress={() => setEditing(false)} style={styles.action} disabled={busy}>
