@@ -1,3 +1,4 @@
+import { buzz } from '../../src/lib/buzz';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -328,6 +329,7 @@ export default function Reminders() {
   );
 
   function startSelecting(id: string) {
+    if (!selectionMode) buzz();
     setSelectionMode(true);
     setSelectedIds(new Set([id]));
   }

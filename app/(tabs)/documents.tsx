@@ -1,3 +1,4 @@
+import { buzz } from '../../src/lib/buzz';
 import React, { useLayoutEffect, useState } from 'react';
 import {
   Platform,
@@ -118,6 +119,7 @@ export default function Documents() {
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
   function startSelecting(id: string) {
+    if (!selectionMode) buzz();
     setSelectionMode(true);
     setSelectedIds(new Set([id]));
   }

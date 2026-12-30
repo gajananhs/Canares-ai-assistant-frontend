@@ -1,3 +1,4 @@
+import { buzz } from '../../src/lib/buzz';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -322,6 +323,7 @@ export default function Whatsapp() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   function startSelecting(phone: string) {
+    if (!selectionMode) buzz();
     setSelectionMode(true);
     setSelected(new Set([phone]));
   }

@@ -1,4 +1,5 @@
 /** Long-press multi-select and delete, the same as on the Reminders tab. */
+import { buzz } from '../lib/buzz';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
@@ -43,7 +44,10 @@ export function useSelection({
     count: picked?.size ?? 0,
     deleting,
     has: (id: string) => picked?.has(id) === true,
-    start: (id: string) => setPicked((now) => now ?? new Set([id])),
+    start: (id: string) => {
+      if (picked === null) buzz();
+      setPicked((now) => now ?? new Set([id]));
+    },
     toggle: (id: string) =>
       setPicked((now) => {
         const next = new Set(now);
