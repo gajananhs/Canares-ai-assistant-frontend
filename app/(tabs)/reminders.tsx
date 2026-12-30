@@ -25,15 +25,13 @@ import {
   type ReminderCategory,
 } from '../../src/api/types';
 import {
-  Button,
-  Dialog,
   ErrorNote,
-  Field,
   Loading,
   PlusIcon,
   SegmentedToggle,
   useFabBottomOffset,
 } from '../../src/components/ui';
+import { CardNote, Chips, FieldBox, FormCard } from '../../src/components/FormCard';
 import { ensureNativeAlarm } from '../../src/lib/nativeAlarm';
 import { cardDateLabel, isAllDay, splitTime, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
@@ -142,6 +140,21 @@ function describeNext(target: Date): string {
   if (diffHr < 24) return `Next reminder in ${diffHr} hour${diffHr === 1 ? '' : 's'}`;
   const diffDay = Math.round(diffHr / 24);
   return `Next reminder in ${diffDay} day${diffDay === 1 ? '' : 's'}`;
+}
+
+const REPEATS: [string, RecurrenceRule][] = [['Once', 'none'], ['Daily', 'daily'], ['Weekly', 'weekly'], ['Monthly', 'monthly']];
+const CATEGORIES: [string, ReminderCategory][] = [['General', 'general'], ['EMI', 'emi'], ['Insurance', 'insurance'], ['Utility bill', 'utility']];
+
+/** A row of choices in the card style, for a value that has a different label. */
+function Choices<T extends string>({ options, value, onPick }: { options: [string, T][]; value: T; onPick: (next: T) => void }) {
+  return (
+    <Chips
+      spread
+      items={options.map(([label]) => label)}
+      selected={options.find(([, v]) => v === value)?.[0]}
+      onPick={(label) => onPick(options.find(([l]) => l === label)![1])}
+    />
+  );
 }
 
 export default function Reminders() {
@@ -556,28 +569,29 @@ export default function Reminders() {
         </Pressable>
       )}
 
-      <Dialog
+      {/* The card is only the time, how often, and a name. "Call me" is on by
+          default and can be switched off from the Edit card. */}
+      <FormCard
         visible={newOpen}
-        onClose={closeNew}
+        icon="bell"
         title="New reminder"
-        actions={
-          <>
-            <Button title="Cancel" variant="ghost" size="small" onPress={closeNew} />
-            <Button
-              title={submitting ? 'Adding…' : 'Add reminder'}
-              size="small"
-              onPress={newMode === 'clock' ? createFromClock : createFromNaturalText}
-              disabled={submitting}
-            />
-          </>
+        subtitle={newMode === 'clock' ? describeNext(pickedTarget) : 'Say or type when and what'}
+        onClose={closeNew}
+        onSubmit={newMode === 'clock' ? createFromClock : createFromNaturalText}
+        submitLabel={submitting ? 'Adding…' : 'Add reminder'}
+        submitIcon="check"
+        disabled={submitting}
+        error={formError}
+        footer={
+          <Pressable accessibilityRole="button" onPress={() => setNewMode(newMode === 'clock' ? 'text' : 'clock')}>
+            <Text style={styles.switchModeLink}>
+              {newMode === 'clock' ? 'Describe it in words instead' : 'Set an exact time instead'}
+            </Text>
+          </Pressable>
         }
       >
-        <ErrorNote message={formError} />
-        {/* The sheet is only the time, how often, and a name. "Call me" is on by
-            default and can be switched off from the Edit form. */}
         {newMode === 'clock' ? (
           <>
-            <Text style={styles.nextLabel}>{describeNext(pickedTarget)}</Text>
             <View style={styles.wheelRow}>
               <WheelColumn data={HOURS} index={pickerHour} onChange={setPickerHour} width={64} />
               <WheelColumn data={MINUTES} index={pickerMinute} onChange={setPickerMinute} width={64} />
@@ -585,47 +599,26 @@ export default function Reminders() {
               <View pointerEvents="none" style={[styles.wheelRule, { top: WHEEL_ITEM_HEIGHT }]} />
               <View pointerEvents="none" style={[styles.wheelRule, { top: WHEEL_ITEM_HEIGHT * 2 }]} />
             </View>
-            <View style={styles.filterRow}>
-              <FilterChip label="Once" active={newRecurrence === 'none'} onPress={() => setNewRecurrence('none')} />
-              <FilterChip label="Daily" active={newRecurrence === 'daily'} onPress={() => setNewRecurrence('daily')} />
-              <FilterChip label="Weekly" active={newRecurrence === 'weekly'} onPress={() => setNewRecurrence('weekly')} />
-              <FilterChip label="Monthly" active={newRecurrence === 'monthly'} onPress={() => setNewRecurrence('monthly')} />
-            </View>
-            <Field label="Reminder name" value={newTitle} onChangeText={setNewTitle} placeholder="Call Ramji" />
-            <Text style={styles.categoryLabel}>Category</Text>
-            <View style={styles.filterRow}>
-              <FilterChip label="General" active={newCategory === 'general'} onPress={() => setNewCategory('general')} />
-              <FilterChip label="EMI" active={newCategory === 'emi'} onPress={() => setNewCategory('emi')} />
-              <FilterChip label="Insurance" active={newCategory === 'insurance'} onPress={() => setNewCategory('insurance')} />
-              <FilterChip label="Utility bill" active={newCategory === 'utility'} onPress={() => setNewCategory('utility')} />
-            </View>
-            <Pressable onPress={() => setNewMode('text')}>
-              <Text style={styles.switchModeLink}>Describe it in words instead</Text>
-            </Pressable>
+            <Choices options={REPEATS} value={newRecurrence} onPick={setNewRecurrence} />
+            <FieldBox label="Reminder name" voice value={newTitle} onChangeText={setNewTitle} placeholder="Call Ramji" />
+            <CardNote>Category</CardNote>
           </>
         ) : (
           <>
-            <Field
+            <FieldBox
               label="Reminder"
+              voice
               value={text}
               onChangeText={setText}
               placeholder="Call Ramji tomorrow at 10:30"
               onSubmitEditing={createFromNaturalText}
               returnKeyType="done"
             />
-            <Text style={styles.categoryLabel}>Category (guessed from your words if you leave this)</Text>
-            <View style={styles.filterRow}>
-              <FilterChip label="General" active={newCategory === 'general'} onPress={() => setNewCategory('general')} />
-              <FilterChip label="EMI" active={newCategory === 'emi'} onPress={() => setNewCategory('emi')} />
-              <FilterChip label="Insurance" active={newCategory === 'insurance'} onPress={() => setNewCategory('insurance')} />
-              <FilterChip label="Utility bill" active={newCategory === 'utility'} onPress={() => setNewCategory('utility')} />
-            </View>
-            <Pressable onPress={() => setNewMode('clock')}>
-              <Text style={styles.switchModeLink}>Set an exact time instead</Text>
-            </Pressable>
+            <CardNote>Category (guessed from your words if you leave this)</CardNote>
           </>
         )}
-      </Dialog>
+        <Choices options={CATEGORIES} value={newCategory} onPick={setNewCategory} />
+      </FormCard>
     </View>
   );
 }
@@ -722,15 +715,6 @@ function WheelColumn({
   );
 }
 
-/** Segmented filter pill — dark/filled when selected, outlined otherwise. */
-function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={[styles.chip, active && styles.chipActive]}>
-      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 function ReminderRow({
   reminder,
   at,
@@ -817,23 +801,23 @@ function ReminderRow({
     }
   }
 
-  // Same popup "New reminder" uses — centred card over a dimmed backdrop,
+  // Same card "New reminder" uses, over a dimmed backdrop,
   // clock wheels, Once/Daily/Weekly/Monthly, name, category chips — rather
   // than the card expanding into an inline form; applies to every category
   // (General included), not just bills/EMI/insurance/utility.
   const editDialog = (
-    <Dialog
+    <FormCard
       visible={editing}
-      onClose={() => setEditing(false)}
+      icon="edit-2"
       title="Edit reminder"
-      actions={
-        <>
-          <Button title="Cancel" variant="ghost" size="small" onPress={() => setEditing(false)} disabled={busy} />
-          <Button title={busy ? 'Saving…' : 'Save'} size="small" onPress={save} disabled={busy} />
-        </>
-      }
+      subtitle="Change the time, repeat or name"
+      onClose={() => setEditing(false)}
+      onSubmit={save}
+      submitLabel={busy ? 'Saving…' : 'Save'}
+      submitIcon="check"
+      disabled={busy}
+      error={error}
     >
-      <ErrorNote message={error} />
       <View style={styles.wheelRow}>
         <WheelColumn data={HOURS} index={editHour} onChange={setEditHour} width={64} />
         <WheelColumn data={MINUTES} index={editMinute} onChange={setEditMinute} width={64} />
@@ -841,20 +825,10 @@ function ReminderRow({
         <View pointerEvents="none" style={[styles.wheelRule, { top: WHEEL_ITEM_HEIGHT }]} />
         <View pointerEvents="none" style={[styles.wheelRule, { top: WHEEL_ITEM_HEIGHT * 2 }]} />
       </View>
-      <View style={styles.filterRow}>
-        <FilterChip label="Once" active={editRecurrence === 'none'} onPress={() => setEditRecurrence('none')} />
-        <FilterChip label="Daily" active={editRecurrence === 'daily'} onPress={() => setEditRecurrence('daily')} />
-        <FilterChip label="Weekly" active={editRecurrence === 'weekly'} onPress={() => setEditRecurrence('weekly')} />
-        <FilterChip label="Monthly" active={editRecurrence === 'monthly'} onPress={() => setEditRecurrence('monthly')} />
-      </View>
-      <Field label="Reminder name" value={editTitle} onChangeText={setEditTitle} placeholder="Call Ramji" />
-      <Text style={styles.categoryLabel}>Category</Text>
-      <View style={styles.filterRow}>
-        <FilterChip label="General" active={editCategory === 'general'} onPress={() => setEditCategory('general')} />
-        <FilterChip label="EMI" active={editCategory === 'emi'} onPress={() => setEditCategory('emi')} />
-        <FilterChip label="Insurance" active={editCategory === 'insurance'} onPress={() => setEditCategory('insurance')} />
-        <FilterChip label="Utility bill" active={editCategory === 'utility'} onPress={() => setEditCategory('utility')} />
-      </View>
+      <Choices options={REPEATS} value={editRecurrence} onPick={setEditRecurrence} />
+      <FieldBox label="Reminder name" voice value={editTitle} onChangeText={setEditTitle} placeholder="Call Ramji" />
+      <CardNote>Category</CardNote>
+      <Choices options={CATEGORIES} value={editCategory} onPick={setEditCategory} />
       <View style={styles.escalationRow}>
         <View style={styles.escalationLabelBlock}>
           <Text style={styles.escalationLabel}>Call me</Text>
@@ -867,7 +841,7 @@ function ReminderRow({
           thumbColor={colors.surface}
         />
       </View>
-    </Dialog>
+    </FormCard>
   );
 
   const time = splitTime(at, false);
@@ -994,17 +968,6 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
     backgroundColor: colors.page,
   },
-  chip: {
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipActive: { backgroundColor: colors.text, borderColor: colors.text },
-  chipText: { ...type.small, fontWeight: '600', color: colors.textMuted },
-  chipTextActive: { color: colors.textOnDark },
   nextLabel: { ...type.small, color: colors.textMuted, textAlign: 'center', marginBottom: spacing.sm },
   wheelRow: {
     flexDirection: 'row',
@@ -1052,7 +1015,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
   },
   categoryTagText: { ...type.small, fontWeight: '700' },
-  categoryLabel: { ...type.small, fontWeight: '700', color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
   /** Floating "new reminder" action — same round-FAB convention used on
    *  Notes, WhatsApp, Calls and Documents, bottom-right above the tab bar. */
   fab: {
