@@ -211,23 +211,30 @@ export default function Reminders() {
       const at = new Date(reminder.scheduledAtUtc);
       if (Number.isNaN(at.getTime())) continue;
 
-      // A completed or cancelled reminder is history: show it once, as stored.
-      const dates =
-        reminder.status === 'scheduled'
-          ? expandSimpleRecurrence(at, reminder.recurrenceRule ?? 'none', windowStart, windowEnd)
-          : [at];
-
-      dates.forEach((date, index) => {
-        items.push({
-          kind: 'reminder',
-          id: `r:${entityId(reminder)}:${date.getTime()}`,
-          at: date,
-          reminder,
-          repeat: index > 0,
-          allDay: false,
-        });
+      // One card per reminder, however often it repeats: it shows the next time
+      // it is due. A completed or cancelled one is shown as stored.
+      const next =
+        reminder.status === 'scheduled' && at.getTime() <= now
+          ? expandSimpleRecurrence(at, reminder.recurrenceRule ?? 'none', new Date(now), windowEnd).find(
+              (date) => date.getTime() > now
+            )
+          : undefined;
+      const date = next ?? at;
+      items.push({
+        kind: 'reminder',
+        id: `r:${entityId(reminder)}:${date.getTime()}`,
+        at: date,
+        reminder,
+        repeat: false,
+        allDay: false,
       });
     }
+
+    // A reminder copied into Google Calendar comes back as an event of the same
+    // name and time: the reminder's own card is enough.
+    const reminderKeys = new Set(
+      items.map((i) => (i.kind === 'reminder' ? `${i.reminder.title}|${Math.floor(i.at.getTime() / 60_000)}` : ''))
+    );
 
     for (const event of data.data?.events ?? []) {
       if (event.status === 'cancelled') continue;
@@ -244,17 +251,17 @@ export default function Reminders() {
         .filter((d) => !Number.isNaN(d.getTime()));
 
       const dates = expandEventOccurrences(at, event.recurrenceRule, windowStart, windowEnd, exceptions);
-
-      dates.forEach((date, index) => {
-        items.push({
-          kind: 'event',
-          id: `e:${entityId(event)}:${date.getTime()}`,
-          at: date,
-          end: durationMs === null ? null : new Date(date.getTime() + durationMs),
-          event,
-          repeat: index > 0,
-          allDay,
-        });
+      // A repeating event is one card too: the one running or coming next.
+      const date = dates.find((d) => d.getTime() + (durationMs ?? 0) > now) ?? dates[dates.length - 1];
+      if (!date || reminderKeys.has(`${event.title}|${Math.floor(date.getTime() / 60_000)}`)) continue;
+      items.push({
+        kind: 'event',
+        id: `e:${entityId(event)}:${date.getTime()}`,
+        at: date,
+        end: durationMs === null ? null : new Date(date.getTime() + durationMs),
+        event,
+        repeat: false,
+        allDay,
       });
     }
 
