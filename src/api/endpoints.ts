@@ -154,6 +154,7 @@ export const tasks = {
 export const calls = {
   list: () => api.get<unknown>('/calls').then((d) => unwrapList<Call>(d, 'calls')),
   get: (id: string) => api.get<Call>(`/calls/${id}`),
+  remove: (id: string) => api.del<unknown>(`/calls/${encodeURIComponent(id)}`),
   transcript: (id: string) => api.get<Record<string, unknown>>(`/calls/${id}/transcript`),
   summary: (id: string) => api.get<Record<string, unknown>>(`/calls/${id}/summary`),
   summarize: (id: string) => api.post<Record<string, unknown>>(`/calls/${id}/summarize`),

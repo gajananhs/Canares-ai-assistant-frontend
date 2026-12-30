@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Text, TextInput } from '../../src/components/Text';
+import { DeleteBar, SelectBox, SelectionHeader, useSelection } from '../../src/components/Selection';
 import { NoteBody } from '../../src/components/NoteBody';
 import { Button, Empty, ErrorNote, Loading, PlusIcon, SegmentedToggle } from '../../src/components/ui';
 import { documents as documentsApi, notes as notesApi } from '../../src/api/endpoints';
@@ -142,8 +143,8 @@ export default function Notes() {
       headerTitle: () => (
         <SegmentedToggle
           options={[
-            { value: 'all', label: 'All' },
-            { value: 'pinned', label: 'Pinned' },
+            { value: 'all', label: 'All', icon: 'list' },
+            { value: 'pinned', label: 'Pinned', icon: 'thumbtack' },
           ]}
           value={noteFilter}
           onChange={setNoteFilter}
@@ -319,6 +320,13 @@ export default function Notes() {
     return [...pinned, ...rest];
   }, [notes, query, noteFilter, pinnedIds]);
 
+  const picks = useSelection({
+    ids: visible.map((n) => n.id),
+    remove: (id) => notesApi.remove(id),
+    reload,
+    onError: setError,
+  });
+
   if (loading) return <Loading label="Loading notes…" />;
 
   function card(note: Note) {
@@ -329,7 +337,12 @@ export default function Notes() {
     const preview = plainPreview(note.title.trim() ? text : text.trim().split('\n').slice(1).join('\n'));
     return (
       <View key={note.id} style={styles.noteCard}>
-        <Pressable accessibilityRole="button" onPress={() => startEdit(note)} style={styles.cardBody}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => (picks.active ? picks.toggle(note.id) : startEdit(note))}
+          onLongPress={() => picks.start(note.id)}
+          style={styles.cardBody}
+        >
           <Text style={[styles.rowTitle, styles.cardTitle]} numberOfLines={1}>
             {plainPreview(noteHeading(bare))}
           </Text>
@@ -348,15 +361,21 @@ export default function Notes() {
             </View>
           ) : null}
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={pinned ? 'Unpin note' : 'Pin note'}
-          hitSlop={10}
-          onPress={() => togglePin(note.id)}
-          style={styles.cardPin}
-        >
-          <MaterialCommunityIcons name={pinned ? 'pin' : 'pin-outline'} size={22} color={pinned ? colors.blue500 : colors.textMuted} />
-        </Pressable>
+        {picks.active ? (
+          <Pressable onPress={() => picks.toggle(note.id)} style={styles.cardPin} accessibilityRole="checkbox">
+            <SelectBox on={picks.has(note.id)} />
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={pinned ? 'Unpin note' : 'Pin note'}
+            hitSlop={10}
+            onPress={() => togglePin(note.id)}
+            style={styles.cardPin}
+          >
+            <MaterialCommunityIcons name={pinned ? 'pin' : 'pin-outline'} size={22} color={pinned ? colors.blue500 : colors.textMuted} />
+          </Pressable>
+        )}
       </View>
     );
   }
@@ -460,6 +479,7 @@ export default function Notes() {
 
   return (
     <View style={styles.root}>
+      {picks.active ? <SelectionHeader selection={picks} /> : null}
       <ScrollView
         style={styles.root}
         contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + 88 }]}
@@ -514,14 +534,18 @@ export default function Notes() {
         ) : null}
       </ScrollView>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="New note"
-        onPress={startNew}
-        style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
-      >
-        <PlusIcon size={22} color={colors.blue500} />
-      </Pressable>
+      {picks.active ? (
+        <DeleteBar selection={picks} />
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New note"
+          onPress={startNew}
+          style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
+        >
+          <PlusIcon size={22} color={colors.blue500} />
+        </Pressable>
+      )}
     </View>
   );
 }

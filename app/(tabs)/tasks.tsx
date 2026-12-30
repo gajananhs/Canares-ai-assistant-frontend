@@ -13,6 +13,7 @@ import {
   PlusIcon,
   useFabBottomOffset,
 } from '../../src/components/ui';
+import { DeleteBar, SelectBox, SelectionHeader, useSelection } from '../../src/components/Selection';
 import { Chips, FieldBox, FormCard } from '../../src/components/FormCard';
 import { friendlyError } from '../../src/lib/errors';
 import { parseLocalDateTime } from '../../src/lib/timeParse';
@@ -336,16 +337,39 @@ export default function Tasks() {
     return [...groups];
   }, [shown]);
 
+  const onScreen =
+    view === 'board'
+      ? shown.filter((t) => t.status === column)
+      : view === 'list'
+        ? shown
+        : timeline.flatMap(([, rows]) => rows);
+  const selection = useSelection({
+    ids: onScreen.map(taskId),
+    remove: (id) => tasksApi.remove(id),
+    reload,
+    onError: setError,
+  });
+  const press = (t: Task) => (selection.active ? selection.toggle(taskId(t)) : startEdit(t));
+
   if (loading) return <Loading label="Loading your tasks…" />;
 
   const card = (t: Task) => (
-    <TaskCard key={taskId(t)} task={t} subtasks={subtasksByParent.get(taskId(t)) ?? []} initial={initial} onPress={() => startEdit(t)} />
+    <TaskCard
+      key={taskId(t)}
+      task={t}
+      subtasks={subtasksByParent.get(taskId(t)) ?? []}
+      initial={initial}
+      onPress={() => press(t)}
+      onLongPress={() => selection.start(taskId(t))}
+      selected={selection.active ? selection.has(taskId(t)) : undefined}
+    />
   );
   const editingSubtasks = editing ? subtasksByParent.get(taskId(editing)) ?? [] : [];
   const boardTasks = shown.filter((t) => t.status === column);
 
   return (
     <View style={styles.root}>
+      {selection.active ? <SelectionHeader selection={selection} /> : null}
       <ScrollView
         contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 96 }]}
         keyboardShouldPersistTaps="handled"
@@ -374,7 +398,10 @@ export default function Tasks() {
                 key={v.value}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
-                onPress={() => setView(v.value)}
+                onPress={() => {
+                  selection.cancel();
+                  setView(v.value);
+                }}
                 style={[styles.viewTab, on && styles.viewTabOn]}
               >
                 <Feather name={v.icon} size={17} color={on ? INK : MUTED} />
@@ -396,7 +423,10 @@ export default function Tasks() {
                     key={c.status}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
-                    onPress={() => setColumn(c.status)}
+                    onPress={() => {
+                      selection.cancel();
+                      setColumn(c.status);
+                    }}
                     style={[styles.column, on && styles.columnOn]}
                   >
                     {on ? <View style={styles.columnDot} /> : null}
@@ -417,8 +447,17 @@ export default function Tasks() {
               const done = t.status === 'completed';
               const due = dueLabel(t.dueAtUtc);
               return (
-                <Pressable key={taskId(t)} onPress={() => startEdit(t)} style={styles.row}>
-                  <Tick done={done} busy={busyIds.has(taskId(t))} onPress={() => void toggleComplete(t)} />
+                <Pressable
+                  key={taskId(t)}
+                  onPress={() => press(t)}
+                  onLongPress={() => selection.start(taskId(t))}
+                  style={styles.row}
+                >
+                  {selection.active ? (
+                    <SelectBox on={selection.has(taskId(t))} />
+                  ) : (
+                    <Tick done={done} busy={busyIds.has(taskId(t))} onPress={() => void toggleComplete(t)} />
+                  )}
                   <Text style={[styles.rowTitle, done && styles.rowTitleDone]} numberOfLines={1}>
                     {t.title}
                   </Text>
@@ -439,14 +478,18 @@ export default function Tasks() {
           : null}
       </ScrollView>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="New task"
-        onPress={() => openNew(null)}
-        style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
-      >
-        <PlusIcon size={22} color={colors.blue500} />
-      </Pressable>
+      {selection.active ? (
+        <DeleteBar selection={selection} />
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="New task"
+          onPress={() => openNew(null)}
+          style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
+        >
+          <PlusIcon size={22} color={colors.blue500} />
+        </Pressable>
+      )}
 
       <FormCard
         visible={newOpen}
@@ -540,14 +583,35 @@ function Tick({ done, busy, onPress }: { done: boolean; busy: boolean; onPress: 
   );
 }
 
-function TaskCard({ task, subtasks, initial, onPress }: { task: Task; subtasks: Task[]; initial: string; onPress: () => void }) {
+function TaskCard({
+  task,
+  subtasks,
+  initial,
+  onPress,
+  onLongPress,
+  selected,
+}: {
+  task: Task;
+  subtasks: Task[];
+  initial: string;
+  onPress: () => void;
+  onLongPress: () => void;
+  /** Set only while picking cards to delete. */
+  selected?: boolean;
+}) {
   const priority = PRIORITY[task.priority];
   const finished = subtasks.filter((s) => s.status === 'completed').length;
   const due = dueLabel(task.dueAtUtc);
   const late = isOverdue(task);
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+    >
       <View style={styles.between}>
+        {selected === undefined ? null : <SelectBox on={selected} />}
         <Text style={styles.number}>#TSK-{taskId(task).slice(-4).toUpperCase()}</Text>
         <View style={[styles.pill, { backgroundColor: priority.bg }]}>
           <Text style={[styles.pillText, { color: priority.fg }]}>{priority.label}</Text>

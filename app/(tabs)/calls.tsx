@@ -37,6 +37,7 @@ import {
   WhatsAppIcon,
 } from '../../src/components/ui';
 import { CallsMessages, messageStyles, RoundButton } from '../../src/components/CallsMessages';
+import { DeleteBar, SelectBox, SelectionHeader, useSelection } from '../../src/components/Selection';
 import { CircleGroups } from '../../src/components/CircleGroups';
 import { CallDetailCard, CallExtras } from '../../src/components/CallDetailCard';
 import { useApi } from '../../src/lib/useApi';
@@ -260,6 +261,7 @@ export default function Calls() {
   const [dialNumber, setDialNumber] = useState('');
   const [placingCall, setPlacingCall] = useState<string | null>(null); // number currently being dialled, or null
   const [callError, setCallError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   // The call waiting for "What would you like to say?" before it is placed.
   const [callDraft, setCallDraft] = useState<{ to: string; contactId?: string } | null>(null);
   const [callMessage, setCallMessage] = useState('');
@@ -280,6 +282,7 @@ export default function Calls() {
   const [chatOpen, setChatOpen] = useState(false);
 
   const navigation = useNavigation();
+  const cancelSelection = useRef<() => void>(() => undefined);
   // Calls this phone reported as declined or missed, loaded when asked for.
   const phoneCalls = useApi<PersonalCallStatus | null>(
     async () => (filter === 'declined' ? personalCalls.status() : null),
@@ -310,6 +313,8 @@ export default function Calls() {
           ]}
           value={tab}
           onChange={(next) => {
+            cancelSelection.current();
+            setDeleteError(null);
             setQuery('');
             setSearchOpen(false);
             setTab(next);
@@ -680,7 +685,6 @@ export default function Calls() {
     }
   }
 
-  if (data.loading) return <Loading label="Loading calls…" />;
 
   const callLog: Call[] = data.data?.calls ?? [];
   const contacts: Contact[] = data.data?.contacts ?? [];
@@ -711,6 +715,16 @@ export default function Calls() {
     return matches(number, contactNameFor(number, contacts));
   });
   const visibleContacts = contacts.filter((contact) => matches(contact.name, contact.phoneNumber));
+  const selection = useSelection({
+    ids: visibleCalls.map(entityId),
+    remove: (id) => callsApi.remove(id),
+    reload: () => data.reload({ silent: true }),
+    onError: setDeleteError,
+  });
+  cancelSelection.current = selection.cancel;
+  const picking = selection.active && tab === 'calls' && filter !== 'declined';
+
+  if (data.loading) return <Loading label="Loading calls…" />;
   const phoneEvents = (phoneCalls.data?.recentEvents ?? []).filter((event) => {
     if (event.type !== 'declined' && event.type !== 'missed') return false;
     const number = event.phoneNumber ?? '';
@@ -743,6 +757,7 @@ export default function Calls() {
         <CallsMessages contacts={data.data?.contacts ?? []} maxWidth={contentWidth} onThreadChange={setChatOpen} />
       ) : (
       <View style={styles.body}>
+        {picking ? <SelectionHeader selection={selection} /> : null}
         <ScrollView
           ref={scrollRef}
           style={styles.root}
@@ -778,7 +793,7 @@ export default function Calls() {
               returnKeyType="search"
             />
           ) : null}
-          <ErrorNote message={data.error} />
+          <ErrorNote message={data.error ?? deleteError} />
 
           {tab === 'calls' && filter === 'declined' ? (
             <>
@@ -839,7 +854,8 @@ export default function Calls() {
                     key={entityId(call) || String(i)}
                     accessibilityRole="button"
                     accessibilityLabel={`Call details, ${hasName ? name : number}`}
-                    onPress={() => setDetailCall(call)}
+                    onPress={() => (picking ? selection.toggle(entityId(call)) : setDetailCall(call))}
+                    onLongPress={() => selection.start(entityId(call))}
                     style={({ pressed }) => [styles.callRow, pressed && styles.rowPressed]}
                   >
                     <View style={[styles.callArrow, compact && styles.callArrowSmall]}>
@@ -858,9 +874,13 @@ export default function Calls() {
                       {/* Indicator only, not a separate control: it does the same thing as
                           tapping the row, and react-native-web renders a role="button" as a
                           real <button> — one nested inside the row's own is invalid HTML. */}
-                      <View style={[styles.infoButton, compact && styles.infoButtonSmall]}>
-                        <Text style={[styles.infoButtonGlyph, compact && styles.infoButtonGlyphSmall]}>i</Text>
-                      </View>
+                      {picking ? (
+                        <SelectBox on={selection.has(entityId(call))} />
+                      ) : (
+                        <View style={[styles.infoButton, compact && styles.infoButtonSmall]}>
+                          <Text style={[styles.infoButtonGlyph, compact && styles.infoButtonGlyphSmall]}>i</Text>
+                        </View>
+                      )}
                     </View>
                   </Pressable>
                 );
@@ -950,7 +970,8 @@ export default function Calls() {
           </Pressable>
         ) : null}
 
-        {tab === 'calls' ? (
+        {picking ? <DeleteBar selection={selection} /> : null}
+        {tab === 'calls' && !picking ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Dial a number"
