@@ -214,10 +214,8 @@ function dayKeyFor(d: Date): string {
 }
 
 /**
- * Starts a thread with someone who has never written in. WhatsApp forbids
- * free text to a cold number, so the only way in is an approved template —
- * every new WhatsApp Business account has `hello_world` approved already,
- * which is what makes this usable before any template of your own is live.
+ * Sends a reminder to any number. WhatsApp forbids free text to someone who has
+ * not written in, so the server puts the words into the approved reminder template.
  */
 function StartConversation({
   open,
@@ -229,35 +227,31 @@ function StartConversation({
   onStarted: (phone: string) => void;
 }) {
   const [phone, setPhone] = useState('');
-  const [template, setTemplate] = useState('hello_world');
-  const [language, setLanguage] = useState('en_US');
+  const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
 
-  // The Cloud API wants digits only, with the country code and no plus.
+  // Digits only, with the country code and no plus.
   const digits = phone.replace(/\D/g, '');
-  const valid = digits.length >= 8 && digits.length <= 15 && template.trim().length > 0;
+  const valid = digits.length >= 8 && digits.length <= 15 && message.trim().length > 0;
 
   const start = useCallback(async () => {
     setBusy(true);
     setError(null);
     setSent(null);
     try {
-      await whatsapp.send({
-        to: digits,
-        templateName: template.trim(),
-        languageCode: language.trim() || 'en_US',
-      });
+      await whatsapp.send({ to: digits, reminder: message.trim() });
       setSent(digits);
       setPhone('');
+      setMessage('');
       onStarted(digits);
     } catch (err) {
-      setError(friendlyError(err, 'WhatsApp did not accept the template.'));
+      setError(friendlyError(err, 'WhatsApp did not accept the reminder.'));
     } finally {
       setBusy(false);
     }
-  }, [digits, template, language, onStarted]);
+  }, [digits, message, onStarted]);
 
   function close() {
     onClose();
@@ -268,11 +262,11 @@ function StartConversation({
     <FormCard
       visible={open}
       icon="message-circle"
-      title="Start a conversation"
-      subtitle="Send an approved template first"
+      title="Send a reminder"
+      subtitle="Uses your approved reminder template"
       onClose={close}
       onSubmit={start}
-      submitLabel={busy ? 'Sending…' : 'Send template'}
+      submitLabel={busy ? 'Sending…' : 'Send reminder'}
       submitIcon="send"
       disabled={!valid || busy}
       error={error}
@@ -285,12 +279,8 @@ function StartConversation({
         keyboardType="phone-pad"
         autoCapitalize="none"
       />
-      <FieldBox label="Approved template name" value={template} onChangeText={setTemplate} placeholder="hello_world" autoCapitalize="none" />
-      <FieldBox label="Language code" value={language} onChangeText={setLanguage} placeholder="en_US" autoCapitalize="none" />
-      <CardNote>
-        Templates must be approved in Meta first. hello_world is approved on every new account, so it is the one to test with.
-      </CardNote>
-      {sent ? <CardNote>Template sent to +{sent}. Once they reply you can send free text.</CardNote> : null}
+      <FieldBox label="Reminder" value={message} onChangeText={setMessage} placeholder="Payment due on Friday" />
+      {sent ? <CardNote>Reminder sent to +{sent}.</CardNote> : null}
     </FormCard>
   );
 }
@@ -542,7 +532,7 @@ export default function Whatsapp() {
       ) : status?.configured ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Start a conversation"
+          accessibilityLabel="Send a reminder"
           onPress={() => setStartOpen(true)}
           style={({ pressed }) => [styles.fab, { bottom: spacing.lg }, pressed && styles.fabPressed]}
         >

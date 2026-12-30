@@ -405,7 +405,7 @@ export const whatsapp = {
     api.get<{ conversation: WhatsappConversation; messages: WhatsappMessage[] }>(
       `/whatsapp/conversations/${encodeURIComponent(phone)}/messages`
     ),
-  send: (input: { to: string; body?: string; templateName?: string; languageCode?: string }) =>
+  send: (input: { to: string; body?: string; templateName?: string; languageCode?: string; reminder?: string }) =>
     api.post<{ message: WhatsappMessage }>('/whatsapp/send', input),
   /** Removes a chat and its messages from the app (not from the other phone). */
   remove: (phone: string) => api.del<{ deleted: boolean }>(`/whatsapp/conversations/${encodeURIComponent(phone)}`),
