@@ -451,11 +451,6 @@ export default function TabsLayout() {
         name="planner"
         options={{
           title: 'Planner',
-          headerLeft: () => (
-            <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: '700', color: colors.text }}>
-              Planner
-            </Text>
-          ),
           tabBarIcon: ({ color, focused }) => <TabIcon glyph="◰" color={color} focused={focused} />,
           // Android app: reachable from the More tab's Productivity group.
           href: Platform.OS !== 'web' ? null : undefined,

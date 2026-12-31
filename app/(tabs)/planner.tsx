@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type TextInputProps } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useNavigation } from 'expo-router';
 import { planner } from '../../src/api/endpoints';
 import type { PlanCycle, PlanDay, PlanGoal, PlanItem, PlanMonth, PlanPage, PlanWeek } from '../../src/api/types';
 import { Text, TextInput } from '../../src/components/Text';
@@ -441,6 +441,29 @@ export default function Planner() {
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
+  // The view switch sits in the header, as on Calls and Notes.
+  const navigation = useNavigation();
+  const flushRef = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerTitle: () => (
+        <SegmentedToggle<View_>
+          options={[
+            { value: 'day', label: 'Day' },
+            { value: 'week', label: 'Week' },
+            { value: 'month', label: 'Month' },
+            { value: 'goals', label: 'Goals' },
+          ]}
+          value={view}
+          onChange={(next) => {
+            flushRef.current();
+            setView(next);
+          }}
+        />
+      ),
+    });
+  }, [navigation, view]);
+
   /** Pages changed but not yet saved, one per page, so typing sends one request. */
   const pending = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => Promise<unknown> }>());
   const sending = useRef(Promise.resolve());
@@ -462,6 +485,7 @@ export default function Planner() {
     for (const key of [...pending.current.keys()]) send(key);
     return sending.current;
   }, [send]);
+  flushRef.current = () => void flush();
   const later = (key: string, run: () => Promise<unknown>) => {
     const old = pending.current.get(key);
     if (old) clearTimeout(old.timer);
@@ -533,19 +557,9 @@ export default function Planner() {
   return (
     <View style={styles.root}>
       <View style={[styles.head, { maxWidth: contentWidth }]}>
-        <SegmentedToggle<View_>
-          options={[
-            { value: 'day', label: 'Day' },
-            { value: 'week', label: 'Week' },
-            { value: 'month', label: 'Month' },
-            { value: 'goals', label: 'Goals' },
-          ]}
-          value={view}
-          onChange={(next) => {
-            void flush();
-            setView(next);
-          }}
-        />
+        <Text accessibilityRole="header" style={styles.screenTitle}>
+          Planner
+        </Text>
         {view !== 'goals' ? (
           <View style={styles.nav}>
             <Pressable accessibilityRole="button" accessibilityLabel="Previous" onPress={() => step(-1)} hitSlop={10}>
@@ -603,6 +617,7 @@ export default function Planner() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   head: { width: '100%', alignSelf: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, alignItems: 'center', gap: spacing.sm },
+  screenTitle: { alignSelf: 'flex-start', fontSize: 20, fontWeight: '700', color: colors.text },
   nav: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', justifyContent: 'space-between' },
   navMiddle: { alignItems: 'center' },
   heading: { fontSize: 16, fontWeight: '700', color: colors.text },
