@@ -573,15 +573,35 @@ function CircleIcon({ size = 21, color = colors.text, filled = false, thin = fal
   );
 }
 
-/** Three dots in a row, for the More tab — drawn so it does not depend on
- *  which symbol font a phone happens to have. */
+/** Four squares, the first a little bigger, for the More tab — drawn so it does
+ *  not depend on which symbol font a phone happens to have. */
 export function MoreIcon({ size = 22, color = colors.text }: { size?: number; color?: string }) {
-  const dot = Math.max(3, size * 0.19);
+  // Four squares in a grid, the first one a little bigger than the rest.
+  const gap = size * 0.1;
+  const big = size * 0.5;
+  const small = size * 0.36;
+  const square = (side: number) => ({ width: side, height: side, borderRadius: side * 0.22, backgroundColor: color });
+  // Each row and column is as wide as the big square or a small one, so the
+  // squares facing each other across the gap stay centred on one another.
+  const cell = (width: number, height: number) => ({ width, height, alignItems: 'center' as const, justifyContent: 'center' as const });
   return (
-    <View style={{ width: size, height: size, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: dot * 0.75 }}>
-      {[0, 1, 2].map((i) => (
-        <View key={i} style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
-      ))}
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', gap }}>
+      <View style={{ flexDirection: 'row', gap }}>
+        <View style={cell(big, big)}>
+          <View style={square(big)} />
+        </View>
+        <View style={cell(small, big)}>
+          <View style={square(small)} />
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap }}>
+        <View style={cell(big, small)}>
+          <View style={square(small)} />
+        </View>
+        <View style={cell(small, small)}>
+          <View style={square(small)} />
+        </View>
+      </View>
     </View>
   );
 }
