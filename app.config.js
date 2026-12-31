@@ -162,7 +162,7 @@ export default {
       typedRoutes: true,
     },
     icon: './assets/icon.png',
-    owner: 'losthope',
+    owner: 'lostangela',
     extra: {
       router: {
         asyncRoutes: {
@@ -170,7 +170,7 @@ export default {
         },
       },
       eas: {
-        projectId: 'c873598d-86d5-4542-aaf5-cbb9a59ae69b',
+        projectId: 'c2655998-3542-4665-a4a4-647f01d9b1e7',
       },
     },
   },
