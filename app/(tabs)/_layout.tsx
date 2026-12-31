@@ -478,10 +478,10 @@ export default function TabsLayout() {
         name="settings"
         options={{
           title: 'Settings',
-          headerLeft: () => (
-            <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: '700', color: colors.text }}>
-              Settings
-            </Text>
+          headerTitle: () => (
+            <View accessibilityRole="header" accessibilityLabel="Settings">
+              <NavIcon glyph="⚙" size={25} color={colors.text} filled />
+            </View>
           ),
           tabBarIcon: ({ color, focused }) => <TabIcon glyph="⚙" color={color} focused={focused} />,
           href: Platform.OS !== 'web' ? null : undefined,
