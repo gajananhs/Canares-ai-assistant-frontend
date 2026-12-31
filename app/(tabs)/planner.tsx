@@ -56,11 +56,27 @@ function Line({ label, style, ...props }: TextInputProps & { label: string }) {
   );
 }
 
-function Title({ children, right }: { children: string; right?: React.ReactNode }) {
+/** Each part of a page has its own colour, so the eye finds it at once. */
+const TONES = {
+  blue: { ink: '#2F5FD0', soft: '#E9F0FF' },
+  green: { ink: '#157A55', soft: '#E3F6EE' },
+  amber: { ink: '#9A6400', soft: '#FBF0D8' },
+  violet: { ink: '#5B45C2', soft: '#EFEBFF' },
+  rose: { ink: '#B13642', soft: '#FCE8EA' },
+  teal: { ink: '#0E7490', soft: '#E0F4F8' },
+};
+
+function Section({ title, icon, tone, right, children }: { title: string; icon: keyof typeof Feather.glyphMap; tone: keyof typeof TONES; right?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <View style={styles.titleRow}>
-      <Text style={styles.title}>{children}</Text>
-      {right}
+    <View style={styles.card}>
+      <View style={styles.cardHead}>
+        <View style={[styles.badge, { backgroundColor: TONES[tone].soft }]}>
+          <Feather name={icon} size={18} color={TONES[tone].ink} />
+        </View>
+        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+        {right}
+      </View>
+      {children}
     </View>
   );
 }
@@ -75,7 +91,7 @@ function Tick({ on, label, onPress, square }: { on: boolean; label: string; onPr
       hitSlop={8}
       style={[styles.tick, square && styles.square, on && styles.tickOn]}
     >
-      {on ? <Feather name="check" size={11} color={colors.surface} /> : null}
+      {on ? <Feather name="check" size={13} color={colors.surface} /> : null}
     </Pressable>
   );
 }
@@ -123,24 +139,26 @@ function DayPage({ day, date, carry, menu, set }: { day: PlanDay; date: string; 
         ))}
       </View>
 
-      <Title>Morning thoughts</Title>
+      <Section title="Morning thoughts" icon="sun" tone="amber">
       <Line label="Morning thoughts" multiline value={day.morning} onChangeText={(morning) => change({ morning })} placeholder="How are you feeling? What is today's focus?" />
 
-      <Title>Hourly schedule</Title>
+      </Section>
+      <Section title="Hourly schedule" icon="clock" tone="blue">
       {HOURS.map((hour, i) => (
         <View key={hour} style={styles.row}>
-          <Text style={styles.hour}>{hour}</Text>
+          <Text style={[styles.hour, day.schedule[i] ? styles.hourOn : null]}>{hour}</Text>
           <Line label={hour} style={styles.grow} maxLength={300} value={day.schedule[i] ?? ''} onChangeText={(t) => change({ schedule: put(day.schedule, i, t, 16, empty) })} />
         </View>
       ))}
 
-      <Title>Today&rsquo;s to-do list</Title>
+      </Section>
+      <Section title="Today’s to-do list" icon="check-square" tone="green">
       {pending.length ? (
         <Button title={`Bring over ${pending.length} unfinished from yesterday`} variant="link" onPress={() => change({ todos: [...day.todos, ...pending] })} />
       ) : null}
       {(['work', 'personal'] as const).map((list) => (
         <View key={list}>
-          <Text style={styles.sub}>{list === 'work' ? 'Work' : 'Personal'}</Text>
+          <Text style={[styles.sub, { color: TONES[list === 'work' ? 'blue' : 'green'].ink }]}>{list === 'work' ? 'Work' : 'Personal'}</Text>
           <Checklist
             label={`${list} to-do`}
             items={day.todos.filter((t) => t.list === list)}
@@ -150,14 +168,18 @@ function DayPage({ day, date, carry, menu, set }: { day: PlanDay; date: string; 
         </View>
       ))}
 
-      <Title>Calls</Title>
+      </Section>
+      <Section title="Calls" icon="phone" tone="teal">
       <Checklist label="Call" items={day.calls} make={plain} onChange={(calls) => change({ calls })} />
-      <Title>Emails</Title>
+      </Section>
+      <Section title="Emails" icon="mail" tone="violet">
       <Checklist label="Email" items={day.emails} make={plain} onChange={(emails) => change({ emails })} />
-      <Title>Appointments</Title>
+      </Section>
+      <Section title="Appointments" icon="calendar" tone="rose">
       <Checklist label="Appointment" items={day.appointments} make={plain} onChange={(appointments) => change({ appointments })} />
 
-      <Title>Meals</Title>
+      </Section>
+      <Section title="Meals" icon="coffee" tone="amber">
       {(['breakfast', 'lunch', 'dinner'] as const).map((meal) => (
         <View key={meal} style={styles.row}>
           <Text style={styles.hour}>{meal[0].toUpperCase() + meal.slice(1)}</Text>
@@ -169,15 +191,17 @@ function DayPage({ day, date, carry, menu, set }: { day: PlanDay; date: string; 
         <Text style={styles.hour}>Water</Text>
         {[1, 2, 3, 4, 5, 6].map((n) => (
           <Pressable key={n} accessibilityRole="button" accessibilityLabel={`${n} glasses of water`} hitSlop={4} onPress={() => change({ water: day.water === n ? n - 1 : n })} style={styles.drop}>
-            <Feather name="droplet" size={20} color={n <= day.water ? colors.blue500 : colors.border} />
+            <Feather name="droplet" size={26} color={n <= day.water ? colors.blue500 : colors.border} />
           </Pressable>
         ))}
       </View>
 
-      <Title>Notes</Title>
+      </Section>
+      <Section title="Notes" icon="edit-3" tone="blue">
       <Line label="Notes" multiline style={styles.tall} value={day.notes} onChangeText={(notes) => change({ notes })} />
 
-      <Title>Rate your day</Title>
+      </Section>
+      <Section title="Rate your day" icon="star" tone="violet">
       <View style={styles.chips}>
         {(['ok', 'good', 'awesome'] as const).map((r) => (
           <Pressable key={r} accessibilityRole="button" accessibilityState={{ selected: day.rating === r }} onPress={() => change({ rating: day.rating === r ? '' : r })} style={[styles.chip, day.rating === r && styles.chipOn]}>
@@ -186,7 +210,8 @@ function DayPage({ day, date, carry, menu, set }: { day: PlanDay; date: string; 
         ))}
       </View>
 
-      <Title>For a better tomorrow</Title>
+      </Section>
+      <Section title="For a better tomorrow" icon="moon" tone="teal">
       <Line label="For a better tomorrow" multiline value={day.tomorrow} onChangeText={(tomorrow) => change({ tomorrow })} placeholder="What are you looking forward to?" />
       {([['exercise', 'Exercise'], ['relaxation', 'Guilt-free relaxation'], ['meditation', 'Meditation']] as const).map(([key, name]) => (
         <View key={key} style={styles.row}>
@@ -194,6 +219,7 @@ function DayPage({ day, date, carry, menu, set }: { day: PlanDay; date: string; 
           <Text style={styles.text}>{name}</Text>
         </View>
       ))}
+      </Section>
     </>
   );
 }
@@ -213,7 +239,7 @@ function WeekPage({ week, weekStart, set }: { week: PlanWeek; weekStart: string;
   );
   return (
     <>
-      <Title>Weekly overview</Title>
+      <Section title="Weekly overview" icon="calendar" tone="blue">
       {WEEKDAYS.map((name, i) => (
         <View key={name} style={styles.row}>
           <Text style={styles.hour}>{name} {utc(addDays(weekStart, i)).getUTCDate()}</Text>
@@ -221,7 +247,8 @@ function WeekPage({ week, weekStart, set }: { week: PlanWeek; weekStart: string;
         </View>
       ))}
 
-      <Title>Top 3 goals</Title>
+      </Section>
+      <Section title="Top 3 goals" icon="target" tone="rose">
       {[0, 1, 2].map((i) => (
         <View key={i} style={styles.row}>
           <Text style={styles.number}>{i + 1}.</Text>
@@ -229,10 +256,12 @@ function WeekPage({ week, weekStart, set }: { week: PlanWeek; weekStart: string;
         </View>
       ))}
 
-      <Title>Important to-do list</Title>
+      </Section>
+      <Section title="Important to-do list" icon="check-square" tone="green">
       <Checklist label="To-do" items={week.todos} make={plain} onChange={(todos) => change({ todos })} />
 
-      <Title>Habit and exercise tracker</Title>
+      </Section>
+      <Section title="Habit and exercise tracker" icon="repeat" tone="violet">
       {[0, 1, 2, 3, 4, 5].map((i) => {
         const row = week.habits[i] ?? habit();
         const save = (next: typeof row) => change({ habits: put(week.habits, i, next, 6, habit) });
@@ -255,7 +284,8 @@ function WeekPage({ week, weekStart, set }: { week: PlanWeek; weekStart: string;
         );
       })}
 
-      <Title>On the menu this week</Title>
+      </Section>
+      <Section title="On the menu this week" icon="coffee" tone="amber">
       {WEEKDAYS.map((name, i) => {
         const row = week.menu[i] ?? meals();
         return (
@@ -268,13 +298,16 @@ function WeekPage({ week, weekStart, set }: { week: PlanWeek; weekStart: string;
         );
       })}
 
-      <Title>Market list</Title>
+      </Section>
+      <Section title="Market list" icon="shopping-bag" tone="teal">
       <Checklist label="Market item" items={week.market} make={plain} onChange={(market) => change({ market })} />
 
-      <Title>Looking forward to this week</Title>
+      </Section>
+      <Section title="Looking forward to this week" icon="sun" tone="amber">
       <Line label="Looking forward to" multiline value={week.lookingForward} onChangeText={(lookingForward) => change({ lookingForward })} />
 
-      <Title right={<Text style={styles.total}>Total ₹{total.toLocaleString('en-IN')}</Text>}>Expense tracker</Title>
+      </Section>
+      <Section title="Expense tracker" icon="credit-card" tone="green" right={<Text style={styles.total}>Total ₹{total.toLocaleString('en-IN')}</Text>}>
       {letters}
       {[0, 1, 2, 3, 4].map((i) => {
         const row = week.expenses[i] ?? expense();
@@ -293,6 +326,7 @@ function WeekPage({ week, weekStart, set }: { week: PlanWeek; weekStart: string;
           </View>
         );
       })}
+      </Section>
     </>
   );
 }
@@ -323,14 +357,18 @@ function MonthPage({ page, month, date, set }: { page: PlanMonth; month: string;
           ))}
         </View>
       ))}
-      <Title>{show(`${month}-${String(chosen).padStart(2, '0')}`, { weekday: 'long', day: 'numeric', month: 'long' })}</Title>
+      <Section title={show(`${month}-${String(chosen).padStart(2, '0')}`, { weekday: 'long', day: 'numeric', month: 'long' })} icon="calendar" tone="blue">
       <Line label="Plan for the chosen day" multiline maxLength={300} value={page.dates[chosen] ?? ''} onChangeText={(t) => change({ dates: { ...page.dates, [chosen]: t } })} />
-      <Title>Things to-do</Title>
+      </Section>
+      <Section title="Things to-do" icon="check-square" tone="green">
       <Line label="Things to-do" multiline value={page.todo} onChangeText={(todo) => change({ todo })} />
-      <Title>Most important</Title>
+      </Section>
+      <Section title="Most important" icon="flag" tone="rose">
       <Line label="Most important" multiline value={page.important} onChangeText={(important) => change({ important })} />
-      <Title>Side notes</Title>
+      </Section>
+      <Section title="Side notes" icon="edit-3" tone="violet">
       <Line label="Side notes" multiline style={styles.tall} value={page.side} onChangeText={(side) => change({ side })} />
+      </Section>
     </>
   );
 }
@@ -350,7 +388,7 @@ function GoalsPage({ cycle, areas, filled, date, set, open }: { cycle: PlanCycle
   const written = new Set(filled);
   return (
     <>
-      <Title right={<Text style={styles.total}>{filled.length} of {CYCLE_DAYS} days written</Text>}>90 days</Title>
+      <Section title="90 days" icon="grid" tone="blue" right={<Text style={styles.total}>{filled.length} of {CYCLE_DAYS} days written</Text>}>
       <View style={styles.map}>
         {Array.from({ length: CYCLE_DAYS }, (_, i) => {
           const day = addDays(cycle.startDate, i);
@@ -366,10 +404,12 @@ function GoalsPage({ cycle, areas, filled, date, set, open }: { cycle: PlanCycle
         {cycle.startDate !== date ? <Button title={`Start on ${show(date, { day: 'numeric', month: 'short' })} instead`} variant="link" onPress={() => change({ startDate: date })} /> : null}
       </View>
 
-      <Title>My statement</Title>
+      </Section>
+      <Section title="My statement" icon="message-circle" tone="violet">
       <Line label="My statement" multiline style={styles.tall} value={cycle.statement} onChangeText={(statement) => change({ statement })} placeholder="Who you are and what you are working towards" />
 
-      <Title>Mind map: dreams, goals and ideas</Title>
+      </Section>
+      <Section title="Mind map: dreams, goals and ideas" icon="share-2" tone="teal">
       <View style={styles.chips}>
         {cycle.ideas.map((text, i) => (
           <View key={`${i}-${text}`} style={styles.chip}>
@@ -389,12 +429,12 @@ function GoalsPage({ cycle, areas, filled, date, set, open }: { cycle: PlanCycle
       </View>
       <Line label="New idea" value={idea} maxLength={200} onChangeText={setIdea} onSubmitEditing={addIdea} onBlur={addIdea} placeholder="Write an idea. Tap one to make it a goal." />
 
+      </Section>
       {[0, 1, 2].map((i) => {
         const goal = cycle.goals[i] ?? noGoal();
         const save = (patch: Partial<PlanGoal>) => change({ goals: put(cycle.goals, i, { ...goal, ...patch }, 3, noGoal) });
         return (
-          <View key={i}>
-            <Title>{`Goal ${i + 1}`}</Title>
+          <Section key={i} title={`Goal ${i + 1}`} icon="target" tone="rose">
             <Line label={`Goal ${i + 1} what and why`} multiline value={goal.why} onChangeText={(why) => save({ why })} placeholder="What and why" />
             <Line label="Achieve by" value={goal.achieveBy} maxLength={40} onChangeText={(achieveBy) => save({ achieveBy })} placeholder="Achieve by (date)" />
             <Text style={styles.sub}>In the next week</Text>
@@ -403,29 +443,29 @@ function GoalsPage({ cycle, areas, filled, date, set, open }: { cycle: PlanCycle
             <Line label="In the next month" multiline value={goal.month} onChangeText={(month) => save({ month })} />
             <Line label="In the next, how long" value={goal.nextLabel} maxLength={60} onChangeText={(nextLabel) => save({ nextLabel })} placeholder="In the next … (e.g. 6 months)" style={styles.subInput} />
             <Line label="Further out" multiline value={goal.next} onChangeText={(next) => save({ next })} />
-          </View>
+          </Section>
         );
       })}
 
       {rows.map((row) => (
-        <View key={row.area}>
-          <Title>{row.area}</Title>
+        <Section key={row.area} title={row.area} icon="compass" tone="green">
           {([['short', 'Short term'], ['mid', 'Mid term'], ['long', 'Long term']] as const).map(([key, name]) => (
             <View key={key} style={styles.row}>
               <Text style={styles.hour}>{name}</Text>
               <Line label={`${row.area} ${name}`} style={styles.grow} multiline value={row[key]} onChangeText={(t) => change({ areas: rows.map((r) => (r.area === row.area ? { ...r, [key]: t } : r)) })} />
             </View>
           ))}
-        </View>
+        </Section>
       ))}
 
-      <Title>Reflect every four weeks</Title>
+      <Section title="Reflect every four weeks" icon="refresh-cw" tone="amber">
       {[0, 1, 2].map((i) => (
         <View key={i}>
           <Text style={styles.sub}>Week {(i + 1) * 4}, {show(addDays(cycle.startDate, (i + 1) * 28 - 1), { day: 'numeric', month: 'short' })}</Text>
           <Line label={`Reflection after week ${(i + 1) * 4}`} multiline value={cycle.checkins[i] ?? ''} onChangeText={(t) => change({ checkins: put(cycle.checkins, i, t, 3, empty) })} />
         </View>
       ))}
+      </Section>
     </>
   );
 }
@@ -617,52 +657,56 @@ export default function Planner() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   head: { width: '100%', alignSelf: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, alignItems: 'center', gap: spacing.sm },
-  screenTitle: { alignSelf: 'flex-start', fontSize: 20, fontWeight: '700', color: colors.text },
+  screenTitle: { alignSelf: 'flex-start', fontSize: 26, fontWeight: '700', color: colors.text },
+  card: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 14, marginTop: 14 },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  badge: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  hourOn: { color: colors.blue500, fontWeight: '700' },
   nav: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', justifyContent: 'space-between' },
   navMiddle: { alignItems: 'center' },
-  heading: { fontSize: 16, fontWeight: '700', color: colors.text },
-  meta: { fontSize: 12, color: colors.textMuted, textAlign: 'center' },
+  heading: { fontSize: 18, fontWeight: '700', color: colors.text },
+  meta: { fontSize: 14, color: colors.textMuted, textAlign: 'center' },
   content: { width: '100%', alignSelf: 'center', paddingHorizontal: spacing.lg, paddingBottom: 96 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm },
-  title: { fontSize: 15, fontWeight: '700', color: colors.text, marginTop: spacing.lg, marginBottom: spacing.xs },
-  total: { fontSize: 12, fontWeight: '600', color: colors.textMuted, marginTop: spacing.md },
-  sub: { fontSize: 12, fontWeight: '600', color: colors.textMuted, marginTop: spacing.sm },
+  title: { flex: 1, fontSize: 18, fontWeight: '700', color: colors.text },
+  total: { fontSize: 14, fontWeight: '700', color: colors.successText },
+  sub: { fontSize: 15, fontWeight: '700', color: colors.textMuted, marginTop: spacing.md },
   subInput: { marginTop: spacing.sm },
-  text: { fontSize: 13, color: colors.text },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32 },
+  text: { fontSize: 16, color: colors.text },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 42 },
   block: { marginBottom: spacing.xs },
   grow: { flex: 1, minWidth: 0 },
-  line: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 6, paddingHorizontal: 2, fontSize: 13, color: colors.text },
-  area: { minHeight: 56, textAlignVertical: 'top' },
+  line: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 9, paddingHorizontal: 2, fontSize: 16, color: colors.text },
+  area: { minHeight: 68, lineHeight: 23, textAlignVertical: 'top' },
   tall: { minHeight: 120 },
   struck: { textDecorationLine: 'line-through', color: colors.textMuted },
-  hour: { width: 70, fontSize: 12, color: colors.textMuted },
-  number: { width: 30, fontSize: 12, color: colors.textMuted },
+  hour: { width: 76, fontSize: 14, fontWeight: '500', color: colors.textMuted },
+  number: { width: 34, fontSize: 14, fontWeight: '600', color: colors.textMuted },
   letters: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10 },
-  letter: { fontSize: 12, color: colors.textMuted, width: 18, textAlign: 'center' },
-  letterOn: { color: colors.text, fontWeight: '700', borderWidth: 1, borderColor: colors.text, borderRadius: 9, lineHeight: 16 },
-  tick: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: colors.textMuted, alignItems: 'center', justifyContent: 'center' },
+  letter: { fontSize: 14, color: colors.textMuted, width: 22, textAlign: 'center' },
+  letterOn: { color: colors.surface, backgroundColor: colors.blue500, fontWeight: '700', borderRadius: 11, lineHeight: 22, overflow: 'hidden' },
+  tick: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.textMuted, alignItems: 'center', justifyContent: 'center' },
   square: { borderRadius: 3 },
   tickOn: { backgroundColor: colors.text, borderColor: colors.text },
   drop: { padding: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginVertical: spacing.xs },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
   chipOn: { backgroundColor: colors.text, borderColor: colors.text },
-  chipText: { fontSize: 13, color: colors.text },
+  chipText: { fontSize: 15, fontWeight: '500', color: colors.text },
   chipTextOn: { color: colors.surface },
-  seven: { flexDirection: 'row', justifyContent: 'space-between', gap: 4, paddingLeft: 30, marginTop: 4 },
-  sevenHead: { flex: 1, textAlign: 'center', fontSize: 12, fontWeight: '600', color: colors.textMuted },
-  day: { flex: 1, maxWidth: 34, height: 28, borderRadius: 14, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  dayText: { fontSize: 11, color: colors.textMuted },
-  amount: { flex: 1, minWidth: 0, width: 0, textAlign: 'center', fontSize: 11 },
+  seven: { flexDirection: 'row', justifyContent: 'space-between', gap: 4, marginTop: 6 },
+  sevenHead: { flex: 1, textAlign: 'center', fontSize: 14, fontWeight: '700', color: colors.textMuted },
+  day: { flex: 1, maxWidth: 38, height: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  dayText: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  amount: { flex: 1, minWidth: 0, width: 0, textAlign: 'center', fontSize: 13 },
   gridRow: { flexDirection: 'row' },
-  cell: { flex: 1, minHeight: 54, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: 2 },
+  cell: { flex: 1, minHeight: 60, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: 3 },
   cellOn: { borderWidth: 1.5, borderColor: colors.blue500 },
-  cellNumber: { fontSize: 11, fontWeight: '600', color: colors.text },
-  cellText: { fontSize: 9, lineHeight: 11, color: colors.textMuted },
+  cellNumber: { fontSize: 14, fontWeight: '700', color: colors.text },
+  cellText: { fontSize: 11, lineHeight: 13, color: colors.blue500 },
   map: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  dot: { width: 28, height: 28, borderRadius: 6, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 34, height: 34, borderRadius: 8, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   dotOn: { backgroundColor: colors.text, borderColor: colors.text },
-  dotText: { fontSize: 10, color: colors.textMuted },
+  dotText: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
   start: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xxl },
 });
