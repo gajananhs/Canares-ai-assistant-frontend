@@ -449,10 +449,10 @@ export default function Planner() {
       headerTitle: () => (
         <SegmentedToggle<View_>
           options={[
-            { value: 'day', label: 'Day' },
-            { value: 'week', label: 'Week' },
-            { value: 'month', label: 'Month' },
-            { value: 'goals', label: 'Goals' },
+            { value: 'day', label: 'Day', icon: 'calendar-day' },
+            { value: 'week', label: 'Week', icon: 'calendar-week' },
+            { value: 'month', label: 'Month', icon: 'calendar-alt' },
+            { value: 'goals', label: 'Goals', icon: 'bullseye' },
           ]}
           value={view}
           onChange={(next) => {
