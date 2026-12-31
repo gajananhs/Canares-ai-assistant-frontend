@@ -158,8 +158,8 @@ export function RecentChats({
         )}
         <ErrorNote message={error ?? data.error} />
         {shown.map(row)}
-        {!shown.length && !data.error ? (
-          <Empty title={words ? 'No matching conversations' : 'No conversations yet'} />
+        {!shown.length && words && !data.error ? (
+          <Empty title="No matching conversations" />
         ) : null}
         {shown.length < found.length ? (
           <Pressable accessibilityRole="button" onPress={() => setAll(true)} style={styles.row}>
