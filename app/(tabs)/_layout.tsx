@@ -493,7 +493,7 @@ export default function TabsLayout() {
           title: 'More',
           headerTitle: () => (
             <View accessibilityRole="header" accessibilityLabel="More">
-              <MoreIcon size={31} color={colors.text} filled />
+              <MoreIcon size={24} color={colors.text} filled />
             </View>
           ),
           tabBarIcon: ({ color, focused }) => <TabIcon glyph="⋯" color={color} focused={focused} />,
