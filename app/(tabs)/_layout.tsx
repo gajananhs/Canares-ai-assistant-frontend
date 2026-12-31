@@ -493,10 +493,10 @@ export default function TabsLayout() {
           title: 'More',
           headerTitle: () => (
             <View accessibilityRole="header" accessibilityLabel="More">
-              <MoreIcon size={28} color={colors.text} />
+              <MoreIcon size={31} color={colors.text} filled />
             </View>
           ),
-          tabBarIcon: ({ color }) => <TabIcon glyph="⋯" color={color} />,
+          tabBarIcon: ({ color, focused }) => <TabIcon glyph="⋯" color={color} focused={focused} />,
           // Android-app-only bottom-bar entry: a grouped directory of
           // everything that doesn't fit the bar (see more.tsx). The
           // desktop sidebar already lists every section directly via

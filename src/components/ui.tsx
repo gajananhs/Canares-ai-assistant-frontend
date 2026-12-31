@@ -12,7 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Text, TextInput } from './Text';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, edge, radius, shadow, spacing, type } from '../theme';
 
@@ -554,7 +554,7 @@ export function NavIcon({
     case '◰':
       return <PlannerIcon size={size} color={color} filled={filled} thin={thin} />;
     case '⋯':
-      return <MoreIcon size={size} color={color} />;
+      return <MoreIcon size={size} color={color} filled={filled} thin={thin} />;
     default:
       return <Text style={{ fontSize: size - 1, fontWeight: '600', color }}>{glyph}</Text>;
   }
@@ -574,35 +574,46 @@ function CircleIcon({ size = 21, color = colors.text, filled = false, thin = fal
 }
 
 /** Four squares, the first a little bigger, for the More tab — drawn so it does
- *  not depend on which symbol font a phone happens to have. */
-export function MoreIcon({ size = 22, color = colors.text }: { size?: number; color?: string }) {
-  // Four squares in a grid, the first one a little bigger than the rest.
-  const gap = size * 0.1;
-  const big = size * 0.5;
-  const small = size * 0.36;
-  const square = (side: number) => ({ width: side, height: side, borderRadius: side * 0.22, backgroundColor: color });
-  // Each row and column is as wide as the big square or a small one, so the
-  // squares facing each other across the gap stay centred on one another.
-  const cell = (width: number, height: number) => ({ width, height, alignItems: 'center' as const, justifyContent: 'center' as const });
+ *  not depend on which symbol font a phone happens to have. Solid when `filled`,
+ *  otherwise an outline of the same weight as the other navigation icons. */
+export function MoreIcon({
+  size = 22,
+  color = colors.text,
+  filled = false,
+  thin = false,
+}: {
+  size?: number;
+  color?: string;
+  filled?: boolean;
+  thin?: boolean;
+}) {
+  const line = filled ? 0 : thin ? 25 : 44;
+  // [x, y, side] on a 512 grid. The small squares sit centred on the rows and
+  // columns the big one sets.
+  const squares = [
+    [32, 32, 232],
+    [312, 64, 168],
+    [64, 312, 168],
+    [312, 312, 168],
+  ] as const;
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', gap }}>
-      <View style={{ flexDirection: 'row', gap }}>
-        <View style={cell(big, big)}>
-          <View style={square(big)} />
-        </View>
-        <View style={cell(small, big)}>
-          <View style={square(small)} />
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', gap }}>
-        <View style={cell(big, small)}>
-          <View style={square(small)} />
-        </View>
-        <View style={cell(small, small)}>
-          <View style={square(small)} />
-        </View>
-      </View>
-    </View>
+    <Svg width={size} height={size} viewBox="0 0 512 512">
+      {squares.map(([x, y, side]) => (
+        // The outline is drawn inside the square's edge, so the icon does not
+        // grow or shrink when it fills.
+        <Rect
+          key={`${x}-${y}`}
+          x={x + line / 2}
+          y={y + line / 2}
+          width={side - line}
+          height={side - line}
+          rx={side * 0.22 - line / 2}
+          fill={filled ? color : 'none'}
+          stroke={filled ? 'none' : color}
+          strokeWidth={line}
+        />
+      ))}
+    </Svg>
   );
 }
 
