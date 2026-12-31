@@ -6,7 +6,7 @@ import { Text } from '../../src/components/Text';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Logo } from '../../src/components/Logo';
-import { NavIcon, SidebarSectionLabel } from '../../src/components/ui';
+import { NavIcon, SidebarSectionLabel, MoreIcon } from '../../src/components/ui';
 import { useAuth } from '../../src/auth/AuthContext';
 import { usePhoneGate } from '../../src/lib/phoneGate';
 import { colors, shadow, spacing } from '../../src/theme';
@@ -491,10 +491,10 @@ export default function TabsLayout() {
         name="more"
         options={{
           title: 'More',
-          headerLeft: () => (
-            <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: '700', color: colors.text }}>
-              More
-            </Text>
+          headerTitle: () => (
+            <View accessibilityRole="header" accessibilityLabel="More">
+              <MoreIcon size={28} color={colors.text} />
+            </View>
           ),
           tabBarIcon: ({ color }) => <TabIcon glyph="⋯" color={color} />,
           // Android-app-only bottom-bar entry: a grouped directory of
