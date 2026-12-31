@@ -40,6 +40,7 @@ export const NAV_GROUPS: {
       { name: 'tasks', title: 'Tasks', glyph: '☑', path: '/(tabs)/tasks' },
       { name: 'events', title: 'Events', glyph: '▦', path: '/(tabs)/events' },
       { name: 'notes', title: 'Notes', glyph: '✎', path: '/(tabs)/notes' },
+      { name: 'planner', title: 'Planner', glyph: '◰', path: '/(tabs)/planner' },
     ],
   },
   { label: 'Knowledge', items: [{ name: 'documents', title: 'Documents', glyph: '▤', path: '/(tabs)/documents' }] },
@@ -443,6 +444,20 @@ export default function TabsLayout() {
           // Android app: reachable from the More tab's Productivity group
           // (href: null keeps the route/deep-link working, just hidden from
           // the tab bar). Web keeps it listed as a normal tab.
+          href: Platform.OS !== 'web' ? null : undefined,
+        }}
+      />
+      <Tabs.Screen
+        name="planner"
+        options={{
+          title: 'Planner',
+          headerLeft: () => (
+            <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: '700', color: colors.text }}>
+              Planner
+            </Text>
+          ),
+          tabBarIcon: ({ color, focused }) => <TabIcon glyph="◰" color={color} focused={focused} />,
+          // Android app: reachable from the More tab's Productivity group.
           href: Platform.OS !== 'web' ? null : undefined,
         }}
       />

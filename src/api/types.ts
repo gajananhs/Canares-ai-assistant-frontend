@@ -654,3 +654,75 @@ export interface Broadcast {
   call: { sent: number; failed: number } | null;
   failures: { name: string; channel: 'whatsapp' | 'call'; error: string }[];
 }
+
+/** The 90-day planner: a day, a week, a month and the journal's front pages. */
+export interface PlanItem {
+  text: string;
+  done: boolean;
+}
+export interface PlanTodo extends PlanItem {
+  list: 'work' | 'personal';
+}
+export interface PlanDay {
+  morning: string;
+  /** One line per hour, 6 am first. */
+  schedule: string[];
+  todos: PlanTodo[];
+  calls: PlanItem[];
+  emails: PlanItem[];
+  appointments: PlanItem[];
+  breakfast: string;
+  lunch: string;
+  dinner: string;
+  water: number;
+  notes: string;
+  rating: '' | 'ok' | 'good' | 'awesome';
+  tomorrow: string;
+  exercise: boolean;
+  relaxation: boolean;
+  meditation: boolean;
+}
+export interface PlanWeek {
+  days: string[];
+  top: string[];
+  todos: PlanItem[];
+  habits: { name: string; days: boolean[] }[];
+  menu: { breakfast: string; lunch: string; dinner: string }[];
+  market: PlanItem[];
+  lookingForward: string;
+  expenses: { item: string; amounts: number[] }[];
+}
+export interface PlanMonth {
+  dates: Record<string, string>;
+  side: string;
+  todo: string;
+  important: string;
+}
+export interface PlanGoal {
+  why: string;
+  achieveBy: string;
+  week: string;
+  month: string;
+  nextLabel: string;
+  next: string;
+}
+export interface PlanCycle {
+  startDate: string;
+  statement: string;
+  ideas: string[];
+  goals: PlanGoal[];
+  areas: { area: string; short: string; mid: string; long: string }[];
+  checkins: string[];
+}
+export interface PlanPage {
+  date: string;
+  weekStart: string;
+  month: string;
+  areas: string[];
+  cycle: PlanCycle | null;
+  day: PlanDay;
+  week: PlanWeek;
+  monthPage: PlanMonth;
+  carry: PlanTodo[];
+  filled: string[];
+}

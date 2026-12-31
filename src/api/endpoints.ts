@@ -53,6 +53,11 @@ import type {
   AgentThreadDetail,
   AgentTool,
   CreateAgentRunResult,
+  PlanCycle,
+  PlanDay,
+  PlanMonth,
+  PlanPage,
+  PlanWeek,
 } from './types';
 
 /** One function per backend endpoint, grouped by module. */
@@ -507,4 +512,13 @@ export const backend = {
   subscriptions,
   whatsapp,
   agent,
+};
+
+/** The 90-day planner. Each save replaces that one page. */
+export const planner = {
+  page: (date: string) => api.get<PlanPage>(`/planner?date=${date}`),
+  saveDay: (date: string, day: PlanDay) => api.put<PlanDay>(`/planner/days/${date}`, day),
+  saveWeek: (date: string, week: PlanWeek) => api.put<PlanWeek>(`/planner/weeks/${date}`, week),
+  saveMonth: (date: string, month: PlanMonth) => api.put<PlanMonth>(`/planner/months/${date}`, month),
+  saveCycle: (cycle: PlanCycle) => api.put<PlanCycle>('/planner/cycle', cycle),
 };

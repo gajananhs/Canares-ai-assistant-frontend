@@ -487,6 +487,33 @@ export function BillingIcon({
  * list and so went on showing the bare ⚙ and ◈ characters for Settings and
  * Billing after their icons had been drawn.
  */
+/** A journal: a bound book with a ribbon and ruled lines. */
+export function PlannerIcon({
+  size = 22,
+  color = colors.text,
+  filled = false,
+  thin = false,
+}: {
+  size?: number;
+  color?: string;
+  filled?: boolean;
+  thin?: boolean;
+}) {
+  const inside = filled ? colors.surface : color;
+  const line = { stroke: inside, strokeWidth: thin ? 1.5 : 1.8, strokeLinecap: 'round' as const, fill: 'none' };
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M6 2.8h12a1.5 1.5 0 0 1 1.5 1.5v15.400a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.500-1.500V4.300A1.500 1.500 0 0 1 6 2.800z"
+        fill={filled ? color : 'none'}
+        stroke={color}
+        strokeWidth={thin ? 1.5 : 1.8}
+      />
+      <Path d="M8.200 3v18M11.500 8h5M11.500 11.500h5M11.500 15h3" {...line} />
+    </Svg>
+  );
+}
+
 export function NavIcon({
   glyph,
   size = 21,
@@ -524,6 +551,8 @@ export function NavIcon({
       return <AssistantIcon size={size} color={color} filled={filled} thin={thin} />;
     case '◎':
       return <CircleIcon size={size} color={color} filled={filled} thin={thin} />;
+    case '◰':
+      return <PlannerIcon size={size} color={color} filled={filled} thin={thin} />;
     case '⋯':
       return <MoreIcon size={size} color={color} />;
     default:
