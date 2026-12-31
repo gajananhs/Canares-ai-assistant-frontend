@@ -1007,8 +1007,8 @@ export default function Calls() {
                 );
               })}
 
-              {visibleCalls.length === 0 && !data.loading ? (
-                <Text style={styles.emptyLog}>{query.trim() || filter === 'missed' ? 'No matching calls.' : 'No calls yet.'}</Text>
+              {visibleCalls.length === 0 && !data.loading && (query.trim() || filter === 'missed') ? (
+                <Text style={styles.emptyLog}>No matching calls.</Text>
               ) : null}
             </>
           ) : (

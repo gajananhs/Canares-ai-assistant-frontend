@@ -302,8 +302,8 @@ export function CallsMessages({
 
             <Text style={[styles.heading, compact && styles.headingSmall]}>Chats</Text>
             {messages === null ? <ActivityIndicator color={PURPLE} /> : null}
-            {messages !== null && !shown.length ? (
-              <Text style={styles.preview}>{q ? 'Nothing matches.' : 'No messages yet. Tap New to send one.'}</Text>
+            {messages !== null && !shown.length && q ? (
+              <Text style={styles.preview}>Nothing matches.</Text>
             ) : null}
             {shown.map((chat) => {
               const last = chat.messages[chat.messages.length - 1];

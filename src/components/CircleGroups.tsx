@@ -296,7 +296,7 @@ export function CircleGroups({
       ) : null}
 
       <Text style={[styles.heading, compact && styles.headingSmall]}>Chats</Text>
-      {!rows.length ? <Text style={styles.preview}>{query ? 'Nothing matches.' : 'No groups yet. Tap New to make one.'}</Text> : null}
+      {!rows.length && query ? <Text style={styles.preview}>Nothing matches.</Text> : null}
       {rows.map(({ group, last }) => (
         <Pressable
           key={group.id}
