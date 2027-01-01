@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { broadcasts } from '../api/endpoints';
 import type { Broadcast, BroadcastContact, BroadcastInput } from '../api/types';
@@ -94,6 +95,8 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
   const [step, setStep] = useState<'pick' | 'write'>('pick');
   const [tab, setTab] = useState<'contacts' | 'recent'>('contacts');
   const [ids, setIds] = useState<string[]>([]);
+  // Choosing several starts with a long press; until then a tap writes to one person.
+  const [multi, setMulti] = useState(false);
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<BroadcastInput['kind']>('reminder');
   const [message, setMessage] = useState('');
@@ -127,6 +130,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
   const picked = useMemo(() => new Set(ids), [ids]);
   const chosen = useMemo(() => all.filter((c) => picked.has(c.id)), [all, picked]);
   const everyone = all.length > 0 && chosen.length === all.length;
+  const selecting = multi && chosen.length > 0;
   const groups = useMemo(() => {
     const byLetter = new Map<string, BroadcastContact[]>();
     for (const c of all) {
@@ -167,7 +171,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
       return (
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: everyone }} onPress={() => flipMany(all)} style={styles.allRow}>
           <Text style={[styles.name, styles.grow]}>All contacts</Text>
-          <Tick on={everyone} />
+          {selecting ? <Tick on={everyone} /> : null}
         </Pressable>
       );
     }
@@ -181,7 +185,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
           style={styles.letterRow}
         >
           <Text style={[styles.letter, styles.grow]}>{item.letter}</Text>
-          <Text style={styles.letterAction}>{group.every((x) => picked.has(x.id)) ? 'Clear' : 'Select all'}</Text>
+          <Text style={styles.letterAction}>{selecting && group.every((x) => picked.has(x.id)) ? 'Clear' : 'Select all'}</Text>
         </Pressable>
       );
     }
@@ -189,10 +193,14 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
     const on = picked.has(c.id);
     return (
       <Pressable
-        accessibilityRole="checkbox"
+        accessibilityRole={selecting ? 'checkbox' : 'button'}
         accessibilityLabel={c.name}
-        accessibilityState={{ checked: on }}
-        onPress={() => setIds((now) => flip(now, c.id))}
+        accessibilityState={selecting ? { checked: on } : undefined}
+        onPress={() => (selecting ? setIds((now) => flip(now, c.id)) : writeTo(c.id))}
+        onLongPress={() => {
+          setMulti(true);
+          setIds((now) => (selecting ? [...new Set([...now, c.id])] : [c.id]));
+        }}
         style={styles.person}
       >
         <View style={[styles.avatar, compact && styles.avatarSmall, { backgroundColor: avatarColorsFor(c.name).bg }]}>
@@ -202,7 +210,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
           <Text style={[styles.name, compact && styles.nameSmall, styles.grow]} numberOfLines={1}>
             {c.name}
           </Text>
-          <Tick on={on} />
+          {selecting ? <Tick on={on} /> : null}
         </View>
       </Pressable>
     );
@@ -216,7 +224,20 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
     return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
   }
 
+  function writeTo(id: string) {
+    setMulti(false);
+    setIds([id]);
+    setStep('write');
+  }
+
+  function back() {
+    if (!multi) setIds([]);
+    setConfirming(null);
+    setStep('pick');
+  }
+
   function flipMany(group: BroadcastContact[]) {
+    setMulti(true);
     const wanted = group.map((c) => c.id);
     const on = wanted.every((id) => picked.has(id));
     const set = new Set(wanted);
@@ -255,6 +276,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
       // Back to the first screen, where the send now shows. Clearing the
       // ticks stops the same people being sent it twice.
       setIds([]);
+      setMulti(false);
       setSearch('');
       setStep('pick');
       setTab('recent');
@@ -278,6 +300,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
   }
 
   const close = () => {
+    if (!multi) setIds([]);
     setStep('pick');
     setTab('contacts');
     setSearch('');
@@ -287,18 +310,26 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={step === 'write' ? () => setStep('pick') : close}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={step === 'write' ? back : close}>
       <KeyboardAvoidingView style={[styles.backdrop, compact && styles.backdropWide]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {/* Behind the card rather than around it, so touches inside still scroll. */}
         <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={close} />
         <View style={[styles.sheet, compact ? styles.sheetWide : { paddingTop: insets.top }]}>
           <View style={styles.head}>
-            <Pressable accessibilityRole="button" onPress={step === 'write' ? () => setStep('pick') : close} hitSlop={10} style={styles.headSide}>
-              <Text style={styles.headAction}>{step === 'write' ? 'Back' : 'Cancel'}</Text>
-            </Pressable>
-            <Text style={styles.headTitle}>Send to contacts</Text>
             <View style={styles.headSide}>
-              <Text style={styles.headCount}>{`${chosen.length} chosen`}</Text>
+              {step === 'write' ? (
+                <Pressable accessibilityRole="button" onPress={back} hitSlop={10}>
+                  <Text style={styles.headAction}>Back</Text>
+                </Pressable>
+              ) : selecting && tab === 'contacts' ? (
+                <Text style={styles.headCount}>{`${chosen.length} chosen`}</Text>
+              ) : null}
+            </View>
+            <Text style={styles.headTitle}>Send to contacts</Text>
+            <View style={[styles.headSide, styles.headRight]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={10}>
+                <Feather name="x" size={22} color={colors.textMuted} />
+              </Pressable>
             </View>
           </View>
 
@@ -386,7 +417,11 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
                 ) : null}
               </View>
               <View style={[styles.foot, { paddingBottom: spacing.md + (compact ? 0 : insets.bottom) }]}>
-                <Button title={chosen.length ? `Next (${chosen.length})` : 'Choose people'} disabled={!chosen.length} onPress={() => setStep('write')} />
+                {selecting ? (
+                  <Button title={`Next (${chosen.length})`} onPress={() => setStep('write')} />
+                ) : (
+                  <Text style={styles.hint}>Tap a contact to write to them. Hold to choose several.</Text>
+                )}
               </View>
             </>
           ) : (
@@ -448,7 +483,9 @@ const styles = StyleSheet.create({
   headSide: { width: 72 },
   headAction: { ...type.body, color: colors.textMuted },
   headTitle: { ...type.h2, fontSize: 16, flex: 1, textAlign: 'center' },
-  headCount: { ...type.small, color: colors.textMuted, textAlign: 'right' },
+  headCount: { ...type.small, color: colors.textMuted },
+  headRight: { alignItems: 'flex-end' },
+  hint: { ...type.small, color: colors.textMuted, textAlign: 'center' },
   tabs: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   searchRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   pad: { padding: spacing.lg, gap: spacing.sm },
