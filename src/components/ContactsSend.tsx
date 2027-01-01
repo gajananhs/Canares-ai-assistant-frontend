@@ -12,6 +12,7 @@ import { useBreakpoint } from '../lib/useBreakpoint';
 import { colors, radius, spacing, type } from '../theme';
 import { Text, TextInput } from './Text';
 import { Body, Button, ErrorNote, Field } from './ui';
+import { CardActions } from './FormCard';
 import { GREY, messageStyles, RoundButton } from './CallsMessages';
 
 const KINDS = [
@@ -484,13 +485,17 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
               <Text style={styles.strong}>
                 {`Send to ${chosen.length} ${chosen.length === 1 ? 'person' : 'people'} by ${via.map((v) => (v === 'call' ? 'phone call' : 'WhatsApp')).join(' and ')}?`}
               </Text>
-              <View style={styles.row}>
-                <Button title="Send" size="small" loading={busy} onPress={() => void send()} />
-                <Button title="Back" size="small" variant="ghost" onPress={() => setConfirming(null)} />
-              </View>
+              <CardActions
+                cancelLabel="Back"
+                onCancel={() => setConfirming(null)}
+                onSubmit={() => void send()}
+                submitLabel={busy ? 'Sending…' : 'Send'}
+                submitIcon="send"
+                disabled={busy}
+              />
             </>
           ) : (
-            <Button title="Review and send" onPress={review} />
+            <CardActions onCancel={close} onSubmit={review} submitLabel="Send" submitIcon="send" />
           )}
             </ScrollView>
           )}

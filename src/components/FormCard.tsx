@@ -95,36 +95,57 @@ export function FormCard({
             {pinned}
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            <View style={styles.actions}>
-              <Pressable accessibilityRole="button" onPress={onClose} style={[styles.button, styles.cancel]}>
-                <Text style={styles.cancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !!disabled }}
-                disabled={disabled}
-                onPress={onSubmit}
-                style={[styles.button, styles.submit, disabled && styles.dim]}
-              >
-                <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-                  <Defs>
-                    <LinearGradient id="cardGreen" x1="0" y1="0" x2="1" y2="1">
-                      <Stop offset="0" stopColor="#14B87A" />
-                      <Stop offset="1" stopColor="#07804F" />
-                    </LinearGradient>
-                  </Defs>
-                  <Rect width="100%" height="100%" fill="url(#cardGreen)" />
-                </Svg>
-                <Feather name={submitIcon} size={17} color="#FFFFFF" />
-                <Text style={styles.submitText}>{submitLabel}</Text>
-              </Pressable>
-            </View>
+            <CardActions onCancel={onClose} onSubmit={onSubmit} submitLabel={submitLabel} submitIcon={submitIcon} disabled={disabled} />
             {footer}
           </View>
         </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+/** The card's pair of pills: an outlined way out beside the green action. */
+export function CardActions({
+  onCancel,
+  onSubmit,
+  cancelLabel = 'Cancel',
+  submitLabel,
+  submitIcon,
+  disabled,
+}: {
+  onCancel: () => void;
+  onSubmit: () => void;
+  cancelLabel?: string;
+  submitLabel: string;
+  submitIcon: Icon;
+  disabled?: boolean;
+}) {
+  return (
+    <View style={styles.actions}>
+      <Pressable accessibilityRole="button" onPress={onCancel} style={[styles.button, styles.cancel]}>
+        <Text style={styles.cancelText}>{cancelLabel}</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !!disabled }}
+        disabled={disabled}
+        onPress={onSubmit}
+        style={[styles.button, styles.submit, disabled && styles.dim]}
+      >
+        <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+          <Defs>
+            <LinearGradient id="cardGreen" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor="#14B87A" />
+              <Stop offset="1" stopColor="#07804F" />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#cardGreen)" />
+        </Svg>
+        <Feather name={submitIcon} size={17} color="#FFFFFF" />
+        <Text style={styles.submitText}>{submitLabel}</Text>
+      </Pressable>
+    </View>
   );
 }
 
