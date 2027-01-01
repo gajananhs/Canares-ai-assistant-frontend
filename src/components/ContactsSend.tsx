@@ -92,6 +92,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
 
   const today = new Date();
   const [step, setStep] = useState<'pick' | 'write'>('pick');
+  const [tab, setTab] = useState<'contacts' | 'recent'>('contacts');
   const [ids, setIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<BroadcastInput['kind']>('reminder');
@@ -251,6 +252,12 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
       await broadcasts.send({ to, kind, message: message.trim(), via, at });
       setMessage('');
       setConfirming(null);
+      // Back to the first screen, where the send now shows. Clearing the
+      // ticks stops the same people being sent it twice.
+      setIds([]);
+      setSearch('');
+      setStep('pick');
+      setTab('recent');
       await reloadHistory({ silent: true });
     } catch (err) {
       setError(friendlyError(err, 'Could not send it. Try again.'));
@@ -272,6 +279,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
 
   const close = () => {
     setStep('pick');
+    setTab('contacts');
     setSearch('');
     setConfirming(null);
     setError(null);
@@ -295,6 +303,29 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
           </View>
 
           {step === 'pick' ? (
+            <View style={[styles.chips, styles.tabs]}>
+              <Chip label="Contacts" active={tab === 'contacts'} onPress={() => setTab('contacts')} />
+              <Chip label="Recent sends" active={tab === 'recent'} onPress={() => setTab('recent')} />
+            </View>
+          ) : null}
+
+          {step === 'pick' && tab === 'recent' ? (
+            <ScrollView contentContainerStyle={[styles.pad, { paddingBottom: spacing.xl + insets.bottom }]}>
+              <ErrorNote message={error ?? history.error} />
+              <Button title="Refresh" variant="link" onPress={() => void reloadHistory({ silent: true })} />
+              {history.data && !history.data.length ? <Body muted>Nothing sent yet.</Body> : null}
+              {history.data?.map((b) => (
+                <View key={b.id} style={styles.item}>
+                  <Text style={styles.strong}>{b.message}</Text>
+                  <Text style={styles.meta}>{`${b.total} contacts. ${result(b)}`}</Text>
+                  {b.failures.slice(0, 3).map((f) => (
+                    <Text key={`${f.name}-${f.channel}`} style={styles.meta}>{`${f.name}: ${f.error}`}</Text>
+                  ))}
+                  {b.status === 'scheduled' ? <Button title="Cancel" variant="linkDanger" onPress={() => void cancel(b.id)} /> : null}
+                </View>
+              ))}
+            </ScrollView>
+          ) : step === 'pick' ? (
             <>
               <View style={styles.searchRow}>
                 <Field label="Search contacts" value={search} onChangeText={setSearch} placeholder="Name" />
@@ -400,25 +431,6 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
           ) : (
             <Button title="Review and send" onPress={review} />
           )}
-
-      {history.data?.length ? (
-        <View style={styles.form}>
-          <View style={styles.row}>
-            <Text style={[styles.strong, styles.grow]}>Recent sends</Text>
-            <Button title="Refresh" variant="link" onPress={() => void reloadHistory({ silent: true })} />
-          </View>
-          {history.data.map((b) => (
-            <View key={b.id} style={styles.item}>
-              <Text style={styles.strong}>{b.message}</Text>
-              <Text style={styles.meta}>{`${b.total} contacts. ${result(b)}`}</Text>
-              {b.failures.slice(0, 3).map((f) => (
-                <Text key={`${f.name}-${f.channel}`} style={styles.meta}>{`${f.name}: ${f.error}`}</Text>
-              ))}
-              {b.status === 'scheduled' ? <Button title="Cancel" variant="linkDanger" onPress={() => void cancel(b.id)} /> : null}
-            </View>
-          ))}
-        </View>
-      ) : null}
             </ScrollView>
           )}
         </View>
@@ -437,6 +449,7 @@ const styles = StyleSheet.create({
   headAction: { ...type.body, color: colors.textMuted },
   headTitle: { ...type.h2, fontSize: 16, flex: 1, textAlign: 'center' },
   headCount: { ...type.small, color: colors.textMuted, textAlign: 'right' },
+  tabs: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   searchRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   pad: { padding: spacing.lg, gap: spacing.sm },
   listWrap: { flex: 1 },
@@ -463,7 +476,6 @@ const styles = StyleSheet.create({
   railLetter: { fontSize: 11, lineHeight: 14, color: colors.textMuted },
   railMuted: { opacity: 0.6 },
   foot: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.borderSoft },
-  form: { gap: spacing.sm, marginTop: spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.md },
   grow: { flex: 1, minWidth: 0 },
   item: { paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
