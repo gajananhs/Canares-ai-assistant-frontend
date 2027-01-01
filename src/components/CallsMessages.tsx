@@ -1,4 +1,3 @@
-import { FontAwesome5 } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -59,7 +58,7 @@ function dayLabel(t: number): string {
   return d.toDateString() === new Date().toDateString() ? `Today, ${date}` : date;
 }
 
-type IconName = 'search' | 'bell' | 'plus' | 'back' | 'more' | 'send';
+type IconName = 'search' | 'bell' | 'plus' | 'back' | 'more' | 'send' | 'upload' | 'download';
 const PATHS: Record<IconName, string> = {
   search: 'M20 20l-4-4',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2zM10 21h4',
@@ -67,6 +66,9 @@ const PATHS: Record<IconName, string> = {
   back: 'M20 12H4M10 6l-6 6 6 6',
   more: 'M12 6h.01M12 12h.01M12 18h.01',
   send: 'M21 3L3 10l7 3 3 7 8-17zM10 13l5-5',
+  // Arrow up out of a bracket, and arrow down to a line.
+  upload: 'M12 15V3M7 8l5-5 5 5M4 15v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3',
+  download: 'M12 3v13M6 10l6 6 6-6M5 21h14',
 };
 export function Icon({ name, size = 20, color = INK }: { name: IconName; size?: number; color?: string }) {
   const line = { stroke: color, strokeWidth: name === 'more' ? 3 : 1.8, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -99,7 +101,7 @@ export function RoundButton({ icon, label, onPress }: { icon: IconName; label: s
   );
 }
 
-/** The same round button with a font icon: Excel upload and download on the web. */
+/** The same round button, named for Excel: Excel upload and download on the web. */
 export function FontButton({
   icon,
   label,
@@ -116,7 +118,7 @@ export function FontButton({
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.roundButton, small && styles.roundButtonSmall]}>
       {/* The browser shows the name on hover, as the icon carries no words. */}
       <View {...({ title: label } as object)}>
-        <FontAwesome5 name={icon} size={small ? 15 : 17} color={INK} />
+        <Icon name={icon} size={small ? 18 : 20} />
       </View>
     </Pressable>
   );
