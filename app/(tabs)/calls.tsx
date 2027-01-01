@@ -42,6 +42,7 @@ import { CircleGroups } from '../../src/components/CircleGroups';
 import { CallDetailCard, CallExtras } from '../../src/components/CallDetailCard';
 import { useApi } from '../../src/lib/useApi';
 import { describeEvent, timeOf } from '../../src/lib/phoneCallEvents';
+import { downloadContactsFormat, pickContactsFile } from '../../src/lib/contactsExcel';
 import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../../src/lib/contactLook';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
 import { FAVOURITE_CONTACTS_KEY, storage, userScopedKey } from '../../src/lib/storage';
@@ -564,6 +565,29 @@ export default function Calls() {
   }
 
   const [syncingContacts, setSyncingContacts] = useState(false);
+
+  /** Web only: adds every row of a filled-in Excel sheet to Contacts. */
+  async function uploadContactsFile() {
+    try {
+      const picked = await pickContactsFile();
+      if (!picked) return;
+      // Blank rows are sent on too, so row numbers match the sheet, but a
+      // sheet with nothing in it is not worth a request.
+      if (!picked.some((r) => r.name || r.phoneNumber)) {
+        window.alert('No contacts found in this file.');
+        return;
+      }
+      const { added, duplicates, invalid } = await callsApi.bulkContacts(picked);
+      await data.reload({ silent: true });
+      const wrong = invalid.filter((r) => picked[r.row - 2]?.name || picked[r.row - 2]?.phoneNumber);
+      const lines = [`${added} added, ${duplicates} already saved, ${wrong.length} skipped.`];
+      for (const r of wrong.slice(0, 10)) lines.push(`Row ${r.row}: ${r.reason}`);
+      if (wrong.length > 10) lines.push(`…and ${wrong.length - 10} more.`);
+      window.alert(lines.join('\n'));
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Could not upload the file.');
+    }
+  }
 
   /** Imports the phone's own address book into this app's Contacts list —
    *  the "pick who to call from your phone's contacts" promise the
@@ -1133,6 +1157,30 @@ export default function Calls() {
               >
                 <Text style={styles.menuText}>{filter === 'declined' ? 'Show all calls' : 'Declined calls'}</Text>
               </Pressable>
+              </>
+            ) : null}
+            {tab === 'contacts' && Platform.OS === 'web' ? (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setMenuOpen(false);
+                    void uploadContactsFile();
+                  }}
+                  style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+                >
+                  <Text style={styles.menuText}>Upload contacts (Excel)</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setMenuOpen(false);
+                    void downloadContactsFormat();
+                  }}
+                  style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+                >
+                  <Text style={styles.menuText}>Download Excel format</Text>
+                </Pressable>
               </>
             ) : null}
             {tab === 'contacts' && Platform.OS !== 'web' ? (

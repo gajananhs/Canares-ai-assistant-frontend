@@ -181,6 +181,12 @@ export const calls = {
     notes?: string;
     vipRouting?: Contact['vipRouting'];
   }) => api.post<Contact>('/calls/contacts', input),
+  /** Many at once, from the web's Excel upload. */
+  bulkContacts: (contacts: { name: string; phoneNumber: string; notes: string }[]) =>
+    api.post<{ added: number; duplicates: number; invalid: { row: number; name: string; reason: string }[] }>(
+      '/calls/contacts/bulk',
+      { contacts }
+    ),
   deleteContact: (id: string) => api.del<{ deleted: boolean }>(`/calls/contacts/${id}`),
   /** Used by the contact's long-press menu to flip VIP-routing / blocklist
    *  state — same field createContact already writes, just changed later. */
