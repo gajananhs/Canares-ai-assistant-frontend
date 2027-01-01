@@ -5,6 +5,19 @@ export interface ContactRow {
   notes: string;
 }
 
+/** Downloads the blank sheet to fill in. */
+export async function downloadContactsFormat(): Promise<void> {
+  const { default: writeXlsxFile } = await import('write-excel-file/browser');
+  const head = (value: string) => ({ value, fontWeight: 'bold' as const });
+  // Numbers are kept as text, so Excel shows them as typed.
+  const text = { value: '', type: String, format: '@' };
+  const rows = [
+    [head('Name'), head('Mobile number'), head('Notes (optional)')],
+    ...Array.from({ length: 500 }, () => [null, text, null]),
+  ];
+  await writeXlsxFile(rows, { columns: [{ width: 28 }, { width: 20 }, { width: 36 }] }).toFile('contacts-format.xlsx');
+}
+
 /** Asks for an .xlsx file and reads its rows. Nothing chosen resolves to null. */
 export function pickContactsFile(): Promise<ContactRow[] | null> {
   return new Promise((resolve, reject) => {

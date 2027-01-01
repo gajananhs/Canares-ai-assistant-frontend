@@ -42,7 +42,7 @@ import { CircleGroups } from '../../src/components/CircleGroups';
 import { CallDetailCard, CallExtras } from '../../src/components/CallDetailCard';
 import { useApi } from '../../src/lib/useApi';
 import { describeEvent, timeOf } from '../../src/lib/phoneCallEvents';
-import { pickContactsFile } from '../../src/lib/contactsExcel';
+import { downloadContactsFormat, pickContactsFile } from '../../src/lib/contactsExcel';
 import { downloadSheetFormat, uploadSheet } from '../../src/lib/excelSend';
 import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../../src/lib/contactLook';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
@@ -473,8 +473,8 @@ export default function Calls() {
             <FontButton
               icon="download"
               small={!compact}
-              label="Download Excel format"
-              onPress={() => void downloadSheetFormat()}
+              label={tab === 'contacts' ? 'Download contacts format' : 'Download pitch format'}
+              onPress={() => void (tab === 'contacts' ? downloadContactsFormat() : downloadSheetFormat('pitch'))}
             />
           </View>
         ) : null,

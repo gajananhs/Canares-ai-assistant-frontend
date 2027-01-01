@@ -5,6 +5,8 @@ export interface ContactRow {
   notes: string;
 }
 
+export async function downloadContactsFormat(): Promise<void> {}
+
 export async function pickContactsFile(): Promise<ContactRow[] | null> {
   return null;
 }
