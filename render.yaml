@@ -16,7 +16,7 @@ services:
       - key: NODE_VERSION
         value: 22.11.0
       - key: EXPO_PUBLIC_API_BASE_URL
-        value: https://canaresai-backend.onrender.com
+        value: https://canares-ai-assistant-backend.onrender.com
     headers:
       - path: /*
         name: X-Frame-Options

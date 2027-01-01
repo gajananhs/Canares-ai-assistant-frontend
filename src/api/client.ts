@@ -5,7 +5,7 @@ import { STORAGE_KEYS, storage } from '../lib/storage';
  * (Render env var / .env). Falls back to the deployed Render backend.
  */
 export const API_BASE_URL = (
-  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://canaresai-backend.onrender.com'
+  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://canares-ai-assistant-backend.onrender.com'
 ).replace(/\/+$/, '');
 
 export const API_PREFIX = '/api/v1';

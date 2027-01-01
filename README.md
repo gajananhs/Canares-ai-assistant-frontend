@@ -1,6 +1,6 @@
 # CanaresAI Assistant — Frontend
 
-React Native (Expo) client for the [CanaresAI backend](https://canaresai-backend.onrender.com).
+React Native (Expo) client for the [CanaresAI backend](https://canares-ai-assistant-backend.onrender.com).
 One codebase ships to **iOS, Android and the web**; the web export is what
 Render hosts.
 
@@ -111,7 +111,7 @@ Deep links need no host configuration: the export runs in `static` mode and
 `render.yaml` is kept only as a fallback for unmatched paths.
 
 Set `EXPO_PUBLIC_API_BASE_URL` in the service's environment if the backend
-moves off `canaresai-backend.onrender.com`.
+moves off `canares-ai-assistant-backend.onrender.com`.
 
 ### CORS
 
