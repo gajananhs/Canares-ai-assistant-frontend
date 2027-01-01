@@ -1,5 +1,6 @@
 import 'react-native-gesture-handler';
 import React from 'react';
+import { KeyboardAvoidingView, Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -37,7 +38,13 @@ export default function RootLayout() {
         <AuthProvider>
           <NotificationAlerts />
           <StatusBar style="dark" />
-          <AppStack />
+          {/* Android only: keeps every screen above the keyboard. It pads by
+              however much the keyboard still overlaps, so it adds nothing
+              where the system has already resized the window. iOS screens
+              have their own. */}
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === 'android'}>
+            <AppStack />
+          </KeyboardAvoidingView>
         </AuthProvider>
         </ErrorBoundary>
       </SafeAreaProvider>

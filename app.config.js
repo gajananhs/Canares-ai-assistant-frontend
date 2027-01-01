@@ -56,14 +56,11 @@ export default {
         'android.permission.CALL_PHONE',
         'android.permission.VIBRATE',
       ],
-      // "pan" shifts the whole screen up so the focused field stays above
-      // the keyboard, instead of resizing the window. SDK 58's edge-to-edge
-      // default fought with React Native's own KeyboardAvoidingView under
-      // the default "resize" mode: the two disagreed on how much room the
-      // keyboard took, and the chat composer ended up rendered partly
-      // behind it while typing. With "pan", Android alone decides the
-      // shift and there's nothing left for KeyboardAvoidingView to fight.
-      softwareKeyboardLayoutMode: 'pan',
+      // Not "pan": that slides the whole screen to follow the cursor, so
+      // moving the cursor to an upper line pushed the chat's mic and send
+      // buttons under the keyboard. The app makes room for the keyboard
+      // itself instead — see the KeyboardAvoidingView in app/_layout.tsx.
+      softwareKeyboardLayoutMode: 'resize',
       blockedPermissions: [
         'android.permission.SYSTEM_ALERT_WINDOW',
         'android.permission.READ_EXTERNAL_STORAGE',

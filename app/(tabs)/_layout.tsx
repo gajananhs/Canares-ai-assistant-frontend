@@ -304,6 +304,8 @@ export default function TabsLayout() {
       screenOptions={{
         // One shared header with no titles in it — see AppHeader above.
         header: ({ options }) => <AppHeader options={options} />,
+        // Otherwise the bottom bar would ride up on top of the keyboard.
+        tabBarHideOnKeyboard: Platform.OS === 'android',
         // Deep blue on the pale blue pill; well past AA contrast.
         // text on blue100 measures 10.44:1, comfortably past AA (4.5:1).
         // blue500 on blue100 was only 3.09:1 and failed for low-vision users.
