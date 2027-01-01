@@ -445,7 +445,15 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
               </View>
               <View style={[styles.foot, { paddingBottom: spacing.md + (compact ? 0 : insets.bottom) }]}>
                 {selecting ? (
-                  <Button title={`Next (${chosen.length})`} onPress={() => setStep('write')} />
+                  <CardActions
+                    onCancel={() => {
+                      setIds([]);
+                      setMulti(false);
+                    }}
+                    onSubmit={() => setStep('write')}
+                    submitLabel={`Send (${chosen.length})`}
+                    submitIcon="send"
+                  />
                 ) : (
                   <Text style={styles.hint}>Tap a contact to write to them. Hold to choose several.</Text>
                 )}
