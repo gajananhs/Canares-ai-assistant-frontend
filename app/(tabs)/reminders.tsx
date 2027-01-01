@@ -39,7 +39,7 @@ import { ensureNativeAlarm } from '../../src/lib/nativeAlarm';
 import { cardDateLabel, isAllDay, splitTime, timeLabel } from '../../src/lib/datetime';
 import { expandEventOccurrences, expandSimpleRecurrence } from '../../src/lib/recurrence';
 import { useApi } from '../../src/lib/useApi';
-import { useContentWidth } from '../../src/lib/useBreakpoint';
+import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
 import { colors, radius, shadow, spacing, type, edge } from '../../src/theme';
 
 /**
@@ -167,6 +167,7 @@ function Choices<T extends string>({ options, value, onPick }: { options: [strin
 
 export default function Reminders() {
   const contentWidth = useContentWidth();
+  const roomy = useBreakpoint() !== 'phone';
   const fabBottomOffset = useFabBottomOffset();
   const data = useApi(
     async () => {
@@ -523,13 +524,13 @@ export default function Reminders() {
           <Text style={styles.selectionHeaderCount}>{selectedIds.size} selected</Text>
         </View>
       ) : (
-        <View style={[styles.filterToggleBar, { maxWidth: contentWidth }]}>
-          {Platform.OS === 'web' ? (
-            <View style={styles.excelIcons}>
-              <FontButton icon="upload" label="Upload reminders (Excel)" onPress={() => void uploadSheet('reminder')} />
-              <FontButton icon="download" label="Download reminder format" onPress={() => void downloadSheetFormat('reminder')} />
-            </View>
-          ) : null}
+        <View
+          style={[
+            styles.filterToggleBar,
+            Platform.OS === 'web' && !roomy && styles.filterToggleBarNarrow,
+            { maxWidth: contentWidth },
+          ]}
+        >
           <SegmentedToggle
             options={[
               { value: 'all', label: 'All', count: upcoming.length, icon: 'list' },
@@ -540,6 +541,12 @@ export default function Reminders() {
             value={filter}
             onChange={setFilter}
           />
+          {Platform.OS === 'web' ? (
+            <View style={[styles.excelIcons, roomy && styles.excelIconsRight]}>
+              <FontButton icon="upload" label="Upload reminders (Excel)" onPress={() => void uploadSheet('reminder')} />
+              <FontButton icon="download" label="Download reminder format" onPress={() => void downloadSheetFormat('reminder')} />
+            </View>
+          ) : null}
         </View>
       )}
       <FlatList
@@ -993,7 +1000,10 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   filterRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg, flexWrap: 'wrap' },
   /** Web: the upload and download icons, at the right top. */
-  excelIcons: { flexDirection: 'row', gap: spacing.sm, alignSelf: 'flex-end' },
+  excelIcons: { flexDirection: 'row', gap: spacing.sm },
+  // On a wide screen they sit at the far right without moving the centred toggle.
+  excelIconsRight: { position: 'absolute', right: spacing.lg, top: spacing.sm, bottom: spacing.md, alignItems: 'center' },
+  filterToggleBarNarrow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.sm },
   filterToggleBar: {
     alignItems: 'center',
     width: '100%',
