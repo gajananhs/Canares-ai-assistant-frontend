@@ -636,7 +636,7 @@ export interface BroadcastContact {
 
 export interface BroadcastInput {
   to: { all: true } | { letters: string[] } | { ids: string[] };
-  kind: 'reminder' | 'event' | 'task' | 'note';
+  kind: 'reminder' | 'event' | 'task' | 'note' | 'invitation';
   message: string;
   via: ('whatsapp' | 'call')[];
   at: string | null;

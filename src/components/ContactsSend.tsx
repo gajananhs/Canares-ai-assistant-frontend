@@ -20,6 +20,7 @@ const KINDS = [
   { value: 'event', label: 'Event' },
   { value: 'task', label: 'Task' },
   { value: 'note', label: 'Note' },
+  { value: 'invitation', label: 'Invite' },
 ] as const;
 const WHEN = [
   { value: 'now', label: 'Now' },
