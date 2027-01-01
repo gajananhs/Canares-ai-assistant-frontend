@@ -13,25 +13,25 @@ interface Row {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-export async function downloadSheetFormat(kind: SheetKind): Promise<void> {
+/** One sheet for contacts, reminders and call pitches alike. */
+export async function downloadSheetFormat(): Promise<void> {
   const { default: writeXlsxFile } = await import('write-excel-file/browser');
   const titles = [
     'Name',
     'Mobile number',
-    kind === 'pitch' ? 'Call pitch' : 'Reminder message',
+    'Message (reminder or call pitch)',
     'Date (DD-MM-YYYY)',
     'Time (24h HH:MM)',
-    ...(kind === 'reminder' ? ['Send by (Call / WhatsApp / Both)'] : []),
+    'Send by (Call / WhatsApp / Both)',
   ];
   // Everything is kept as text, so Excel never rewrites a number or a date.
   const text = { value: '', type: String, format: '@' };
   const rows = [
     titles.map((value) => ({ value, fontWeight: 'bold' as const })),
-    ...Array.from({ length: 200 }, () => titles.map(() => text)),
+    ...Array.from({ length: 500 }, () => titles.map(() => text)),
   ];
-  const widths = [24, 18, 60, 20, 18, 32].slice(0, titles.length);
-  await writeXlsxFile(rows, { columns: widths.map((width) => ({ width })) }).toFile(
-    kind === 'pitch' ? 'call-pitch-format.xlsx' : 'reminder-format.xlsx'
+  await writeXlsxFile(rows, { columns: [24, 18, 60, 20, 18, 32].map((width) => ({ width })) }).toFile(
+    'canaresai-format.xlsx'
   );
 }
 

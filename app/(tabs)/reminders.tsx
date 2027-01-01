@@ -544,7 +544,7 @@ export default function Reminders() {
           {Platform.OS === 'web' ? (
             <View style={[styles.excelIcons, roomy && styles.excelIconsRight]}>
               <FontButton icon="upload" label="Upload reminders (Excel)" onPress={() => void uploadSheet('reminder')} />
-              <FontButton icon="download" label="Download reminder format" onPress={() => void downloadSheetFormat('reminder')} />
+              <FontButton icon="download" label="Download Excel format" onPress={() => void downloadSheetFormat()} />
             </View>
           ) : null}
         </View>
