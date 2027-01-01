@@ -10,8 +10,9 @@ import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../lib/c
 import { useApi } from '../lib/useApi';
 import { useBreakpoint } from '../lib/useBreakpoint';
 import { colors, radius, spacing, type } from '../theme';
-import { Text } from './Text';
+import { Text, TextInput } from './Text';
 import { Body, Button, ErrorNote, Field } from './ui';
+import { GREY, messageStyles, RoundButton } from './CallsMessages';
 
 const KINDS = [
   { value: 'reminder', label: 'Reminder' },
@@ -98,6 +99,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
   // Choosing several starts with a long press; until then a tap writes to one person.
   const [multi, setMulti] = useState(false);
   const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
   const [kind, setKind] = useState<BroadcastInput['kind']>('reminder');
   const [message, setMessage] = useState('');
   const [via, setVia] = useState<BroadcastInput['via']>(['whatsapp']);
@@ -278,6 +280,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
       setIds([]);
       setMulti(false);
       setSearch('');
+      setSearching(false);
       setStep('pick');
       setTab('recent');
       await reloadHistory({ silent: true });
@@ -304,6 +307,7 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
     setStep('pick');
     setTab('contacts');
     setSearch('');
+    setSearching(false);
     setConfirming(null);
     setError(null);
     onClose();
@@ -337,6 +341,18 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
             <View style={[styles.chips, styles.tabs]}>
               <Chip label="Contacts" active={tab === 'contacts'} onPress={() => setTab('contacts')} />
               <Chip label="Recent sends" active={tab === 'recent'} onPress={() => setTab('recent')} />
+              {tab === 'contacts' ? (
+                <View style={styles.searchButton}>
+                  <RoundButton
+                    icon="search"
+                    label="Search contacts"
+                    onPress={() => {
+                      setSearching((v) => !v);
+                      setSearch('');
+                    }}
+                  />
+                </View>
+              ) : null}
             </View>
           ) : null}
 
@@ -358,9 +374,19 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
             </ScrollView>
           ) : step === 'pick' ? (
             <>
-              <View style={styles.searchRow}>
-                <Field label="Search contacts" value={search} onChangeText={setSearch} placeholder="Name" />
-              </View>
+              {searching ? (
+                <View style={styles.searchRow}>
+                  <TextInput
+                    autoFocus
+                    accessibilityLabel="Search contacts"
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Search contacts"
+                    placeholderTextColor={GREY}
+                    style={[messageStyles().search, styles.searchField]}
+                  />
+                </View>
+              ) : null}
               <ErrorNote message={contacts.error} />
               {contacts.data && !all.length ? (
                 <View style={styles.pad}>
@@ -486,7 +512,9 @@ const styles = StyleSheet.create({
   headCount: { ...type.small, color: colors.textMuted },
   headRight: { alignItems: 'flex-end' },
   hint: { ...type.small, color: colors.textMuted, textAlign: 'center' },
-  tabs: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  tabs: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, alignItems: 'center' },
+  searchButton: { marginLeft: 'auto' },
+  searchField: { marginBottom: 0 },
   searchRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   pad: { padding: spacing.lg, gap: spacing.sm },
   listWrap: { flex: 1 },
