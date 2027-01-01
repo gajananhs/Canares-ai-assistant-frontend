@@ -505,6 +505,14 @@ export default function Reminders() {
   const nextTime = composeTimeToday(Number(HOURS[pickerHour]), pickerMinute, pickerMeridiem);
   const pickedTarget = pickerDay ? onDay(pickerDay, nextTime) : nextTime;
 
+  const excelIcons =
+    Platform.OS === 'web' ? (
+      <View style={styles.excelIcons}>
+        <FontButton icon="upload" label="Upload reminders (Excel)" onPress={() => void uploadSheet('reminder')} />
+        <FontButton icon="download" label="Download reminder format" onPress={() => void downloadSheetFormat('reminder')} />
+      </View>
+    ) : null;
+
   return (
     <View style={styles.root}>
       {/* Centred, and a sibling of the FlatList rather than part of its
@@ -524,29 +532,30 @@ export default function Reminders() {
           <Text style={styles.selectionHeaderCount}>{selectedIds.size} selected</Text>
         </View>
       ) : (
-        <View
-          style={[
-            styles.filterToggleBar,
-            Platform.OS === 'web' && !roomy && styles.filterToggleBarNarrow,
-            { maxWidth: contentWidth },
-          ]}
-        >
-          <SegmentedToggle
-            options={[
-              { value: 'all', label: 'All', count: upcoming.length, icon: 'list' },
-              { value: 'reminders', label: 'Reminders', count: reminderCount, icon: 'bell' },
-              { value: 'bills', label: 'Bills', count: billCount, icon: 'file-invoice-dollar' },
-              { value: 'events', label: 'Events', count: eventCount, icon: 'calendar-alt' },
+        // Full width, so that on a wide screen the Excel icons reach the
+        // window's right corner, as they do on Calls and Contacts, and not
+        // just the edge of the centred column.
+        <View>
+          <View
+            style={[
+              styles.filterToggleBar,
+              Platform.OS === 'web' && !roomy && styles.filterToggleBarNarrow,
+              { maxWidth: contentWidth },
             ]}
-            value={filter}
-            onChange={setFilter}
-          />
-          {Platform.OS === 'web' ? (
-            <View style={[styles.excelIcons, roomy && styles.excelIconsRight]}>
-              <FontButton icon="upload" label="Upload reminders (Excel)" onPress={() => void uploadSheet('reminder')} />
-              <FontButton icon="download" label="Download reminder format" onPress={() => void downloadSheetFormat('reminder')} />
-            </View>
-          ) : null}
+          >
+            <SegmentedToggle
+              options={[
+                { value: 'all', label: 'All', count: upcoming.length, icon: 'list' },
+                { value: 'reminders', label: 'Reminders', count: reminderCount, icon: 'bell' },
+                { value: 'bills', label: 'Bills', count: billCount, icon: 'file-invoice-dollar' },
+                { value: 'events', label: 'Events', count: eventCount, icon: 'calendar-alt' },
+              ]}
+              value={filter}
+              onChange={setFilter}
+            />
+            {roomy ? null : excelIcons}
+          </View>
+          {roomy ? <View style={styles.excelIconsRight}>{excelIcons}</View> : null}
         </View>
       )}
       <FlatList
@@ -1001,8 +1010,8 @@ const styles = StyleSheet.create({
   filterRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg, flexWrap: 'wrap' },
   /** Web: the upload and download icons, at the right top. */
   excelIcons: { flexDirection: 'row', gap: spacing.sm },
-  // On a wide screen they sit at the far right without moving the centred toggle.
-  excelIconsRight: { position: 'absolute', right: spacing.lg, top: spacing.sm, bottom: spacing.md, alignItems: 'center' },
+  // On a wide screen they sit in the right corner without moving the centred toggle.
+  excelIconsRight: { position: 'absolute', right: spacing.sm, top: spacing.sm, bottom: spacing.md, justifyContent: 'center' },
   filterToggleBarNarrow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.sm },
   filterToggleBar: {
     alignItems: 'center',
