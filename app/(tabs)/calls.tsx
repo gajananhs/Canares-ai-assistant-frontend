@@ -36,7 +36,7 @@ import {
   SegmentedToggle,
   WhatsAppIcon,
 } from '../../src/components/ui';
-import { CallsMessages, messageStyles, RoundButton } from '../../src/components/CallsMessages';
+import { CallsMessages, FontButton, messageStyles, RoundButton } from '../../src/components/CallsMessages';
 import { DeleteBar, SelectBox, SelectionHeader, useSelection } from '../../src/components/Selection';
 import { CircleGroups } from '../../src/components/CircleGroups';
 import { CallDetailCard, CallExtras } from '../../src/components/CallDetailCard';
@@ -925,6 +925,20 @@ export default function Calls() {
                 setQuery('');
               }}
             />
+            {Platform.OS === 'web' ? (
+              <>
+                <FontButton
+                  icon="upload"
+                  label={tab === 'contacts' ? 'Upload contacts (Excel)' : 'Upload call pitches (Excel)'}
+                  onPress={() => void (tab === 'contacts' ? uploadContactsFile() : uploadSheet('pitch'))}
+                />
+                <FontButton
+                  icon="download"
+                  label={tab === 'contacts' ? 'Download contacts format' : 'Download pitch format'}
+                  onPress={() => void (tab === 'contacts' ? downloadContactsFormat() : downloadSheetFormat('pitch'))}
+                />
+              </>
+            ) : null}
             <RoundButton icon="bell" label="Notifications" onPress={() => router.push('/settings/notifications')} />
             <RoundButton icon="more" label="More options" onPress={() => setMenuOpen(true)} />
           </View>
@@ -1158,54 +1172,6 @@ export default function Calls() {
               >
                 <Text style={styles.menuText}>{filter === 'declined' ? 'Show all calls' : 'Declined calls'}</Text>
               </Pressable>
-              </>
-            ) : null}
-            {tab === 'calls' && Platform.OS === 'web' ? (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setMenuOpen(false);
-                    void uploadSheet('pitch');
-                  }}
-                  style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
-                >
-                  <Text style={styles.menuText}>Upload call pitches (Excel)</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setMenuOpen(false);
-                    void downloadSheetFormat('pitch');
-                  }}
-                  style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
-                >
-                  <Text style={styles.menuText}>Download pitch format</Text>
-                </Pressable>
-              </>
-            ) : null}
-            {tab === 'contacts' && Platform.OS === 'web' ? (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setMenuOpen(false);
-                    void uploadContactsFile();
-                  }}
-                  style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
-                >
-                  <Text style={styles.menuText}>Upload contacts (Excel)</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setMenuOpen(false);
-                    void downloadContactsFormat();
-                  }}
-                  style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
-                >
-                  <Text style={styles.menuText}>Download Excel format</Text>
-                </Pressable>
               </>
             ) : null}
             {tab === 'contacts' && Platform.OS !== 'web' ? (

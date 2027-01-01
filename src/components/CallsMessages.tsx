@@ -1,3 +1,4 @@
+import { FontAwesome5 } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -94,6 +95,18 @@ export function RoundButton({ icon, label, onPress }: { icon: IconName; label: s
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.roundButton}>
       <Icon name={icon} />
+    </Pressable>
+  );
+}
+
+/** The same round button with a font icon: Excel upload and download on the web. */
+export function FontButton({ icon, label, onPress }: { icon: 'upload' | 'download'; label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.roundButton}>
+      {/* The browser shows the name on hover, as the icon carries no words. */}
+      <View {...({ title: label } as object)}>
+        <FontAwesome5 name={icon} size={17} color={INK} />
+      </View>
     </Pressable>
   );
 }

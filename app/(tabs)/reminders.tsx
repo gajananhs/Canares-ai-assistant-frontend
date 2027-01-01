@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { Text } from '../../src/components/Text';
+import { FontButton } from '../../src/components/CallsMessages';
 import { downloadSheetFormat, uploadSheet } from '../../src/lib/excelSend';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
@@ -523,6 +524,12 @@ export default function Reminders() {
         </View>
       ) : (
         <View style={[styles.filterToggleBar, { maxWidth: contentWidth }]}>
+          {Platform.OS === 'web' ? (
+            <View style={styles.excelIcons}>
+              <FontButton icon="upload" label="Upload reminders (Excel)" onPress={() => void uploadSheet('reminder')} />
+              <FontButton icon="download" label="Download reminder format" onPress={() => void downloadSheetFormat('reminder')} />
+            </View>
+          ) : null}
           <SegmentedToggle
             options={[
               { value: 'all', label: 'All', count: upcoming.length, icon: 'list' },
@@ -535,16 +542,6 @@ export default function Reminders() {
           />
         </View>
       )}
-      {Platform.OS === 'web' && !selectionMode ? (
-        <View style={[styles.excelBar, { maxWidth: contentWidth }]}>
-          <Pressable accessibilityRole="button" onPress={() => void uploadSheet('reminder')} hitSlop={8}>
-            <Text style={styles.excelLink}>Upload reminders (Excel)</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => void downloadSheetFormat('reminder')} hitSlop={8}>
-            <Text style={styles.excelLink}>Download Excel format</Text>
-          </Pressable>
-        </View>
-      ) : null}
       <FlatList
         style={{ flex: 1 }}
         contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 88 }]}
@@ -995,16 +992,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   filterRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg, flexWrap: 'wrap' },
-  excelBar: {
-    width: '100%',
-    alignSelf: 'center',
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.lg,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
-  },
-  excelLink: { color: colors.blue500, fontSize: 13, fontWeight: '600' },
+  /** Web: the upload and download icons, at the right top. */
+  excelIcons: { flexDirection: 'row', gap: spacing.sm, alignSelf: 'flex-end' },
   filterToggleBar: {
     alignItems: 'center',
     width: '100%',
