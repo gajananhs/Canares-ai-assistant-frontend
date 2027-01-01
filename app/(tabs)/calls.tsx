@@ -433,6 +433,11 @@ export default function Calls() {
   );
   const inChat = tab === 'messages' ? chatOpen : tab === 'groups' && openGroup !== null;
 
+  /** The header is set up once per tab, so it reaches the upload through this. */
+  const uploadContacts = useRef<() => Promise<void>>(async () => {});
+  useLayoutEffect(() => {
+    uploadContacts.current = uploadContactsFile;
+  });
   useLayoutEffect(() => {
     navigation.setOptions({
       headerShown: !inChat,
@@ -455,9 +460,26 @@ export default function Calls() {
         />
       ),
       // Every tab has its search and bell beside its own title, in the page.
-      headerRight: () => null,
+      // Only the web's Excel icons share the line with the toggle.
+      headerRight: () =>
+        Platform.OS === 'web' && (tab === 'calls' || tab === 'contacts') ? (
+          <View style={{ flexDirection: 'row', gap: compact ? spacing.sm : 4 }}>
+            <FontButton
+              icon="upload"
+              small={!compact}
+              label={tab === 'contacts' ? 'Upload contacts (Excel)' : 'Upload call pitches (Excel)'}
+              onPress={() => void (tab === 'contacts' ? uploadContacts.current() : uploadSheet('pitch'))}
+            />
+            <FontButton
+              icon="download"
+              small={!compact}
+              label={tab === 'contacts' ? 'Download contacts format' : 'Download pitch format'}
+              onPress={() => void (tab === 'contacts' ? downloadContactsFormat() : downloadSheetFormat('pitch'))}
+            />
+          </View>
+        ) : null,
     });
-  }, [navigation, tab, inChat]);
+  }, [navigation, tab, inChat, compact]);
 
   /** Places a real outbound call via Twilio. The callee hears the same AI
    *  assistant says what is typed here when the call is answered. */
@@ -925,20 +947,6 @@ export default function Calls() {
                 setQuery('');
               }}
             />
-            {Platform.OS === 'web' ? (
-              <>
-                <FontButton
-                  icon="upload"
-                  label={tab === 'contacts' ? 'Upload contacts (Excel)' : 'Upload call pitches (Excel)'}
-                  onPress={() => void (tab === 'contacts' ? uploadContactsFile() : uploadSheet('pitch'))}
-                />
-                <FontButton
-                  icon="download"
-                  label={tab === 'contacts' ? 'Download contacts format' : 'Download pitch format'}
-                  onPress={() => void (tab === 'contacts' ? downloadContactsFormat() : downloadSheetFormat('pitch'))}
-                />
-              </>
-            ) : null}
             <RoundButton icon="bell" label="Notifications" onPress={() => router.push('/settings/notifications')} />
             <RoundButton icon="more" label="More options" onPress={() => setMenuOpen(true)} />
           </View>

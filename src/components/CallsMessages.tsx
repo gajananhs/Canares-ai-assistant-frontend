@@ -100,12 +100,23 @@ export function RoundButton({ icon, label, onPress }: { icon: IconName; label: s
 }
 
 /** The same round button with a font icon: Excel upload and download on the web. */
-export function FontButton({ icon, label, onPress }: { icon: 'upload' | 'download'; label: string; onPress: () => void }) {
+export function FontButton({
+  icon,
+  label,
+  onPress,
+  small,
+}: {
+  icon: 'upload' | 'download';
+  label: string;
+  onPress: () => void;
+  /** For a phone-width header, beside the toggle. */
+  small?: boolean;
+}) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.roundButton}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.roundButton, small && styles.roundButtonSmall]}>
       {/* The browser shows the name on hover, as the icon carries no words. */}
       <View {...({ title: label } as object)}>
-        <FontAwesome5 name={icon} size={17} color={INK} />
+        <FontAwesome5 name={icon} size={small ? 15 : 17} color={INK} />
       </View>
     </Pressable>
   );
@@ -489,6 +500,7 @@ const styles = StyleSheet.create({
   content: { width: '100%', alignSelf: 'center', padding: 20, paddingBottom: 32 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
   title: { flex: 1, fontSize: 26, fontWeight: '700', color: INK },
+  roundButtonSmall: { width: 38, height: 38, borderRadius: 19 },
   roundButton: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: SOFT, alignItems: 'center', justifyContent: 'center' },
   search: { borderRadius: 24, backgroundColor: SOFT, paddingHorizontal: 16, paddingVertical: 12, color: INK, marginBottom: 12,
     // The browser's own focus ring is a dark box outside the rounded field.
