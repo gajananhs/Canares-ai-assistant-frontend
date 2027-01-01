@@ -139,7 +139,6 @@ export default {
           backgroundColor: '#EEF1F7',
         },
       ],
-      './plugins/withAndroidSoftInputPan.js',
       './plugins/withNoAutofillHighlight.js',
       [
         'expo-speech-recognition',
