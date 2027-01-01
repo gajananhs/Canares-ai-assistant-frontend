@@ -249,6 +249,11 @@ export const circle = {
 
 /** One message to the user's own contacts by WhatsApp and/or phone call. */
 export const broadcasts = {
+  /** An Excel sheet where each person has their own words and time. */
+  sendSheet: (input: {
+    kind: 'reminder' | 'pitch';
+    rows: { name: string; phoneNumber: string; message: string; at: string | null; via: ('call' | 'whatsapp')[] }[];
+  }) => api.post<{ scheduled: number; contactsAdded: number }>('/broadcasts/bulk', input),
   contacts: () => api.get<{ contacts: BroadcastContact[] }>('/broadcasts/contacts').then((d) => d.contacts),
   list: () => api.get<{ broadcasts: Broadcast[] }>('/broadcasts').then((d) => d.broadcasts),
   send: (input: BroadcastInput) => api.post<Broadcast>('/broadcasts', input),

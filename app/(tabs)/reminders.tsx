@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { Text } from '../../src/components/Text';
+import { downloadSheetFormat, uploadSheet } from '../../src/lib/excelSend';
 import { ApiError } from '../../src/api/client';
 import { calendar as calendarApi, reminders as remindersApi } from '../../src/api/endpoints';
 import {
@@ -534,6 +535,16 @@ export default function Reminders() {
           />
         </View>
       )}
+      {Platform.OS === 'web' && !selectionMode ? (
+        <View style={[styles.excelBar, { maxWidth: contentWidth }]}>
+          <Pressable accessibilityRole="button" onPress={() => void uploadSheet('reminder')} hitSlop={8}>
+            <Text style={styles.excelLink}>Upload reminders (Excel)</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => void downloadSheetFormat('reminder')} hitSlop={8}>
+            <Text style={styles.excelLink}>Download Excel format</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <FlatList
         style={{ flex: 1 }}
         contentContainerStyle={[styles.content, { maxWidth: contentWidth, paddingBottom: fabBottomOffset + 88 }]}
@@ -984,6 +995,16 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.page },
   content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
   filterRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg, flexWrap: 'wrap' },
+  excelBar: {
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
+  },
+  excelLink: { color: colors.blue500, fontSize: 13, fontWeight: '600' },
   filterToggleBar: {
     alignItems: 'center',
     width: '100%',

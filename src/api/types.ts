@@ -644,7 +644,7 @@ export interface BroadcastInput {
 
 export interface Broadcast {
   id: string;
-  kind: BroadcastInput['kind'];
+  kind: BroadcastInput['kind'] | 'pitch';
   message: string;
   via: BroadcastInput['via'];
   scheduledAtUtc: string;

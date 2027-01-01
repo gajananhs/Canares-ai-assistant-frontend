@@ -43,6 +43,7 @@ import { CallDetailCard, CallExtras } from '../../src/components/CallDetailCard'
 import { useApi } from '../../src/lib/useApi';
 import { describeEvent, timeOf } from '../../src/lib/phoneCallEvents';
 import { downloadContactsFormat, pickContactsFile } from '../../src/lib/contactsExcel';
+import { downloadSheetFormat, uploadSheet } from '../../src/lib/excelSend';
 import { avatarColorsFor, CONTACT_INDEX_LETTERS, indexLetterFor } from '../../src/lib/contactLook';
 import { useBreakpoint, useContentWidth } from '../../src/lib/useBreakpoint';
 import { FAVOURITE_CONTACTS_KEY, storage, userScopedKey } from '../../src/lib/storage';
@@ -1157,6 +1158,30 @@ export default function Calls() {
               >
                 <Text style={styles.menuText}>{filter === 'declined' ? 'Show all calls' : 'Declined calls'}</Text>
               </Pressable>
+              </>
+            ) : null}
+            {tab === 'calls' && Platform.OS === 'web' ? (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setMenuOpen(false);
+                    void uploadSheet('pitch');
+                  }}
+                  style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+                >
+                  <Text style={styles.menuText}>Upload call pitches (Excel)</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setMenuOpen(false);
+                    void downloadSheetFormat('pitch');
+                  }}
+                  style={({ pressed }) => [styles.menuItem, pressed && styles.rowPressed]}
+                >
+                  <Text style={styles.menuText}>Download pitch format</Text>
+                </Pressable>
               </>
             ) : null}
             {tab === 'contacts' && Platform.OS === 'web' ? (
