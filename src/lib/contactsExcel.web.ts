@@ -5,7 +5,10 @@ export interface ContactRow {
   notes: string;
 }
 
-/** Downloads the blank sheet to fill in. */
+/** Marks the example row in a downloaded sheet, which is never uploaded. */
+export const SAMPLE = 'Sample - ';
+
+/** Downloads the sheet to fill in, with one example row. */
 export async function downloadContactsFormat(): Promise<void> {
   const { default: writeXlsxFile } = await import('write-excel-file/browser');
   const head = (value: string) => ({ value, fontWeight: 'bold' as const });
@@ -13,7 +16,12 @@ export async function downloadContactsFormat(): Promise<void> {
   const text = { value: '', type: String, format: '@' };
   const rows = [
     [head('Name'), head('Mobile number'), head('Notes (optional)')],
-    ...Array.from({ length: 500 }, () => [null, text, null]),
+    [
+      { value: `${SAMPLE}Ravi Kumar`, type: String },
+      { ...text, value: '9876543210' },
+      { value: 'Dealer, Mysuru', type: String },
+    ],
+    ...Array.from({ length: 499 }, () => [null, text, null]),
   ];
   await writeXlsxFile(rows, { columns: [{ width: 28 }, { width: 20 }, { width: 36 }] }).toFile('contacts-format.xlsx');
 }
@@ -45,7 +53,11 @@ async function readRows(file: File): Promise<ContactRow[]> {
   if (name < 0 || phone < 0) throw new Error('The first row needs "Name" and "Mobile number" headings.');
   const value = (row: unknown[], column: number) => (column < 0 ? '' : String(row[column] ?? '').trim());
   // Empty rows are kept, so the row numbers reported back match the sheet.
-  const rows = body.map((row) => ({ name: value(row, name), phoneNumber: value(row, phone), notes: value(row, notes) }));
+  const rows = body.map((row) =>
+    value(row, name).startsWith(SAMPLE)
+      ? { name: '', phoneNumber: '', notes: '' }
+      : { name: value(row, name), phoneNumber: value(row, phone), notes: value(row, notes) }
+  );
   while (rows.length && !rows[rows.length - 1].name && !rows[rows.length - 1].phoneNumber) rows.pop();
   return rows;
 }

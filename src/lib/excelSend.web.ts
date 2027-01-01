@@ -1,5 +1,6 @@
 /** Personal reminders and call pitches from an Excel sheet — web only. */
 import { broadcasts } from '../api/endpoints';
+import { SAMPLE } from './contactsExcel.web';
 
 export type SheetKind = 'reminder' | 'pitch';
 type Channel = 'call' | 'whatsapp';
@@ -27,7 +28,17 @@ export async function downloadSheetFormat(kind: SheetKind): Promise<void> {
   const text = { value: '', type: String, format: '@' };
   const rows = [
     titles.map((value) => ({ value, fontWeight: 'bold' as const })),
-    ...Array.from({ length: 200 }, () => titles.map(() => text)),
+    [
+      `${SAMPLE}Ravi Kumar`,
+      '9876543210',
+      kind === 'pitch'
+        ? 'Hello Ravi, we have a new offer on our pipe fittings. Would you like the details?'
+        : 'Your payment is due on Friday.',
+      '15-01-2027',
+      '10:30',
+      ...(kind === 'reminder' ? ['Call'] : []),
+    ].map((value) => ({ ...text, value })),
+    ...Array.from({ length: 199 }, () => titles.map(() => text)),
   ];
   const widths = [24, 18, 60, 20, 18, 32].slice(0, titles.length);
   await writeXlsxFile(rows, { columns: widths.map((width) => ({ width })) }).toFile(
@@ -99,7 +110,7 @@ async function readRows(file: File, kind: SheetKind): Promise<{ rows: Row[]; pro
     const name = word(columns.name);
     const phoneNumber = word(columns.phone);
     const message = word(columns.message);
-    if (!name && !phoneNumber && !message) return;
+    if (name.startsWith(SAMPLE) || (!name && !phoneNumber && !message)) return;
 
     const wrong = (why: string) => problems.push(`Row ${index + 2}: ${why}`);
     const digits = phoneNumber.replace(/\D/g, '').length;
