@@ -884,7 +884,7 @@ const styles = StyleSheet.create({
   },
   fabPressed: { backgroundColor: colors.blue200 },
 
-  list: { backgroundColor: colors.surface, borderRadius: radius.lg, ...edge, overflow: 'hidden' },
+  list: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
