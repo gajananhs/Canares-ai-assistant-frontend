@@ -323,8 +323,8 @@ export function ContactsSend({ visible, onClose }: { visible: boolean; onClose: 
           <View style={styles.head}>
             <View style={styles.headSide}>
               {step === 'write' ? (
-                <Pressable accessibilityRole="button" onPress={back} hitSlop={10}>
-                  <Text style={styles.headAction}>Back</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} hitSlop={10}>
+                  <Feather name="chevron-left" size={28} color={colors.text} />
                 </Pressable>
               ) : selecting && tab === 'contacts' ? (
                 <Text style={styles.headCount}>{`${chosen.length} chosen`}</Text>
@@ -520,7 +520,6 @@ const styles = StyleSheet.create({
   sheetWide: { maxWidth: 440, height: '85%', borderRadius: radius.lg },
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
   headSide: { width: 72 },
-  headAction: { ...type.body, color: colors.textMuted },
   headTitle: { ...type.h2, fontSize: 16, flex: 1, textAlign: 'center' },
   headCount: { ...type.small, color: colors.textMuted },
   headRight: { alignItems: 'flex-end' },
