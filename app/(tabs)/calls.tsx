@@ -224,10 +224,23 @@ function otherPartyNumber(call: Call): string {
  *  second lookup. Falls back to the bare number, like a phone app does for
  *  an unsaved caller. */
 function contactNameFor(number: string, contacts: Contact[]): string {
-  const normalized = number.replace(/[\s()-]/g, '');
-  const match = contacts.find((c) => c.phoneNumber.replace(/[\s()-]/g, '') === normalized);
-  return match?.name ?? number;
+  let names = namesByNumber.get(contacts);
+  if (!names) {
+    names = new Map();
+    for (const c of contacts) {
+      const key = c.phoneNumber.replace(/[\s()-]/g, '');
+      if (!names.has(key)) names.set(key, c.name);
+    }
+    namesByNumber.set(contacts, names);
+  }
+  return names.get(number.replace(/[\s()-]/g, '')) ?? number;
 }
+
+/** Built once for each loaded contact list, as every call row asks for a name. */
+const namesByNumber = new WeakMap<Contact[], Map<string, string>>();
+
+/** Rows drawn at first; more are added as the list is scrolled. */
+const PAGE = 40;
 
 /** This contact's calls, newest first. The last ten digits are compared, so a number
  *  saved without its country code still matches. */
@@ -365,6 +378,8 @@ function DialSheet({
   );
 }
 
+const TAB_TITLES = { calls: 'Logs', messages: 'Messages', contacts: 'Contacts', groups: 'Groups' } as const;
+
 export default function Calls() {
   const router = useRouter();
   const contentWidth = useContentWidth();
@@ -413,6 +428,12 @@ export default function Calls() {
   const [detailCall, setDetailCall] = useState<Call | null>(null);
   const insets = useSafeAreaInsets();
   const [chatOpen, setChatOpen] = useState(false);
+  // The toggle and the title are drawn first, and the tab's contents right after,
+  // so a press answers at once however long the list is.
+  const [shownTab, setShownTab] = useState<typeof tab | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  /** A letter pressed in the index rail whose rows are not drawn yet. */
+  const pendingLetter = useRef<string | null>(null);
 
   const navigation = useNavigation();
   const cancelSelection = useRef<() => void>(() => undefined);
@@ -422,15 +443,38 @@ export default function Calls() {
     [filter]
   );
   // The Groups tab: the Circle's groups, loaded when the tab is first shown.
-  const circleData = useApi<CircleOverview | null>(async () => (tab === 'groups' ? circle.overview() : null), [tab]);
+  const [groupsSeen, setGroupsSeen] = useState(false);
+  if (tab === 'groups' && !groupsSeen) setGroupsSeen(true);
+  const circleData = useApi<CircleOverview | null>(async () => (groupsSeen ? circle.overview() : null), [groupsSeen]);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   // Friends are accepted on the Circle tab, so look again on the way back.
-  const reloadCircle = circleData.reload;
+  const refreshGroups = useRef<() => void>(() => undefined);
+  useLayoutEffect(() => {
+    refreshGroups.current = () => {
+      if (tab === 'groups' && circleData.data) void circleData.reload({ silent: true });
+    };
+  });
   useFocusEffect(
     useCallback(() => {
-      void reloadCircle({ silent: true });
-    }, [reloadCircle])
+      refreshGroups.current();
+    }, [])
   );
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        sectionOffsets.current = {};
+        pendingLetter.current = null;
+        setLimit(PAGE);
+        setShownTab(tab);
+        refreshGroups.current();
+      }, 0);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [tab]);
   const inChat = tab === 'messages' ? chatOpen : tab === 'groups' && openGroup !== null;
 
   /** The header is set up once per tab, so it reaches the upload through this. */
@@ -892,7 +936,6 @@ export default function Calls() {
   cancelSelection.current = selection.cancel;
   const picking = selection.active && tab === 'calls' && filter !== 'declined';
 
-  if (data.loading) return <Loading label="Loading calls…" />;
   const phoneEvents = (phoneCalls.data?.recentEvents ?? []).filter((event) => {
     if (event.type !== 'declined' && event.type !== 'missed') return false;
     const number = event.phoneNumber ?? '';
@@ -912,7 +955,14 @@ export default function Calls() {
 
   return (
     <View style={styles.root}>
-      {tab === 'groups' ? (
+      {shownTab !== tab ? (
+        <View style={[styles.content, styles.shell, { maxWidth: contentWidth }]}>
+          <View style={[messageStyles().titleRow, styles.titleRow]}>
+            <Text style={[messageStyles().title, compact && messageStyles().titleSmall]}>{TAB_TITLES[tab]}</Text>
+          </View>
+          <Loading />
+        </View>
+      ) : tab === 'groups' ? (
         <CircleGroups
           overview={circleData.data ?? null}
           onChange={circleData.setData}
@@ -931,6 +981,13 @@ export default function Calls() {
           style={styles.root}
           contentContainerStyle={[styles.content, { maxWidth: contentWidth }]}
           keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={100}
+          onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+            const total = tab === 'contacts' ? sortedContacts.length : visibleCalls.length;
+            if (limit < total && contentOffset.y + layoutMeasurement.height * 2 > contentSize.height) {
+              setLimit(limit + PAGE);
+            }
+          }}
           refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => {
             void data.reload({ silent: true });
             void phoneCalls.reload({ silent: true });
@@ -962,6 +1019,7 @@ export default function Calls() {
             />
           ) : null}
           <ErrorNote message={data.error ?? deleteError} />
+          {data.loading && filter !== 'declined' ? <Loading /> : null}
 
           {tab === 'calls' && filter === 'declined' ? (
             <>
@@ -1012,7 +1070,7 @@ export default function Calls() {
                   </Pressable>
                 </View>
               ) : null}
-              {visibleCalls.map((call, i) => {
+              {visibleCalls.slice(0, limit).map((call, i) => {
                 const number = otherPartyNumber(call);
                 const missed = isMissed(call);
                 const name = contactNameFor(number, contacts);
@@ -1059,7 +1117,7 @@ export default function Calls() {
               ) : null}
             </>
           ) : (
-            sortedContacts.map((contact, i) => {
+            sortedContacts.slice(0, limit).map((contact, i) => {
               const id = entityId(contact) || String(i);
               const letter = groupFor(contact);
               const isFirstOfLetter = i === 0 || groupFor(sortedContacts[i - 1]) !== letter;
@@ -1069,7 +1127,13 @@ export default function Calls() {
                     <Text
                       style={[styles.letterHeader, compact && styles.letterHeaderSmall]}
                       onLayout={(e) => {
-                        sectionOffsets.current[letter] = e.nativeEvent.layout.y;
+                        const y = e.nativeEvent.layout.y;
+                        sectionOffsets.current[letter] = y;
+                        if (pendingLetter.current === letter) {
+                          pendingLetter.current = null;
+                          // The list has to grow to its new height before it can scroll there.
+                          setTimeout(() => scrollRef.current?.scrollTo({ y, animated: true }), 50);
+                        }
                       }}
                     >
                       {letter}
@@ -1116,7 +1180,12 @@ export default function Calls() {
                   hitSlop={2}
                   onPress={() => {
                     const y = sectionOffsets.current[letter];
-                    if (y !== undefined) scrollRef.current?.scrollTo({ y, animated: true });
+                    if (y !== undefined) {
+                      scrollRef.current?.scrollTo({ y, animated: true });
+                    } else {
+                      pendingLetter.current = letter;
+                      setLimit(sortedContacts.length);
+                    }
                   }}
                   style={styles.indexRailItem}
                 >
@@ -1583,6 +1652,8 @@ const styles = StyleSheet.create({
   letterHeaderSmall: { fontSize: 13, paddingTop: spacing.sm, paddingBottom: 0 },
   emptyLog: { ...type.small, color: colors.textMuted, textAlign: 'center', paddingVertical: spacing.xl },
   root: { flex: 1, backgroundColor: colors.page },
+  // The tab before its contents are drawn.
+  shell: { width: '100%', alignSelf: 'center' },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 168, maxWidth: 720, width: '100%', alignSelf: 'center' },
   multiline: { minHeight: 84, textAlignVertical: 'top' },
   history: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.lg },

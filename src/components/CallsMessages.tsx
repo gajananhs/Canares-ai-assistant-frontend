@@ -132,6 +132,9 @@ interface Chat {
   unread: number;
 }
 
+/** The texts last loaded, shown at once when the tab is opened again. */
+let lastLoaded: { user: string; messages: SmsMessage[] } | null = null;
+
 /** The Calls screen's Message tab: the text messages of the app's calling number. */
 export function CallsMessages({
   contacts,
@@ -147,7 +150,8 @@ export function CallsMessages({
   const compact = useBreakpoint() !== 'phone';
   const router = useRouter();
   const { user } = useAuth();
-  const [messages, setMessages] = useState<SmsMessage[] | null>(null);
+  const account = user?.email ?? '';
+  const [messages, setMessages] = useState<SmsMessage[] | null>(() => (lastLoaded?.user === account ? lastLoaded.messages : null));
   const [error, setError] = useState<string | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   /** A chat being started, which has no message yet. */
@@ -161,13 +165,15 @@ export function CallsMessages({
 
   const load = useCallback(async () => {
     try {
-      setMessages(await sms.list());
+      const list = await sms.list();
+      lastLoaded = { user: account, messages: list };
+      setMessages(list);
       setError(null);
     } catch (err) {
       setError(friendlyError(err, 'Could not load your messages.'));
       setMessages((now) => now ?? []);
     }
-  }, []);
+  }, [account]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -179,10 +185,12 @@ export function CallsMessages({
       .catch(() => {});
   }, [seenKey]);
 
-  const nameFor = useCallback(
-    (number: string) => contacts.find((c) => keyOf(c.phoneNumber) === keyOf(number))?.name ?? number,
-    [contacts]
-  );
+  const names = useMemo(() => {
+    const byKey = new Map<string, string>();
+    for (const c of contacts) if (!byKey.has(keyOf(c.phoneNumber))) byKey.set(keyOf(c.phoneNumber), c.name);
+    return byKey;
+  }, [contacts]);
+  const nameFor = useCallback((number: string) => names.get(keyOf(number)) ?? number, [names]);
 
   const chats = useMemo(() => {
     const byKey = new Map<string, SmsMessage[]>();
@@ -236,9 +244,10 @@ export function CallsMessages({
   const people = contacts.filter((c) => !q || `${c.name} ${c.phoneNumber}`.toLowerCase().includes(q));
   const typed = q.replace(/\D/g, '').length >= 10 && /^[+\d\s()-]+$/.test(q) ? query.trim() : null;
   /** The circles across the top: recent chats first, then other contacts. */
+  const chatting = new Set(chats.map((chat) => chat.key));
   const circles = [
     ...chats.map((c) => ({ name: c.name, number: c.number })),
-    ...contacts.filter((c) => !chats.some((chat) => chat.key === keyOf(c.phoneNumber))).map((c) => ({ name: c.name, number: c.phoneNumber })),
+    ...contacts.filter((c) => !chatting.has(keyOf(c.phoneNumber))).map((c) => ({ name: c.name, number: c.phoneNumber })),
   ].slice(0, 10);
 
   return (
